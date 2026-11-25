@@ -226,7 +226,11 @@ def convert(s: Session) -> Report:
         other = counter_account(t, cat_codes)
         memo = f"v0:{t.id} {t.txn_type}"
         if other in (CLEARING, UNCLASSIFIED) and (ruled := waiting.rule_for(s, t.counterparty_key or "", t.direction)):
-            other, memo = ruled, f"{memo} | your rule"
+            if ruled.startswith(waiting.TRANSFER):  # joined with the other account's line after all rows are in
+                other = waiting.IN_TRANSIT_PREFIX + ruled.rsplit(":", 1)[-1]
+                memo = f"{memo} | your rule {ruled}"
+            else:
+                other, memo = ruled, f"{memo} | your rule"
             rep.by_route["your rule"] += 1
         elif other in (CLEARING, UNCLASSIFIED):
             a = accounts[t.account_id]
@@ -257,6 +261,19 @@ def convert(s: Session) -> Report:
         done.add(t.id)
         rep.entries += 1
         rep.expected_postings += main.status is PostingStatus.EXPECTED
+
+    # Remembered "transfer to my account X" answers: join each with X's own line where it exists.
+    pending = (
+        s.execute(
+            select(PostingRow.entry_id, PostingRow.memo).where(
+                PostingRow.memo.like(f"%| your rule {waiting.TRANSFER}%")
+            )
+        )
+        .tuples()
+        .all()
+    )
+    for entry_id, memo in pending:
+        waiting.transfer(s, entry_id, memo.split(f"your rule {waiting.TRANSFER}", 1)[1].strip())
     return rep
 
 

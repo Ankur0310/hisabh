@@ -1,5 +1,7 @@
-"""Ledger pages (Phase 2): rows waiting for their other side, answered once per payee."""
+"""Ledger pages (Phase 2): rows waiting for their other side, answered once per payee (or per row)."""
 
+from itertools import groupby
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
@@ -11,36 +13,52 @@ from pfos.web.templating import templates
 
 router = APIRouter()
 
+OUTCOME = {
+    "moved": "{n} row(s) moved",
+    "joined": "{n} joined with your other account's line into one transfer",
+    "history": "{n} dated before that account's statements, kept as history",
+    "in transit": "{n} on the way: the other account's line was not found yet",
+}
+
 
 @router.get("/ledger/waiting")
 def waiting_page(request: Request, msg: str = ""):
     with session_scope() as s:
         groups = waiting.waiting_groups(s)
-        cards = [{"g": g, "options": waiting.options(s, g)} for g in groups]
+        cards = []
+        for g in groups:
+            opts = waiting.options(s, g)
+            cards.append(
+                {"g": g, "optgroups": [(name, list(items)) for name, items in groupby(opts, key=lambda o: o.group)]}
+            )
         return templates.TemplateResponse(
             request,
             "waiting.html",
-            {
-                "active": "/ledger/waiting",
-                "cards": cards,
-                "n_rows": sum(len(g.entry_ids) for g in groups),
-                "msg": msg,
-            },
+            {"active": "/ledger/waiting", "cards": cards, "n_rows": sum(len(g.rows) for g in groups), "msg": msg},
         )
 
 
 @router.post("/ledger/waiting")
 def waiting_answer(
-    key: str = Form(""),
-    direction: str = Form(...),
-    target: str = Form(...),
-    label: str = Form(""),
-    remember: str = Form(""),
+    direction: Annotated[str, Form()],
+    key: Annotated[str, Form()] = "",
+    target: Annotated[str, Form()] = "",
+    label: Annotated[str, Form()] = "",
+    remember: Annotated[str, Form()] = "",
+    scope: Annotated[str, Form()] = "all",
+    ids: Annotated[list[int] | None, Form()] = None,
 ):
     if not target:
         return RedirectResponse("/ledger/waiting?msg=" + quote("Pick an answer first."), status_code=303)
+    if scope == "ticked" and not ids:
+        return RedirectResponse(
+            "/ledger/waiting?msg=" + quote("Tick at least one row, or choose 'all rows'."), status_code=303
+        )
     with session_scope() as s:
-        n = waiting.answer(s, key, direction, target, label, remember=bool(remember))
+        done = waiting.answer(
+            s, key, direction, target, label, remember=bool(remember), entry_ids=ids if scope == "ticked" else None
+        )
+    parts = [OUTCOME.get(k, "{n} " + k).format(n=v) for k, v in done.items()]
     return RedirectResponse(
-        "/ledger/waiting?msg=" + quote(f"Saved. {n} row(s) moved to {label or target}."), status_code=303
+        "/ledger/waiting?msg=" + quote(f"Saved ({label or target}): " + "; ".join(parts) + "."), status_code=303
     )

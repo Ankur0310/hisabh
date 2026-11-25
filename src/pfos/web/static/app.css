@@ -259,3 +259,8 @@ label.checkbox.action input { margin-top: 4px; width: auto; }
 
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: baseline; }
 .table-scroll { overflow-x: auto; }
+
+/* Waiting page: every row of a payee, opened on demand */
+details.rows { margin-top: 10px; }
+details.rows summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+details.rows table { margin-top: 6px; }
