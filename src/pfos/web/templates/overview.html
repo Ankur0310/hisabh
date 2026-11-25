@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Overview · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head row-between">
+  <div>
+    <h1>Hello{% if owner %}, {{ owner }}{% endif %}</h1>
+    <form method="get" class="inline tight"><select name="month" onchange="this.form.submit()">
+      {% for m in months %}<option value="{{ m.strftime('%Y-%m') }}" {% if m == sel %}selected{% endif %}>{{ m.strftime('%B %Y') }}</option>{% endfor %}
+    </select>{% if data_to %}<span class="muted small">Data up to {{ data_to.strftime('%d %b %Y') }} (earliest across accounts)</span>{% endif %}</form>
+  </div>
+  <a class="button primary" href="/transactions/new">+ Add transaction</a>
+</header>
+{% if uncl_n %}<div class="alert warn">{{ uncl_n }} imported transactions are not yet classified ({{ uncl_in|inr }} in, {{ uncl_out|inr }} out). They count in balances but not in income or expenses until classified. <a href="/review">Review them</a></div>{% endif %}
+{% if review_n %}<div class="alert ok">{{ review_n }} transaction(s) to review. <a href="/review">Open Review</a></div>{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">Income · {{ month_label }}</div><div class="value pos">{{ month.income|inr }}</div></div>
+  <div class="card stat"><div class="label">Expenses</div><div class="value">{{ month.expenses|inr }}</div></div>
+  <div class="card stat"><div class="label">Savings</div>
+    <div class="value {% if month.savings < 0 %}neg{% endif %}">{{ month.savings|inr }}</div>
+    <div class="sub">{% if month.savings_rate is not none %}{{ (month.savings_rate*100)|round(0)|int }}% of income{% else %}no income yet{% endif %}</div></div>
+  <div class="card stat"><div class="label">Net worth</div><div class="value">{{ nw.value|inr }}</div>
+    <div class="sub" title="{{ nw.formula }}">assets + money lent − dues · <a href="/reports?view=networth">history</a></div></div>
+</section>
+<div class="two-col">
+  <section class="card">
+    <div class="row-between"><h2>Accounts</h2><a href="/accounts" class="small">Manage</a></div>
+    {% if accounts %}
+    <table class="table compact">
+      {% for a in accounts %}
+      <tr><td><a href="/accounts/{{ a.id }}">{{ a.name }}</a></td>
+          <td class="num {% if a.kind in liability and bal[a.id] > 0 %}neg{% endif %}">{% if a.kind in liability and bal[a.id] < 0 %}<span class="pos">{{ (-bal[a.id])|inr }}</span> <span class="muted small">credit</span>{% else %}{{ bal[a.id]|inr }}{% if a.kind in liability %} <span class="muted small">due</span>{% endif %}{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">No accounts yet. <a href="/accounts">Set up your accounts</a>.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Top spending · {{ month_label }}</h2>
+    {% if top %}
+    <table class="table compact">
+      {% for name, amt in top %}<tr><td>{{ name }}</td><td class="num">{{ amt|inr }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">No expenses in this month.</p>{% endif %}
+  </section>
+</div>
+<div class="two-col">
+  <section class="card">
+    <div class="row-between"><h2>Budgets · {{ month_label }}</h2><a href="/budgets" class="small">Manage</a></div>
+    {% if budget.rows %}{% for r in budget.rows[:6] %}
+    <div class="budget-row {{ r.level }}"><div class="row-between small"><span>{{ r.name }}</span><span>{{ r.spent|inr(decimals=False) }} / {{ r.budget.amount_paise|inr(decimals=False) }}</span></div>
+      <div class="progress"><span style="width: {{ [100, (r.pct*100)|round]|min }}%"></span></div></div>{% endfor %}
+    {% else %}<p class="muted">No budgets yet. <a href="/budgets">Set some</a>.</p>{% endif %}
+  </section>
+  <section class="card">
+    <div class="row-between"><h2>Expected this month</h2><a href="/budgets#recurring" class="small">Recurring</a></div>
+    {% if expected %}<table class="table compact">{% for r in expected[:8] %}<tr><td class="small">{{ r.date.strftime('%d %b') }}</td><td class="small">{{ r.item.name }}</td><td class="num small">{{ r.item.amount_paise|inr(decimals=False) }}</td><td class="small">{% if r.state == 'missing' %}<span class="badge failed">not seen</span>{% else %}<span class="badge">expected</span>{% endif %}</td></tr>{% endfor %}</table>
+    {% else %}<p class="muted">Nothing expected. Save recurring items from <a href="/budgets#recurring">Budgets</a>.</p>{% endif %}
+    <p class="muted small">Expected items don't change any totals.</p>
+  </section>
+</div>
+<section class="card">
+  <h2>Build progress</h2>
+  <ol class="milestones">
+    <li class="done">M0 · App skeleton, PIN, database</li>
+    <li class="done">M1 · Accounts and manual entry</li>
+    <li class="done">M2 · Bank statement imports</li>
+    <li class="done">M3 · Card and investment imports</li>
+    <li class="done">M4 · Auto-tagging and review</li>
+    <li class="done">M5 · Transfers, investments, lending</li>
+    <li class="done">M6 · Recurring, budgets, goals</li>
+    <li class="done">M7 · Reports and net worth</li>
+    <li>M8 · V0 acceptance</li>
+  </ol>
+</section>
+{% endblock %}

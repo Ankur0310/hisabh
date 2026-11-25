@@ -1,0 +1,39 @@
+# ---- Private: real financial data and personal notes. Never commit. ----
+private/
+data/
+pfos-data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.pdf
+*.xlsx
+*.xls
+*.csv
+tools/pdf-unlock/input/*
+tools/pdf-unlock/output/*
+!tools/pdf-unlock/input/.gitkeep
+!tools/pdf-unlock/output/.gitkeep
+verification/
+.session_secret
+
+# ---- Local AI ----
+tools/local-ai/model.txt
+
+# ---- Python / tooling ----
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ---- OS / editors ----
+.DS_Store
+.vscode/
+.idea/

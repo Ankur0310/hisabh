@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if txn else 'Add' }} transaction · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><h1>{{ 'Edit transaction' if txn else 'Add transaction' }}</h1></header>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if raw %}<div class="card"><div class="label muted small">Original statement text (kept unchanged){% if one_sided %} · money <strong>{{ direction }}</strong> on the statement{% endif %}</div><code>{{ raw }}</code></div>{% endif %}
+<form method="post" class="card form-grid" id="txn-form">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label class="full">Type
+    <div class="seg" id="types">
+      {% for k, t in types.items() %}
+      <label class="seg-item"><input type="radio" name="txn_type" value="{{ k }}" {% if v.txn_type == k %}checked{% endif %}><span>{{ t.label }}</span></label>
+      {% endfor %}
+    </div></label>
+  <label>Amount (₹) <input name="amount" value="{{ '%.2f'|format(v.amount_paise/100) if v.amount_paise else '' }}" inputmode="decimal" required autofocus></label>
+  <label>Date <input type="date" name="date" value="{{ v.date.isoformat() }}" required></label>
+  <label><span id="acct-label">Account</span>
+    <select name="account_id">{% for a in accounts %}<option value="{{ a.id }}" {% if v.account_id == a.id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+  <label class="only-pair{% if one_sided %} force-hide{% endif %}">To account
+    <select name="to_account_id"><option value="">— choose —</option>{% for a in accounts %}<option value="{{ a.id }}" {% if v.to_account_id == a.id %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select></label>
+  <label class="only-income">Category
+    <select name="category_income"><option value="">— choose —</option>{% for c in cats.income %}<option value="{{ c.id }}" {% if v.category_id == c.id %}selected{% endif %}>{{ c.full_name }}</option>{% endfor %}</select></label>
+  <label class="only-expense no-split">Category
+    <select name="category_expense"><option value="">— choose —</option>{% for c in cats.expense %}<option value="{{ c.id }}" {% if v.category_id == c.id %}selected{% endif %}>{{ c.full_name }}</option>{% endfor %}</select></label>
+  <label>Description <input name="description" value="{{ v.description }}" placeholder="e.g. Dinner at Truffles"></label>
+  <label>Paid by
+    <select name="payment_method">{% for k, label in methods.items() %}<option value="{{ k }}" {% if v.payment_method == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Tags <input name="tags" value="{{ v.tags|join(', ') }}" placeholder="comma separated, e.g. goa trip, office"></label>
+  <label>Note <input name="note" value="{{ v.note }}"></label>
+
+  <fieldset class="only-expense full">
+    <legend><label class="checkbox"><input type="checkbox" name="use_splits" id="use_splits" value="1" {% if v.splits %}checked{% endif %}> Split across categories</label></legend>
+    <div id="splits" class="splits">
+      {% set rows = v.splits if v.splits else [] %}
+      {% for i in range(6) %}{% set sp = rows[i] if i < rows|length else none %}
+      <div class="split-row">
+        <select name="split_category"><option value="">— category —</option>{% for c in cats.expense %}<option value="{{ c.id }}" {% if sp and sp[0] == c.id %}selected{% endif %}>{{ c.full_name }}</option>{% endfor %}</select>
+        <input name="split_amount" placeholder="₹" inputmode="decimal" value="{{ '%.2f'|format(sp[1]/100) if sp else '' }}">
+      </div>
+      {% endfor %}
+      <p class="muted small">Parts must add up to the amount. <span id="split-left"></span></p>
+    </div>
+  </fieldset>
+  <p class="muted small full" id="hint"></p>
+  <div class="full row-gap">
+    <button class="primary" type="submit">Save</button>
+    {% if not txn %}<button type="submit" name="again" value="1">Save &amp; add another</button>{% endif %}
+    <a class="button" href="{{ next }}">Cancel</a>
+  </div>
+</form>
+{% if txn %}
+<form method="post" action="/transactions/{{ txn.id }}/delete" class="card row-between" onsubmit="return confirm('Delete this transaction{{ ' (both sides)' if txn.transfer_group_id else '' }}?');">
+  <input type="hidden" name="next" value="{{ next }}">
+  <span class="muted">{{ 'Deletes both sides of this transfer.' if txn.transfer_group_id else 'Deletes this transaction.' }}{% if txn.import_id %} It came from an import: the statement totals will no longer match.{% endif %}</span>
+  <button type="submit" class="danger">Delete</button>
+</form>
+{% endif %}
+<script>
+(function () {
+  const kinds = {{ type_kinds|tojson }};
+  const ONE_SIDED = {{ 'true' if one_sided else 'false' }};
+  const pairs = {{ pair_types|list|tojson }};
+  const hints = {
+    expense: 'Spending. On a credit card it increases what you owe.',
+    income: 'Money earned: salary, interest, dividends, cashback.',
+    fee: 'Bank charges, card fees, surcharges, GST.',
+    refund: 'Money back for an earlier expense. Reduces spending in its category.',
+    transfer: 'Moving money between your own accounts, including paying a card bill. Not income or expense.',
+    investment: 'Money put into an investment (SIP, stocks, crypto). Not an expense.',
+    investment_withdrawal: 'Money taken out of an investment back to a bank. Not income.'
+  };
+  const form = document.getElementById('txn-form');
+  const useSplits = document.getElementById('use_splits');
+  function type() { const r = form.querySelector('input[name=txn_type]:checked'); return r ? r.value : 'expense'; }
+  function update() {
+    const t = type(), k = kinds[t], pair = pairs.includes(t), split = useSplits.checked && k === 'expense';
+    form.querySelectorAll('.only-pair').forEach(e => e.hidden = !pair);
+    form.querySelectorAll('.only-income').forEach(e => e.hidden = k !== 'income');
+    form.querySelectorAll('.only-expense').forEach(e => e.hidden = k !== 'expense');
+    form.querySelectorAll('.no-split').forEach(e => { if (k === 'expense') e.hidden = split; });
+    document.getElementById('splits').hidden = !split;
+    document.getElementById('acct-label').textContent = (pair && !ONE_SIDED) ? 'From account' : 'Account';
+    document.getElementById('hint').textContent = hints[t] || '';
+    left();
+  }
+  function num(v) { return parseFloat((v || '').replace(/,/g, '')) || 0; }
+  function left() {
+    const total = num(form.amount.value);
+    let sum = 0; form.querySelectorAll('input[name=split_amount]').forEach(i => sum += num(i.value));
+    const diff = Math.round((total - sum) * 100) / 100;
+    document.getElementById('split-left').textContent = useSplits.checked ? (diff === 0 ? '✓ adds up' : `₹${diff.toFixed(2)} left`) : '';
+  }
+  form.addEventListener('change', update); form.addEventListener('input', left); update();
+})();
+</script>
+{% endblock %}

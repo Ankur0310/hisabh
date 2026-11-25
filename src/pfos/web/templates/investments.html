@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Investments · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Investments</h1>
+  <p class="muted">V0 shows the amount you invested (money in − money out), not market value. ₹100 invested stays ₹100.</p></header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% set f = flows %}
+{% if not f.empty %}
+<div class="viz-root">
+<section class="grid hero-tiles">
+  <div class="card stat"><div class="label">{{ f.now.label }}{% if f.now.partial %} so far{% endif %}</div>
+    <div class="value {{ 'neg' if f.now.net < 0 }}">{{ '−' if f.now.net < 0 }}{{ (f.now.net|abs)|inr(decimals=False) }}</div>
+    <div class="small muted">put in {{ f.now['in']|inr(decimals=False) }} · taken out {{ f.now.out|inr(decimals=False) }}</div></div>
+  <div class="card stat"><div class="label">Put in, 12 months</div><div class="value">{{ f.in12|inr(decimals=False) }}</div>
+    <div class="small muted">taken out {{ f.out12|inr(decimals=False) }} · net {{ f.net12|inr(decimals=False) }}</div></div>
+  <div class="card stat"><div class="label">Average month (net)</div><div class="value">{{ f.avg_net|inr(decimals=False) }}</div>
+    <div class="small muted">{% if f.streak %}{{ f.streak }} month{{ 's' if f.streak > 1 }} in a row adding money{% else %}full months, last 12{% endif %}</div></div>
+  <div class="card stat"><div class="label">Profit booked, 12 months</div>
+    <div class="value {{ 'neg' if f.gain12 < 0 }}">{{ '−' if f.gain12 < 0 }}{{ (f.gain12|abs)|inr(decimals=False) }}</div>
+    <div class="small muted">gain or loss on what you sold</div></div>
+</section>
+
+<section class="card">
+  <div class="row-between"><h2>Month by month</h2><span class="muted small">bars above the line = put in · below = taken out · dot = net</span></div>
+  <div class="chart-box tall"><canvas id="c-invflow" aria-label="Money put into and taken out of each platform, by month"></canvas></div>
+  <details class="small"><summary>Show as table</summary>
+  <div class="table-scroll"><table class="table compact">
+    <thead><tr><th>Month</th>{% for p in f.platforms %}<th class="num">{{ p.name }}</th>{% endfor %}<th class="num">Put in</th><th class="num">Taken out</th><th class="num">Net</th></tr></thead>
+    {% for r in f.rows|reverse %}<tr><td>{{ r.label }}{% if r.partial %} <span class="muted">(so far)</span>{% endif %}</td>
+      {% for c in r.per %}<td class="num" title="Put in {{ c['in']|inr }} · taken out {{ c.out|inr }}">{% if c['in'] or c.out %}<span class="{{ 'neg' if c.net < 0 }}">{{ '−' if c.net < 0 }}{{ (c.net|abs)|inr(decimals=False) }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}
+      <td class="num">{{ r['in']|inr(decimals=False) }}</td><td class="num">{{ r.out|inr(decimals=False) }}</td>
+      <td class="num strong {{ 'neg' if r.net < 0 }}">{{ '−' if r.net < 0 }}{{ (r.net|abs)|inr(decimals=False) }}</td></tr>{% endfor %}
+    <tfoot><tr><th>All months</th>{% for p in f.platforms %}<th class="num">{{ p.net|inr(decimals=False) }}</th>{% endfor %}
+      <th class="num">{{ f.platforms|sum(attribute='in')|inr(decimals=False) }}</th><th class="num">{{ f.platforms|sum(attribute='out')|inr(decimals=False) }}</th>
+      <th class="num">{{ f.platforms|sum(attribute='net')|inr(decimals=False) }}</th></tr></tfoot>
+  </table></div></details>
+</section>
+
+<section class="card">
+  <h2>By platform, all months</h2>
+  <table class="table compact">
+    <thead><tr><th>Platform</th><th class="num">Put in</th><th class="num">Taken out</th><th class="num">Net added</th><th class="num">Profit booked</th></tr></thead>
+    {% for p in f.platforms %}<tr><td><span class="swatch" data-i="{{ loop.index }}"></span>{{ p.name }}</td><td class="num">{{ p['in']|inr(decimals=False) }}</td>
+      <td class="num">{{ p.out|inr(decimals=False) }}</td><td class="num strong">{{ p.net|inr(decimals=False) }}</td>
+      <td class="num {{ 'neg' if p.gain < 0 }}">{% if p.gain %}{{ '−' if p.gain < 0 }}{{ (p.gain|abs)|inr(decimals=False) }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  <p class="muted small">Taken out = what you got back when you sold. Updates by itself whenever you import a platform report or CAS.
+  {% for x in f.not_flows %}{{ x.name }}: {{ x.amount|inr(decimals=False) }} is a value line, not a dated payment, so it isn't in the months. {% endfor %}</p>
+</section>
+</div>
+<script src="/static/vendor/chart.umd.js"></script>
+<script>
+(function () {
+  const rows = {{ f.rows|tojson }}, plats = {{ f.platforms|tojson }};
+  const root = document.querySelector('.viz-root');
+  const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+  const col = plats.map((_, i) => css('--series-' + (i + 1)));
+  document.querySelectorAll('.swatch').forEach(el => { el.style.background = col[+el.dataset.i - 1]; });
+  const rupee = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = css('--text-secondary');
+  const grid = css('--grid'), ink = css('--text-secondary'), surface = css('--surface-1');
+  const labels = rows.map(r => r.label + (r.partial ? ' *' : ''));
+  const bar = { stack: 'f', maxBarThickness: 22, categoryPercentage: 0.7, barPercentage: 0.9, borderColor: surface, borderWidth: 1 };
+  const sets = [];
+  plats.forEach((p, i) => {
+    sets.push({ label: p.name, data: rows.map(r => r.per[i].in / 100), backgroundColor: col[i], ...bar });
+    sets.push({ label: p.name + ' (taken out)', data: rows.map(r => -r.per[i].out / 100), backgroundColor: col[i] + '80', out: true, ...bar });
+  });
+  sets.push({ type: 'line', label: 'Net', data: rows.map(r => r.net / 100), borderColor: ink, backgroundColor: surface, borderWidth: 2,
+              pointRadius: 4, pointBorderWidth: 2, pointHoverRadius: 6, pointHitRadius: 12, tension: 0.2, order: -1 });
+  new Chart(document.getElementById('c-invflow'), {
+    type: 'bar', data: { labels, datasets: sets },
+    options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, padding: 16,
+                  filter: (it, d) => !d.datasets[it.datasetIndex].out } },
+        tooltip: { backgroundColor: css('--tip-bg'), titleColor: css('--tip-ink'), bodyColor: css('--tip-ink'), borderColor: grid, borderWidth: 1,
+                   padding: 10, boxPadding: 4, usePointStyle: true, filter: c => c.parsed.y !== 0,
+                   callbacks: { label: c => {
+                     const d = c.dataset, v = c.parsed.y;
+                     if (d.type === 'line') return ` Net: ${v < 0 ? '−' : ''}${rupee.format(Math.abs(v))}`;
+                     return d.out ? ` ${d.label.replace(' (taken out)', '')}: taken out ${rupee.format(-v)}` : ` ${d.label}: put in ${rupee.format(v)}`; } } } },
+      scales: { x: { stacked: true, grid: { display: false }, border: { color: grid }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+                y: { stacked: true, grid: { color: c => c.tick.value === 0 ? ink : grid, drawTicks: false }, border: { display: false },
+                     ticks: { callback: v => (v < 0 ? '−₹' : '₹') + compact.format(Math.abs(v)), padding: 8, maxTicksLimit: 7 } } } }
+  });
+})();
+</script>
+{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">Total invested</div><div class="value">{{ total|inr }}</div></div>
+  {% for it in items %}<div class="card stat"><div class="label">{{ it.account.name }}</div><div class="value small-value">{{ it.invested|inr }}</div></div>{% endfor %}
+</section>
+{% for it in items %}
+<section class="card">
+  <div class="row-between"><h2>{{ it.account.name }}</h2><span class="num strong">{{ it.invested|inr }}</span></div>
+  {% if it.note %}<p class="muted small">{{ it.note }}</p>{% endif %}
+  {% if it.cost_held is defined %}
+  <p class="small">Cost of what you still hold (what {{ 'CoinDCX' if it.account.kind == 'crypto' else 'INDmoney' }} calls “invested”):
+    <strong>{% if it.currency == 'INR' %}{{ it.cost_held|inr }}{% else %}${{ '%.2f'|format(it.cost_held/100) }}{% endif %}</strong>
+    · profit already booked on sales: {% if it.currency == 'INR' %}{{ it.booked|inr }}{% else %}${{ '%.2f'|format(it.booked/100) }}{% endif %}
+    <span class="muted">(that money is back in your bank, so it isn't in the amount above). From the orders reports only — shares from IPOs or before your first report aren't in this list.</span></p>
+  {% endif %}
+  {% if it.account.source_parser == 'indmoney_us' %}
+  <form method="post" action="/investments/us" class="inline">
+    <label>₹ per $ <input name="rate" value="{{ '%g'|format(rate) }}" inputmode="decimal" style="width:6em"></label>
+    <label>Bank payments for US stocks contain <input name="handle" value="{{ handle }}" placeholder="e.g. finzoome"></label>
+    <button type="submit">Update{% if us_pending %} ({{ us_pending }} new payments){% endif %}</button>
+    <p class="muted small">Value = cost of the US shares you hold ($, from the orders reports) × ₹ per $.</p>
+  </form>
+  {% endif %}
+  {% if it.holdings %}
+  <table class="table compact">
+    <thead><tr><th>Holding</th><th class="num">Quantity</th><th class="num">Invested{% if it.currency != 'INR' %} ({{ it.currency }}){% endif %}</th>{% if it.as_of %}<th class="num">Report value</th>{% endif %}</tr></thead>
+    {% for h in it.holdings %}
+    <tr><td class="small">{{ h.name }}<div class="muted mono">{{ h.id }}</div></td><td class="num small">{{ '%g'|format(h.qty|float) }}</td>
+      <td class="num">{% if it.currency == 'INR' %}{{ h.invested|inr }}{% else %}${{ '%.2f'|format(h.invested/100) }}{% endif %}</td>
+      {% if it.as_of %}<td class="num muted small">{{ h.current|inr }}</td>{% endif %}</tr>
+    {% endfor %}
+  </table>
+  {% if it.as_of %}<p class="muted small">Holdings as on {{ it.as_of.strftime('%d %b %Y') }}. "Report value" is shown for reference only.</p>{% endif %}
+  {% else %}<p class="muted small">No holdings detail yet.</p>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}

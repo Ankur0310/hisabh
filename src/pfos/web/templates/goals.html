@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Goals · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Goals</h1>
+  <p class="muted">Saved = balance of the accounts you link + any amount you track outside them. Required monthly = (target − saved) ÷ months left. No returns or inflation yet (that's V2 / FIRE).</p></header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% for g, p in goals %}
+<section class="card">
+  <div class="row-between"><h2>{{ g.name }}</h2>
+    <form method="post" action="/goals/{{ g.id }}/delete" onsubmit="return confirm('Delete this goal?');"><button class="link small">Delete</button></form></div>
+  <div class="row-between small"><span><strong>{{ p.saved|inr }}</strong> of {{ g.target_paise|inr(decimals=False) }}</span>
+    <span>{% if g.target_date %}by {{ g.target_date.strftime('%b %Y') }} · {{ p.months }} month(s) left{% endif %}</span></div>
+  <div class="progress"><span style="width: {{ (p.pct*100)|round }}%"></span></div>
+  <p class="small">{% if p.remaining == 0 %}<span class="pos">Reached 🎉</span>{% elif p.monthly is not none %}Save <strong>{{ p.monthly|inr(decimals=False) }}</strong> per month to reach it <span class="muted">({{ p.formula }})</span>{% else %}{{ p.remaining|inr }} to go{% endif %}</p>
+  {% if g.note %}<p class="muted small">{{ g.note }}</p>{% endif %}
+  <details class="small"><summary class="muted">Edit</summary>
+    <form method="post" action="/goals/save" class="form-grid">
+      <input type="hidden" name="id" value="{{ g.id }}">
+      <label>Name <input name="name" value="{{ g.name }}"></label>
+      <label>Target (₹) <input name="target" value="{{ '%.0f'|format(g.target_paise/100) }}"></label>
+      <label>By date <input type="date" name="target_date" value="{{ g.target_date.isoformat() if g.target_date else '' }}"></label>
+      <label>Saved outside linked accounts (₹) <input name="manual" value="{{ '%.0f'|format(g.manual_paise/100) }}"></label>
+      <fieldset class="full"><legend>Linked accounts</legend><div class="checks">
+        {% for a in accounts %}<label class="checkbox"><input type="checkbox" name="accounts" value="{{ a.id }}" {% if a.id in p.account_ids %}checked{% endif %}> {{ a.name }} <span class="muted">{{ bal[a.id]|inr(decimals=False) }}</span></label>{% endfor %}
+      </div></fieldset>
+      <label class="full">Note <input name="note" value="{{ g.note }}"></label>
+      <div class="full"><button class="primary" type="submit">Save</button></div>
+    </form></details>
+</section>
+{% endfor %}
+<section class="card">
+  <h2>New goal</h2>
+  <form method="post" action="/goals/save" class="form-grid">
+    <label>Name <input name="name" placeholder="e.g. Shimla café fund" required></label>
+    <label>Target (₹) <input name="target" inputmode="decimal" required></label>
+    <label>By date <input type="date" name="target_date"></label>
+    <label>Saved outside linked accounts (₹) <input name="manual" value="0"></label>
+    <fieldset class="full"><legend>Linked accounts (their balance counts as saved)</legend><div class="checks">
+      {% for a in accounts %}<label class="checkbox"><input type="checkbox" name="accounts" value="{{ a.id }}"> {{ a.name }} <span class="muted">{{ bal[a.id]|inr(decimals=False) }}</span></label>{% endfor %}
+    </div></fieldset>
+    <label class="full">Note <input name="note"></label>
+    <div class="full"><button class="primary" type="submit">Add goal</button></div>
+  </form>
+</section>
+{% endblock %}

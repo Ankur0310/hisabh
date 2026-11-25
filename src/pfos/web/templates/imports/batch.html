@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}{{ mode_label }} · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <p class="muted small"><a href="/import">Import</a></p>
+  <h1>{{ mode_label }}</h1>
+  {% if mode == 'initial' %}
+  <p class="muted">Step 1: add every statement for each account (e.g. 12 monthly PDFs). Step 2: Process. Step 3: check the summary and Import. Re-running an initial import replaces earlier imported data for those accounts.</p>
+  {% else %}
+  <p class="muted">Add last month's statement for each account, Process, check, Import. Only new transactions are added.</p>
+  {% endif %}
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+{% for label, items in buckets %}
+<section class="card">
+  <h2>{{ label }}</h2>
+  {% for a in items %}
+  <div class="bucket">
+    <div class="row-between">
+      <div><strong>{{ a.name }}</strong>
+        {% if supported[a.id] %}<span class="badge ok">reads now</span>{% else %}<span class="badge muted">CSV/Excel only</span>{% endif %}</div>
+      <form method="post" action="/import/batch/{{ b.id }}/upload/{{ a.id }}" enctype="multipart/form-data" class="inline upload">
+        <input type="file" name="files" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,.html" required>
+        <button type="submit">Add files</button>
+      </form>
+    </div>
+    {% if files.get(a.id) %}
+    <table class="table compact files">
+      {% for f in files[a.id] %}
+      <tr>
+        <td class="small">{{ f.original_name }}</td>
+        <td class="small">{% if f.period_from %}{{ f.period_from.strftime('%d %b %Y') }} – {{ f.period_to.strftime('%d %b %Y') }}{% endif %}</td>
+        <td><span class="badge {{ f.status }}">{{ f.status.replace('_',' ') }}</span>
+          {% if f.error %}<div class="small {% if f.status in ('failed','needs_password') %}neg{% else %}muted{% endif %}">{{ f.error }}</div>{% endif %}</td>
+        <td class="small num">{% if f.n_rows %}{{ f.n_rows }} rows{% if f.n_duplicate %} · {{ f.n_duplicate }} dup{% endif %}{% endif %}</td>
+        <td class="actions">
+          {% if f.status == 'needs_password' %}
+          <form method="post" action="/import/file/{{ f.id }}/password" class="inline tight">
+            <input type="password" name="password" placeholder="File password" required>
+            <label class="checkbox small"><input type="checkbox" name="remember" value="1" checked> Remember</label>
+            <button type="submit">Unlock</button>
+          </form>
+          {% endif %}
+          {% if f.n_rows %}<a href="/import/file/{{ f.id }}" class="small">View</a>{% endif %}
+          {% if f.status != 'committed' %}<form method="post" action="/import/file/{{ f.id }}/remove" class="inline-form"><button class="link small">Remove</button></form>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+
+<section class="card sticky-actions">
+  <div class="row-between">
+    <span class="muted">{{ b.files|length }} file(s) collected.{% if b.status == 'processed' %} Processed — see summary below.{% endif %}</span>
+    <form method="post" action="/import/batch/{{ b.id }}/process"><button class="primary" type="submit" {% if not b.files %}disabled{% endif %}>{{ 'Process again' if b.status == 'processed' else 'Process files' }}</button></form>
+  </div>
+</section>
+
+{% if b.status == 'processed' %}
+<section class="card" id="summary">
+  <h2>Summary</h2>
+  {% if summary.needs_password %}<div class="alert error">{{ summary.needs_password }} file(s) still need a password.</div>{% endif %}
+  {% if summary.get('failed_files') %}<div class="alert error">{{ summary.failed_files }} file(s) failed — see the red notes above. Fix or remove them, or tick "Import anyway".</div>{% endif %}
+  {% if summary.unsupported %}<p class="muted small">{{ summary.unsupported }} file(s) are kept for later milestones and won't be imported now.</p>{% endif %}
+  <table class="table">
+    <thead><tr><th>Account</th><th>Period</th>{% if mode == 'initial' %}<th class="num">Starting balance (t=0)</th>{% else %}<th class="num">App balance → statement opening</th>{% endif %}<th class="num">Closing</th><th class="num">New</th><th class="num">Dup</th><th class="num">Auto-tagged</th><th class="num">To review</th></tr></thead>
+    {% for aid, info in summary.accounts.items() %}
+    <tr>
+      <td><strong>{{ info.name }}</strong>{% if info.failed %}<div class="neg small">{{ info.failed }} file(s) failed checks</div>{% endif %}
+        {% for n in info.notes %}<div class="small neg">{{ n }}</div>{% endfor %}
+        {% for n in info.get('info', []) %}<div class="small muted">ℹ︎ {{ n }}</div>{% endfor %}
+        {% if info.get('snapshot_change') %}<div class="small">Invested value changes by {{ info.snapshot_change|inr }}</div>{% endif %}</td>
+      <td class="small">{% if info.get('from') %}{{ info['from'] }} → {{ info['to'] }}{% endif %}</td>
+      {% if mode == 'initial' %}
+      <td class="num">{% if info.get('t0_opening') is not none %}{{ info.t0_opening|inr }}<div class="muted small">on {{ info.t0_date }}</div>{% endif %}</td>
+      {% else %}
+      <td class="num small">{% if info.get('statement_opening') is not none %}{{ info.app_balance_before|inr }} → {{ info.statement_opening|inr }}{% endif %}</td>
+      {% endif %}
+      <td class="num">{% if info.get('closing') is not none %}{{ info.closing|inr }}{% endif %}</td>
+      <td class="num">{{ info.new }}</td><td class="num">{{ info.duplicates }}</td>
+      <td class="num pos">{{ info.auto }}</td><td class="num">{{ info.review }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted small">Auto-tagged = recognised by built-in rules (SIPs, card payments, own transfers, interest, cashback, card interest, Swiggy, Zepto…), investment orders, or small UPI payments (→ UPI Payment). The rest stay "Not yet classified" until the local AI and review queue arrive in M4 — they count in balances, not in income or expenses. For credit cards, "Starting balance" and "Closing" are amounts owed.</p>
+  <form method="post" action="/import/batch/{{ b.id }}/commit" class="row-gap">
+    {% if not summary.ready %}<label class="checkbox"><input type="checkbox" name="force" value="1"> Import anyway (failed files with rows are imported as read)</label>{% endif %}
+    <button class="primary" type="submit">Import into the app</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

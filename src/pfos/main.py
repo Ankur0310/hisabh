@@ -1,0 +1,129 @@
+"""Personal Finance OS — app entry point. Runs on localhost only."""
+
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+
+from pfos import config, security
+from pfos.db.migrate import upgrade_to_latest
+from pfos.services import vault
+from pfos.web.routes import accounts, auth, categories, imports, pages, planning, review, train, transactions
+
+PUBLIC_PATHS = ("/setup", "/login", "/static")
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """Every page needs a PIN login; sessions auto-lock after inactivity."""
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if not path.startswith(PUBLIC_PATHS):
+            if not security.is_setup_done():
+                return RedirectResponse("/setup", status_code=303)
+            sess = request.session
+            idle = time.time() - sess.get("last_seen", 0)
+            if not sess.get("auth") or idle > config.SESSION_IDLE_MINUTES * 60 or not vault.is_unlocked():
+                sess.clear()
+                vault.lock()
+                return RedirectResponse("/login", status_code=303)
+            sess["last_seen"] = time.time()
+        return await call_next(request)
+
+
+class LocalOnlyMiddleware(BaseHTTPMiddleware):
+    """Refuse any request that does not come from this computer."""
+
+    async def dispatch(self, request: Request, call_next):
+        client = request.client.host if request.client else ""
+        if client not in ("127.0.0.1", "::1", "testclient"):
+            from fastapi.responses import PlainTextResponse
+
+            return PlainTextResponse("Forbidden: local access only", status_code=403)
+        return await call_next(request)
+
+
+def _backfill():
+    from pfos import settings_store
+    from pfos.db.session import session_scope
+    from pfos.tagging import learned
+
+    try:
+        with session_scope() as s:
+            res = learned.backfill(s)
+            fixes = learned.maintenance(s)
+            learned.apply_small_spends(s)  # D74: every start, idempotent
+            from pfos.services.transfers import fix_card_bill_repayments, sync_card_payments
+
+            fix_card_bill_repayments(s)  # D81: every start, idempotent
+            sync_card_payments(s)  # D63: every start, idempotent
+            from pfos.services.investments import fix_us_handle, sync_platform_money, sync_us
+
+            if not settings_store.get("fix_us_handle_v2"):
+                fixes["fix_us_handle_v2"] = fix_us_handle(s)
+                settings_us = True
+            else:
+                settings_us = False
+            sync_platform_money(s)  # D64
+            from pfos.services.investments import sync_booked_gains, sync_us_value
+
+            sync_booked_gains(s)  # D68
+            if not settings_store.get("fix_restore_replaced_history"):
+                from pfos.services.imports import restore_replaced_history
+
+                fixes["fix_restore_replaced_history"] = restore_replaced_history(s)
+        if res.get("set_flag"):
+            settings_store.set("rules_backfilled", "1")  # written after the backfill commits (no write-lock clash)
+        for k in fixes:
+            settings_store.set(k, "1")
+        if settings_us:
+            settings_store.set("us_funding_handle", "finzoome")
+            with session_scope() as s:
+                sync_us(s)  # D67: US funding = payments to Finzoomers
+        with session_scope() as s:
+            sync_us_value(s)  # D68: after any US mirrors
+    except Exception as e:  # noqa: BLE001 — never block startup
+        print(f"Backfill skipped: {e}")
+
+
+def create_app() -> FastAPI:
+    upgrade_to_latest()
+    _backfill()
+    app = FastAPI(title=config.APP_NAME, docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).resolve().parent / "web" / "static")), name="static")
+    app.include_router(auth.router)
+    app.include_router(pages.router)
+    app.include_router(accounts.router)
+    app.include_router(transactions.router)
+    app.include_router(categories.router)
+    app.include_router(imports.router)
+    app.include_router(review.router)
+    app.include_router(planning.router)
+    app.include_router(train.router)
+    # Order: last added runs first → LocalOnly, Session, Auth
+    app.add_middleware(AuthMiddleware)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=security.session_secret(),
+        session_cookie="pfos_session",
+        same_site="strict",
+        https_only=False,
+        max_age=None,
+    )
+    app.add_middleware(LocalOnlyMiddleware)
+    return app
+
+
+def main():
+    import uvicorn
+
+    assert config.HOST == "127.0.0.1", "Refusing to run on anything but localhost"
+    uvicorn.run(create_app(), host=config.HOST, port=config.PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

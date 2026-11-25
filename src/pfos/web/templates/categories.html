@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Categories · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><p class="muted small"><a href="/settings">Settings</a></p><h1>Categories</h1>
+  <p class="muted">Hidden categories stay on old transactions but aren't offered for new ones.</p></header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form method="post" action="/settings/categories/add" class="card inline">
+  <label>New category <input name="name" required placeholder="e.g. Café fund"></label>
+  <label>Inside <select name="parent_id"><option value="">— top level —</option>
+    {% for p in parents %}<option value="{{ p.id }}">{{ p.name }} ({{ p.kind }})</option>{% endfor %}</select></label>
+  <label>Kind (top level) <select name="kind"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+  <button class="primary" type="submit">Add</button>
+</form>
+{% for kind in ('expense', 'income') %}
+<section class="card">
+  <h2>{{ kind|title }}</h2>
+  <table class="table compact">
+    {% for c, children in tree[kind] %}
+      {% for item in [c] + children %}
+      <tr class="{% if item.is_hidden %}hidden-row{% endif %}">
+        <td class="{% if item.parent_id %}indent{% endif %}">
+          <form method="post" action="/settings/categories/{{ item.id }}/rename" class="inline tight">
+            <input name="name" value="{{ item.name }}" aria-label="Name"><button class="link" type="submit">Rename</button>
+          </form></td>
+        <td class="muted small">{{ used.get(item.id, 0) }} txns{% if item.is_default %} · default{% endif %}</td>
+        <td class="actions"><form method="post" action="/settings/categories/{{ item.id }}/toggle"><button class="link" type="submit">{{ 'Show' if item.is_hidden else 'Hide' }}</button></form></td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+  </table>
+</section>
+{% endfor %}
+{% endblock %}

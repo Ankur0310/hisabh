@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Settings · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><h1>Settings</h1></header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<section class="card">
+  <h2>Profile</h2>
+  <form method="post" action="/settings/profile" class="form-grid">
+    <label>Name <input name="name" value="{{ owner }}" required></label>
+    <label>Full name as on bank statements <input name="full_name" value="{{ full_name }}" placeholder="e.g. Asha Verma"></label>
+    <p class="muted small full">The full name is used to spot transfers between your own accounts (e.g. IMPS/…/ASHAVERMA/…).</p>
+    <div class="full"><button type="submit" class="primary">Save profile</button></div>
+  </form>
+  <dl class="kv" style="margin-top:12px">
+    <dt>Currency</dt><dd>INR</dd>
+    <dt>Database</dt><dd><code>{{ db_path }}</code></dd>
+  </dl>
+</section>
+<section class="card">
+  <h2>Saved statement passwords</h2>
+  <p class="muted">Stored encrypted with a key made from your PIN; usable only while the app is unlocked.</p>
+  {% if pw_counts %}
+  <table class="table compact">{% for name, n in pw_counts.items() %}<tr><td>{{ name }}</td><td class="num">{{ n }}</td></tr>{% endfor %}</table>
+  <form method="post" action="/settings/passwords/clear" onsubmit="return confirm('Delete all saved statement passwords?');"><button type="submit" class="danger">Delete all saved passwords</button></form>
+  {% else %}<p class="muted small">None saved yet. They're saved when you unlock a file with "Remember" ticked.</p>{% endif %}
+</section>
+<section class="card row-between">
+  <div><h2>Rules & local AI</h2><p class="muted">Rules learned from your choices; AI model and confidence.</p></div>
+  <a class="button" href="/settings/rules">Manage rules & AI</a>
+</section>
+<section class="card row-between">
+  <div><h2>Categories</h2><p class="muted">Add, rename or hide categories.</p></div>
+  <a class="button" href="/settings/categories">Manage categories</a>
+</section>
+<section class="card">
+  <h2>Change PIN</h2>
+  <form method="post" action="/settings/pin" class="stack narrow">
+    <label>Current PIN <input name="current" type="password" required></label>
+    <label>New PIN <input name="pin" type="password" required minlength="4"></label>
+    <label>Confirm new PIN <input name="confirm" type="password" required minlength="4"></label>
+    <button type="submit" class="primary">Change PIN</button>
+  </form>
+</section>
+{% endblock %}
+{% block extra %}{% endblock %}

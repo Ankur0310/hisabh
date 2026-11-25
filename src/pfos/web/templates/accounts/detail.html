@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }} · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head row-between">
+  <div><p class="muted small"><a href="/accounts">Accounts</a> › {{ kind_label }}</p>
+    <h1>{{ a.name }}{% if a.last4 %} <span class="muted">••{{ a.last4 }}</span>{% endif %}</h1>
+    <p class="muted">{{ a.institution }}{% if asset_label and a.asset_class %} · {{ asset_label }}{% endif %}{% if a.is_archived %} · archived{% endif %}</p></div>
+  <div class="row-gap"><a class="button" href="/accounts/{{ a.id }}/edit">Edit</a><a class="button primary" href="/transactions/new">+ Add transaction</a></div>
+</header>
+<section class="grid">
+  {% if is_liability and balance < 0 %}
+  <div class="card stat"><div class="label">Credit on card (you paid extra)</div><div class="value pos">{{ (-balance)|inr }}</div><div class="muted small">Nothing owed — this is your money; it counts in net worth.</div></div>
+  {% else %}
+  <div class="card stat"><div class="label">{{ 'Outstanding' if is_liability else 'Balance' }}</div><div class="value">{{ balance|inr }}</div>{% if is_liability and as_of %}<div class="muted small">As of last statement {{ as_of.strftime('%d %b') }}{% if mirrored %} + bill payments since{% endif %}. Spends after that show with the next statement.</div>{% endif %}</div>
+  {% endif %}
+  <div class="card stat"><div class="label">Opening ({{ a.opening_date.strftime('%d %b %Y') }})</div><div class="value">{{ a.opening_balance_paise|inr }}</div></div>
+  {% if a.credit_limit_paise is not none %}
+  <div class="card stat"><div class="label">Available of {{ a.credit_limit_paise|inr(decimals=False) }}</div><div class="value">{{ available|inr }}</div></div>
+  {% endif %}
+  {% if a.linked_account %}<div class="card stat"><div class="label">Backed by</div><div class="value small-value"><a href="/accounts/{{ a.linked_account.id }}">{{ a.linked_account.name }}</a></div></div>{% endif %}
+</section>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if a.kind in ('investment', 'crypto') %}
+<section class="card">
+  <h2>Match platform value</h2>
+  <p class="muted small">Type the <strong>invested</strong> amount your app shows (INDmoney / CoinDCX — not current value). One adjustment
+    for the difference is added on that date, labelled, so the account matches. Don't use Edit › opening balance for this.</p>
+  <form method="post" action="/accounts/{{ a.id }}/reconcile" class="inline">
+    <label>Invested (₹) <input name="amount" inputmode="decimal" required placeholder="e.g. 583134.71"></label>
+    <label>On <input type="date" name="on" value="{{ today }}"></label>
+    <button type="submit">Match</button>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>Transactions</h2>
+  {% if rows %}
+  <table class="table">
+    <thead><tr><th>Date</th><th>Description</th><th>Type</th><th class="num">In</th><th class="num">Out</th><th class="num">{{ 'Outstanding' if is_liability else 'Balance' }}</th></tr></thead>
+    {% for t, b in rows %}
+    <tr>
+      <td class="nowrap">{{ t.date.strftime('%d %b %Y') }}</td>
+      <td><a href="/transactions/{{ t.id }}/edit">{{ t.description or t.raw_narration or '—' }}</a>
+        {% if t.category %}<div class="muted small">{{ t.category.full_name }}</div>{% elif t.splits %}<div class="muted small">Split</div>{% endif %}</td>
+      <td class="muted small">{{ t.txn_type.replace('_',' ') }}</td>
+      <td class="num pos">{% if t.direction == 'in' %}{{ t.amount_paise|inr }}{% endif %}</td>
+      <td class="num">{% if t.direction == 'out' %}{{ t.amount_paise|inr }}{% endif %}</td>
+      <td class="num">{{ b|inr }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No transactions yet.</p>{% endif %}
+</section>
+{% endblock %}

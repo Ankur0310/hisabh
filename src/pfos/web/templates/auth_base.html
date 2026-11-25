@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="auth-wrap">
+  <div class="card auth-card">
+    <div class="brand big">₹ <span>Finance OS</span></div>
+    {% block auth %}{% endblock %}
+    <p class="muted small">Runs only on this laptop. Your data never leaves it.</p>
+  </div>
+</div>
+{% endblock %}

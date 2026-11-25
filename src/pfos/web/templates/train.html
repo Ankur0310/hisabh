@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Train AI · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head row-between">
+  <div><h1>Train the AI</h1>
+    <p class="muted">{{ n }} payees at a time, biggest money first. ✓ if the suggestion is right, ✗ to pick the right one.
+      Every answer becomes a rule for that payee (untick “Remember” for a one-off). Nothing leaves this laptop.</p></div>
+  <div class="row-gap">{% for k in (5, 8, 10) %}<a class="button {% if k == n %}primary{% endif %}" href="/train?n={{ k }}{% if show %}&show={{ show }}{% endif %}">{{ k }}</a>{% endfor %}</div>
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<nav class="tabs">
+  <a href="/train?n={{ n }}" class="{% if show != 'skipped' %}on{% endif %}">To check</a>
+  <a href="/train?n={{ n }}&show=skipped" class="{% if show == 'skipped' %}on{% endif %}">Skipped ({{ n_skipped }})</a>
+  {% if n_skipped %}<form method="post" action="/train/unskip" class="inline"><button type="submit" class="link small">Put all skipped back</button></form>{% endif %}
+</nav>
+
+<section class="grid">
+  <div class="card stat"><div class="label">Left to check</div><div class="value">{{ left }}</div><div class="muted small">payees · {{ left_txns }} transactions</div></div>
+  <div class="card stat"><div class="label">AI right (last {{ report.recent_n }})</div>
+    <div class="value {% if report.recent is not none and report.recent >= 90 %}pos{% endif %}">{{ report.recent if report.recent is not none else '—' }}{% if report.recent is not none %}%{% endif %}</div>
+    <div class="muted small">all time {{ report.ai if report.ai is not none else '—' }}{% if report.ai is not none %}%{% endif %} of {{ report.ai_n }}</div></div>
+  <div class="card stat"><div class="label">Rules right</div><div class="value">{{ report.rule if report.rule is not none else '—' }}{% if report.rule is not none %}%{% endif %}</div><div class="muted small">of {{ report.rule_n }} checked</div></div>
+  <div class="card stat"><div class="label">Mode</div>
+    <div class="value small-value">{{ 'Learning' if learning else 'Auto ≥ ' ~ ('%d'|format(threshold*100)) ~ '%' }}</div>
+    <form method="post" action="/train/mode"><input type="hidden" name="learning" value="{{ '0' if learning else '1' }}">
+      <button type="submit" class="link small">{{ 'Turn off (AI tags on its own again)' if learning else 'Turn on learning mode (AI only suggests)' }}</button></form></div>
+</section>
+{% if report.ready and learning %}<div class="alert ok">The AI has been right ≥ 90% of the last {{ report.recent_n }} times — you can turn learning mode off.</div>{% endif %}
+
+<div class="train-layout">
+<form method="post" action="/train" class="train-cards" id="train-form">
+  <input type="hidden" name="n" value="{{ n }}"><input type="hidden" name="show" value="{{ show }}">
+  {% if not cards %}<section class="card">{% if show == 'skipped' %}<h2>No skipped cards</h2>{% else %}<h2>All done 🎉</h2><p class="muted">Nothing left to check{% if n_skipped %} — {{ n_skipped }} skipped card(s) are under “Skipped”{% endif %}. New imports will add cards here.</p>{% endif %}</section>{% endif %}
+  {% for g in cards %}{% set i = loop.index0 %}
+  <section class="card train-card" data-i="{{ i }}" data-gid="{{ g.gid }}" data-dir="{{ g.dir }}">
+    <input type="hidden" name="ids_{{ i }}" value="{{ g.ids|join(',') }}"><input type="hidden" name="gid_{{ i }}" value="{{ g.gid }}">
+    <input type="hidden" name="s_{{ i }}" value="{{ g.value }}">
+    <input type="hidden" name="src_{{ i }}" value="{{ g.source }}">
+    <input type="hidden" name="lbl_{{ i }}" value="{{ g.label }}">
+    <div class="row-between">
+      <div><span class="pill">{{ i + 1 }}</span> <strong>{{ g.name }}</strong>
+        <span class="muted small">{{ 'money out' if g.dir == 'out' else 'money in' }} · {{ g.count }}× · {{ g.first.strftime('%d %b %y') }}{% if g.count > 1 %} → {{ g.last.strftime('%d %b %y') }}{% endif %} · {{ g.accounts|join(', ') }}{% if g.kind %} · {{ g.kind }}{% endif %}</span></div>
+      <span class="num strong {{ 'pos' if g.dir == 'in' else '' }}">{{ g.total|inr }}</span>
+    </div>
+    {% for t in g.samples %}<div class="mono small muted">{{ t }}</div>{% endfor %}
+    {% if g.handle %}<div class="muted small">UPI id: <span class="mono">{{ g.handle }}</span></div>{% endif %}
+    <details class="rows">
+      <summary>View {{ g.count }} transaction{{ 's' if g.count > 1 }} — each amount, account, statement</summary>
+      <table class="table compact">
+        <thead><tr><th>Date</th><th>Account</th><th class="num">{{ 'Out of account' if g.dir == 'out' else 'Into account' }}</th><th>Statement text</th><th>Now</th><th>This one only</th></tr></thead>
+        {% for r in g.rows[:40] %}
+        <tr><td class="small">{{ r.date.strftime('%d %b %y') }}</td>
+          <td class="small">{{ r.account }}{% if r.file_id %}<div><a class="small" href="/import/file/{{ r.file_id }}/original" target="_blank" rel="noopener" title="{{ r.file }}">statement ↗</a></div>{% endif %}</td>
+          <td class="num {{ 'pos' if g.dir == 'in' else 'neg' }}">{{ '+' if g.dir == 'in' else '−' }}{{ r.amount|inr }}</td>
+          <td class="mono small">{{ r.text }}</td>
+          <td class="small">{{ r.tag }}<div class="muted">{{ r.note }}</div></td>
+          <td><select name="row_{{ r.id }}" class="small"><option value="">same as card</option>
+            {% for group, opts in setas[g.dir] %}<optgroup label="{{ group }}">{% for v, label in opts %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+          </select></td></tr>
+        {% endfor %}
+      </table>
+      {% if g.count > 40 %}<p class="muted small">Showing the latest 40 of {{ g.count }}. <a href="/transactions?q={{ g.name|urlencode }}">See all in Transactions</a></p>{% endif %}
+      <p class="muted small">“This one only” changes just that row and isn't remembered. The card's choice applies to the rest.</p>
+    </details>
+    <div class="suggest">
+      <span class="muted small">{% if g.source == 'ai' %}AI suggests{% if g.conf %} ({{ '%d'|format(g.conf*100) }}% sure){% endif %}{% elif g.source == 'rule' %}Rule says{% else %}Now filed as{% endif %}</span>
+      <strong>{{ g.label }}</strong>{% if g.source == 'rule' %} <span class="muted small">{{ g.rule }}</span>{% endif %}
+      {% if g.current != g.label %}<span class="muted small">(now: {{ g.current }})</span>{% endif %}
+    </div>
+    <div class="verdicts">
+      {% if not g.must_choose %}<label class="verdict ok"><input type="radio" name="v_{{ i }}" value="ok"> ✓ Correct</label>
+      {% else %}<span class="muted small">{{ 'UPI Payment is only the default — pick the real category →' if 'UPI' in g.label else 'No suggestion yet — pick one →' }}</span>{% endif %}
+      <label class="verdict bad"><input type="radio" name="v_{{ i }}" value="change"> ✗ Wrong →
+        <select name="c_{{ i }}" class="chg" data-dir="{{ g.dir }}"><option value="">choose…</option>
+          <optgroup label="New">{% if g.dir == 'out' %}<option value="new|expense">+ New expense category…</option>{% else %}<option value="new|income">+ New income category…</option><option value="new|refund">+ New category (refund)…</option>{% endif %}</optgroup>
+          {% for group, opts in setas[g.dir] %}<optgroup label="{{ group }}">{% for v, label in opts %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+        </select></label>
+      <label class="verdict"><input type="radio" name="v_{{ i }}" value="skip" checked> Skip</label>
+      <label class="checkbox small"><input type="checkbox" name="r_{{ i }}" value="1" checked> Remember for this payee</label>
+    </div>
+    <div class="newcat" hidden>
+      <input type="text" name="nc_{{ i }}" maxlength="60" placeholder="New category name (e.g. Family)">
+      <select name="np_{{ i }}" class="np"><option value="">Top level (no parent)</option></select>
+    </div>
+  </section>
+  {% endfor %}
+  {% if cards %}<div class="row-gap sticky-save"><button type="submit" class="primary">Save {{ cards|length }} &amp; next</button>
+    <span class="muted small">Tip: “✓ all” marks every card correct; then fix the few wrong ones.</span>
+    <button type="button" class="link" id="all-ok">✓ all</button></div>{% endif %}
+</form>
+
+<aside class="card train-chat">
+  <h2>Tell the AI</h2>
+  <p class="muted small">Explain in your words — e.g. “Yogesh K is my landlord, it's rent” or “card 3 is my friend Naman, shared bills”.
+    The AI proposes changes on the cards; you still press Save. Runs on your laptop (Ollama).</p>
+  <div id="chat-log" class="chat-log"></div>
+  <form id="chat-form" class="chat-form"><textarea id="chat-msg" rows="3" placeholder="Type here…"></textarea>
+    <button type="submit" class="primary">Send</button></form>
+  <h3>What the AI remembers</h3>
+  {% if facts %}<ul class="facts">{% for f in facts %}<li>{{ f }} <form method="post" action="/train/fact/{{ loop.index0 }}/delete" class="inline"><button class="link small" type="submit">remove</button></form></li>{% endfor %}</ul>
+  {% else %}<p class="muted small">Nothing yet. Facts you save here are used every time the AI tags.</p>{% endif %}
+  <form method="post" action="/train/fact" class="inline"><input name="fact" placeholder="Add a fact yourself" maxlength="200"><button type="submit">Save</button></form>
+  <h3>Small daily spends</h3>
+  <form method="post" action="/train/small" class="inline">
+    <label class="small">UPI under ₹ <input name="limit" value="{{ small_limit }}" inputmode="numeric" style="width:6em"></label>
+    <button type="submit">Save &amp; apply</button></form>
+  <p class="muted small">Chai, auto, sabzi… go to “Small daily spends” without a card. Your rules (Family etc.) and known shops still win. 0 = off.</p>
+  <h3>Ask the AI again</h3>
+  <form method="post" action="/train/recheck"><button type="submit">Re-check everything with the AI</button></form>
+  <p class="muted small" id="ai-run">{% if ai_status.state == 'running' %}Running: {{ ai_status.done }}/{{ ai_status.groups }} payees…{% else %}Uses your answers + facts. Only suggestions — your tags never change.{% endif %}</p>
+  {% if report.wrong_by %}<h3>AI gets these wrong most</h3><ul class="small">{% for k, v in report.wrong_by %}<li>{{ k }} — {{ v }}</li>{% endfor %}</ul>{% endif %}
+</aside>
+</div>
+{% for kind in ('expense', 'income') %}
+<template id="parents-{{ kind }}">{% for pid, pname in parents[kind] %}<option value="{{ pid }}">under {{ pname }}</option>{% endfor %}</template>
+{% endfor %}
+<script>
+(function () {
+  const form = document.getElementById('train-form');
+  form.addEventListener('change', e => {           // choosing a category means "wrong"
+    if (!e.target.matches('select.chg')) return;
+    const card = e.target.closest('.train-card');
+    if (e.target.value) card.querySelector('input[value=change]').checked = true;
+    const box = card.querySelector('.newcat'), isNew = e.target.value.startsWith('new|');
+    box.hidden = !isNew; box.querySelector('input').required = isNew;
+    if (isNew) {
+      const kind = e.target.value === 'new|income' ? 'income' : 'expense', par = box.querySelector('select.np');
+      par.innerHTML = '<option value="">Top level (no parent)</option>' + document.getElementById('parents-' + kind).innerHTML;
+      box.querySelector('input').focus();
+    }
+  });
+  const allOk = document.getElementById('all-ok');
+  if (allOk) allOk.addEventListener('click', () => form.querySelectorAll('input[value=ok]').forEach(r => r.checked = true));
+  const log = document.getElementById('chat-log');
+  function say(who, text) { const d = document.createElement('div'); d.className = 'msg ' + who; d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+  document.getElementById('chat-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const box = document.getElementById('chat-msg'); const msg = box.value.trim(); if (!msg) return;
+    say('me', msg); box.value = '';
+    const wait = say('ai', 'Thinking… (local AI can take a minute)');
+    const cards = [...document.querySelectorAll('.train-card')].map(c => ({ i: +c.dataset.i + 1, gid: c.dataset.gid }));
+    try {
+      const r = await fetch('/train/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, cards }) });
+      const j = await r.json();
+      wait.textContent = j.reply;
+      (j.actions || []).forEach(a => {
+        const card = document.querySelector(`.train-card[data-i="${a.card - 1}"]`); if (!card) return;
+        const sel = card.querySelector('select.chg'); sel.value = a.value;
+        if (sel.value === a.value) { card.querySelector('input[value=change]').checked = true; card.classList.add('proposed'); }
+        say('ai', `Card ${a.card} → ${a.label} (press Save to keep)`);
+      });
+      if (j.fact) {
+        const d = say('ai', 'Remember for the future: “' + j.fact + '”  ');
+        const f = document.createElement('form'); f.method = 'post'; f.action = '/train/fact'; f.className = 'inline';
+        const inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'fact'; inp.value = j.fact;
+        const b = document.createElement('button'); b.type = 'submit'; b.className = 'link'; b.textContent = 'Save fact';
+        f.appendChild(inp); f.appendChild(b); d.appendChild(f);
+      }
+    } catch (err) { wait.textContent = 'Could not reach the local AI. Is Ollama open?'; }
+  });
+  {% if ai_status.state == 'running' %}
+  const t = setInterval(async () => { const s = await (await fetch('/review/ai/status')).json();
+    document.getElementById('ai-run').textContent = s.state === 'running' ? `Running: ${s.done}/${s.groups} payees…` : 'Done — refresh to see new suggestions.';
+    if (s.state !== 'running') clearInterval(t); }, 4000);
+  {% endif %}
+})();
+</script>
+{% endblock %}

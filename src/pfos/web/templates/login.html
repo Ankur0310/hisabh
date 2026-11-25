@@ -1,0 +1,10 @@
+{% extends "auth_base.html" %}
+{% block title %}Unlock · {{ APP_NAME }}{% endblock %}
+{% block auth %}
+<h1>Unlock</h1>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form method="post" action="/login" class="stack">
+  <label>PIN <input name="pin" type="password" required autofocus autocomplete="current-password"></label>
+  <button type="submit" class="primary" {% if wait %}disabled{% endif %}>Unlock</button>
+</form>
+{% endblock %}

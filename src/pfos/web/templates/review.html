@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Review · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Review</h1>
+  <p class="muted">Transactions that need a decision, grouped by payee. Choose once per group and Save — with "Remember", similar transactions are tagged automatically from now on.</p>
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">To review</div><div class="value">{{ n_rows }}</div><div class="sub">{{ n_groups }} payee group(s)</div></div>
+  <div class="card stat"><div class="label">Auto-tagged (imports)</div><div class="value pos">{% if auto_pct is not none %}{{ auto_pct }}%{% else %}—{% endif %}</div><div class="sub">goes up as rules grow</div></div>
+  <div class="card stat"><div class="label">Your rules</div><div class="value">{{ n_rules }}</div><div class="sub"><a href="/settings/rules">manage</a></div></div>
+  <div class="card stat" id="ai-card"><div class="label">Local AI · {{ ai_model }}</div>
+    <div class="value small-value" id="ai-state">{{ ai.state }}</div>
+    <div class="progress" id="ai-progress" {% if ai.state != 'running' %}hidden{% endif %}><span id="ai-bar" style="width:0%"></span></div>
+    <div class="sub" id="ai-detail"></div>
+    <form method="post" action="/review/ai/run" id="ai-run"><button type="submit" class="small-btn" {% if not pending_ai %}disabled{% endif %}>Run AI on {{ pending_ai }} group(s)</button></form>
+  </div>
+</section>
+
+{% if groups %}
+<form method="post" action="/review" id="review-form">
+  <div class="card bulk-bar">
+    <button type="button" id="accept-ai">Use all AI suggestions</button>
+    <span class="muted small" id="rv-count">0 groups chosen</span>
+    <button type="submit" class="primary" id="rv-save" disabled>Save</button>
+  </div>
+  {% for g in groups %}{% set i = loop.index0 %}
+  <section class="card group {% if g.big_person %}big{% endif %}">
+    <input type="hidden" name="k_{{ i }}" value="{{ g.key }}|{{ g.dir }}">
+    <input type="hidden" name="ids_{{ i }}" value="{{ g.rows|map(attribute='id')|join(',') }}">
+    <div class="group-head">
+      <div>
+        <strong>{{ g.name }}</strong> <span class="badge">{{ g.kind or 'unknown' }}</span>
+        <span class="badge {{ 'ok' if g.dir == 'in' else '' }}">money {{ g.dir }}</span>
+        <div class="muted small">{{ g.n }} transaction(s) · {{ g.total|inr }} · {{ g.first.strftime('%d %b') }}{% if g.first != g.last %} – {{ g.last.strftime('%d %b %Y') }}{% else %} {{ g.first.strftime('%Y') }}{% endif %} · {{ g.accounts|join(', ') }}</div>
+        {% for smp in g.samples %}<div class="mono muted">{{ smp }}</div>{% endfor %}
+        {% if g.big_person %}<div class="small neg">₹3,000+ to a person: was it a payment, money lent, or a shared expense?</div>{% endif %}
+      </div>
+      <div class="group-ctl">
+        <div class="small muted">Now: {{ g.current }}</div>
+        {% if g.suggestion %}<div class="small">AI: <strong>{{ g.suggestion_label }}</strong> <span class="muted">({{ (g.conf*100)|round|int }}%)</span></div>{% endif %}
+        <select name="g_{{ i }}" class="setas rv" data-dir="{{ g.dir }}" data-sugg="{{ g.suggestion }}">
+          <option value="">— choose —</option>
+          <option value="keep">Keep as it is ({{ g.current }})</option>
+          {% if g.suggestion %}<option value="{{ g.suggestion }}">AI: {{ g.suggestion_label }}</option>{% endif %}
+        </select>
+        <div class="newcat" hidden>
+          <input type="text" name="nc_{{ i }}" maxlength="60" placeholder="New category name">
+          <select name="np_{{ i }}" class="np"><option value="">Top level (no parent)</option></select>
+        </div>
+        <label class="checkbox small"><input type="checkbox" name="r_{{ i }}" value="1" checked> Remember for this payee</label>
+      </div>
+    </div>
+    {% if g.n > 2 %}<details class="small"><summary class="muted">Show all {{ g.n }}</summary>
+      <table class="table compact">{% for t in g.rows %}<tr><td class="nowrap">{{ t.date.strftime('%d %b %Y') }}</td><td class="mono">{{ t.raw_narration }}</td><td class="num">{{ t.amount_paise|inr }}</td></tr>{% endfor %}</table></details>{% endif %}
+  </section>
+  {% endfor %}
+  {% if more %}<p class="muted">{{ more }} more group(s) — save these first and they'll appear.</p>{% endif %}
+</form>
+{% else %}
+<section class="card empty"><p>Nothing to review. 🎉</p></section>
+{% endif %}
+{% for dir in ('out', 'in') %}
+<template id="opts-{{ dir }}">
+  <optgroup label="New">{% if dir == 'out' %}<option value="new|expense">+ New expense category…</option>{% else %}<option value="new|income">+ New income category…</option><option value="new|refund">+ New category (refund)…</option>{% endif %}</optgroup>
+  {% for group, opts in setas[dir] %}<optgroup label="{{ group }}">{% for v, label in opts %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</optgroup>{% endfor %}
+</template>
+{% endfor %}
+{% for kind in ('expense', 'income') %}
+<template id="parents-{{ kind }}">{% for pid, pname in parents[kind] %}<option value="{{ pid }}">under {{ pname }}</option>{% endfor %}</template>
+{% endfor %}
+<script>
+(function () {
+  const form = document.getElementById('review-form');
+  if (form) {
+    const save = document.getElementById('rv-save');
+    function fill(sel) {
+      if (sel.dataset.filled) return;
+      const cur = sel.value;
+      sel.insertAdjacentHTML('beforeend', document.getElementById('opts-' + sel.dataset.dir).innerHTML);
+      sel.value = cur; sel.dataset.filled = '1';
+    }
+    form.querySelectorAll('select.rv').forEach(sel => ['focus', 'mousedown', 'keydown'].forEach(ev => sel.addEventListener(ev, () => fill(sel), { once: true })));
+    function update() {
+      const n = [...form.querySelectorAll('select.rv')].filter(s => s.value).length;
+      document.getElementById('rv-count').textContent = n + ' group(s) chosen';
+      save.disabled = !n;
+      form.querySelectorAll('section.group').forEach(g => g.classList.toggle('changed', !!g.querySelector('select.rv').value));
+    }
+    form.addEventListener('change', update);
+    // D61: "+ New category…" opens a name box (and optional parent) right in the group
+    form.addEventListener('change', e => {
+      const sel = e.target;
+      if (!sel.matches('select.rv')) return;
+      const box = sel.closest('.group-ctl').querySelector('.newcat');
+      const isNew = sel.value.startsWith('new|');
+      box.hidden = !isNew;
+      const name = box.querySelector('input'), par = box.querySelector('select.np');
+      name.required = isNew;
+      if (isNew) {
+        const kind = sel.value === 'new|income' ? 'income' : 'expense';
+        if (par.dataset.kind !== kind) {
+          par.innerHTML = '<option value="">Top level (no parent)</option>' + document.getElementById('parents-' + kind).innerHTML;
+          par.dataset.kind = kind;
+        }
+        name.focus();
+      }
+    });
+    document.getElementById('accept-ai').addEventListener('click', () => {
+      form.querySelectorAll('select.rv').forEach(s => { if (s.dataset.sugg && !s.value) s.value = s.dataset.sugg; });
+      update();
+    });
+    form.addEventListener('submit', () => { form.dataset.submitting = '1'; });
+    window.addEventListener('beforeunload', e => { if (!save.disabled && !form.dataset.submitting) { e.preventDefault(); e.returnValue = ''; } });
+  }
+  // AI progress
+  const state = document.getElementById('ai-state'), bar = document.getElementById('ai-bar'), prog = document.getElementById('ai-progress'), det = document.getElementById('ai-detail');
+  let wasRunning = false;
+  async function poll() {
+    try {
+      const s = await fetch('/review/ai/status', { cache: 'no-store' }).then(r => r.json());
+      state.textContent = { idle: 'ready', running: 'working…', done: 'done', error: 'not available' }[s.state] || s.state;
+      prog.hidden = s.state !== 'running';
+      bar.style.width = (s.groups ? Math.round(100 * s.done / s.groups) : 0) + '%';
+      det.textContent = s.state === 'error' ? s.error :
+        (s.state === 'running' || s.state === 'done') ? `${s.done}/${s.groups} groups · applied ${s.applied} · suggested ${s.suggested}` : '';
+      if (s.state === 'running') { wasRunning = true; setTimeout(poll, 2000); }
+      else if (wasRunning && s.state === 'done' && !(form && form.dataset.dirty)) { location.reload(); }
+    } catch (e) { setTimeout(poll, 5000); }
+  }
+  if (form) form.addEventListener('change', () => { form.dataset.dirty = '1'; });
+  poll();
+})();
+</script>
+{% endblock %}
