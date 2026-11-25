@@ -55,6 +55,22 @@ VIEWS = {
 }
 
 
+def in_use(path: Path) -> bool:
+    """True if another process (e.g. the running preview app) has the database open.
+
+    Changing the journal mode needs sole access to the file, so it fails while anyone else has it open,
+    even an idle connection. The old preview is replaced right after, so changing its mode is harmless.
+    """
+    if not path.exists():
+        return False
+    try:
+        with closing(sqlite3.connect(path, timeout=0)) as c:
+            c.execute("pragma journal_mode=delete")
+        return False
+    except sqlite3.OperationalError:
+        return True
+
+
 def main(src: str, out_dir: str) -> None:
     out = Path(out_dir).expanduser()
     out.mkdir(parents=True, exist_ok=True)
@@ -103,16 +119,22 @@ def main(src: str, out_dir: str) -> None:
             c.execute(f"drop view if exists {name}")
             c.execute(f"create view {name} as {sql}")
         c.commit()
+        # The app runs SQLite in WAL mode (as project_1 does). Set it here, on our own private work copy,
+        # so the app never has to switch modes while starting up.
+        c.execute("pragma journal_mode=wal")
         c.execute("pragma wal_checkpoint(truncate)")
-        c.execute("pragma journal_mode=delete")
     target = out / "finance.db"
+    if in_use(target):
+        shutil.rmtree(work, ignore_errors=True)
+        sys.exit(
+            f"The preview at {target} is in use (is the preview app still running?).\n"
+            "Stop it with Ctrl+C, or: pkill -f 'project_2/.venv/bin/pfos'. Then run this again. Nothing was changed."
+        )
     for leftover in ("finance.db-wal", "finance.db-shm"):
         (out / leftover).unlink(missing_ok=True)
-    shutil.copyfile(db, target)
-    # The app runs SQLite in WAL mode (as in project_1). Store the copy that way, so the app never has to
-    # switch modes while starting up (on macOS that switch collided with the start-up jobs: "database is locked").
-    with closing(sqlite3.connect(target)) as c:
-        c.execute("pragma journal_mode=wal")
+    tmp = out / "finance.db.new"
+    shutil.copyfile(db, tmp)
+    os.replace(tmp, target)  # atomic: the preview is either the old copy or the new one, never half-written
     shutil.rmtree(work, ignore_errors=True)
 
     print(f"written: {target} (answers carried over: {kept})")
