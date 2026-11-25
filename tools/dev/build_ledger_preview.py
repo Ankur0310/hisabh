@@ -13,6 +13,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 VIEWS = {
@@ -59,7 +60,11 @@ def main(src: str, out_dir: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp())
     db = work / "finance.db"
-    with sqlite3.connect(f"file:{Path(src).expanduser()}?mode=ro", uri=True) as s, sqlite3.connect(db) as d:
+    # Every connection is closed explicitly: an open one keeps the file locked (e.g. for journal_mode below).
+    with (
+        closing(sqlite3.connect(f"file:{Path(src).expanduser()}?mode=ro", uri=True)) as s,
+        closing(sqlite3.connect(db)) as d,
+    ):
         s.backup(d)
 
     os.environ["PFOS_DATA_DIR"] = str(work)
@@ -73,7 +78,7 @@ def main(src: str, out_dir: str) -> None:
     kept = 0
     old_preview = out / "finance.db"
     if old_preview.exists():  # carry the owner's answers (routing rules) over to the rebuilt copy
-        with sqlite3.connect(f"file:{old_preview}?mode=ro", uri=True) as o, sqlite3.connect(db) as d:
+        with closing(sqlite3.connect(f"file:{old_preview}?mode=ro", uri=True)) as o, closing(sqlite3.connect(db)) as d:
             if o.execute("select 1 from sqlite_master where name = 'routing_rules'").fetchone():
                 rules = o.execute(
                     "select counterparty_key, direction, target_code, label, created_at from routing_rules"
@@ -82,6 +87,7 @@ def main(src: str, out_dir: str) -> None:
                     "insert or replace into routing_rules (counterparty_key, direction, target_code, label, created_at) values (?, ?, ?, ?, ?)",
                     rules,
                 )
+                d.commit()
                 kept = len(rules)
     with session_scope() as s:
         rep = v0.convert(s)
@@ -92,10 +98,11 @@ def main(src: str, out_dir: str) -> None:
         cells, cells_ok = v0.category_parity(s)
     reset_engine()
 
-    with sqlite3.connect(db) as c:
+    with closing(sqlite3.connect(db)) as c:
         for name, sql in VIEWS.items():
             c.execute(f"drop view if exists {name}")
             c.execute(f"create view {name} as {sql}")
+        c.commit()
         c.execute("pragma wal_checkpoint(truncate)")
         c.execute("pragma journal_mode=delete")
     target = out / "finance.db"
