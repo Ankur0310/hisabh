@@ -1,0 +1,230 @@
+"""Convert V0 data (accounts, categories, transactions) into ledger entries.
+
+Input is the V0 database, which was checked row by row against the original statements.
+Rules:
+- Every V0 account becomes a ledger account (banks/cash/FD/investments = assets, cards = liabilities);
+  its typed opening balance becomes an entry against Equity:Opening.
+- Every V0 row read from a statement becomes a statement line, and its posting points to that line.
+- Posting sign is the same for every account: money in is +, money out is - (debit-positive).
+- The other side of each row comes from its type and category. A transfer pair (same transfer
+  group, amounts cancel) becomes ONE entry. Rows the app made to stand in for a missing statement
+  side (card/US/IPO/bond mirrors) become EXPECTED postings.
+- Money whose other side is in no account yet (e.g. an unpaired investment) goes to a clearing
+  account and is counted, so it can be matched later rather than hidden.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from pfos.db.ledger_tables import EntryRow, PostingRow, StatementLineRow
+from pfos.db.models import Account, Category, Transaction
+from pfos.domain.calculations import account_balance
+from pfos.ledger.accounts import payable_code, receivable_code
+from pfos.ledger.journal import Entry, Posting, PostingStatus
+from pfos.store import ledger as store
+
+MIRRORS = {"card_mirror", "us_mirror", "ipo_mirror", "bond_mirror"}  # stand-ins for a statement not yet seen
+SYSTEM = {"booked_gain", "us_value", "reconcile"}  # values the app computes, not money movements
+CLEARING = "Assets:Clearing:Unmatched"
+UNCLASSIFIED = "Assets:Clearing:Unclassified"
+
+
+def _seg(name: str) -> str:
+    """A readable account-code segment: no colons, single spaces."""
+    return re.sub(r"\s+", " ", name.replace(":", "-")).strip() or "Unnamed"
+
+
+def account_code(a: Account) -> str:
+    kind = a.kind
+    if kind == "credit_card":
+        return f"Liabilities:Card:{_seg(a.name)}"
+    if kind == "bank":
+        return f"Assets:Bank:{_seg(a.name)}"
+    if kind == "cash":
+        return f"Assets:Cash:{_seg(a.name)}"
+    if kind == "fd":
+        return f"Assets:FD:{_seg(a.name)}"
+    return f"Assets:Invest:{_seg(a.name)}"  # investment, crypto
+
+
+def category_code(c: Category, by_id: dict[int, Category]) -> str:
+    parts = [_seg(c.name)]
+    seen = {c.id}
+    p = c.parent_id
+    while p is not None and p in by_id and p not in seen:
+        seen.add(p)
+        parts.insert(0, _seg(by_id[p].name))
+        p = by_id[p].parent_id
+    root = "Income" if c.kind == "income" else "Expenses"
+    return ":".join([root, *parts])
+
+
+def person_key(t: Transaction) -> str:
+    key = (t.counterparty_key or "").strip()
+    return _seg(key) if key else "unknown"
+
+
+@dataclass
+class Report:
+    entries: int = 0
+    statement_lines: int = 0
+    transfer_pairs: int = 0
+    expected_postings: int = 0
+    clearing_rows: int = 0
+    by_type: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+
+
+def counter_account(t: Transaction, cats: dict[int, Category]) -> str:
+    """The account on the other side of a single V0 row."""
+    tt = t.txn_type
+    if tt in ("income", "expense", "fee", "refund"):
+        if t.category_id and t.category_id in cats:
+            return category_code(cats[t.category_id], cats)
+        return "Income:Uncategorised" if tt == "income" else "Expenses:Uncategorised"
+    if tt in ("lent", "lent_repayment"):
+        return receivable_code(person_key(t))
+    if tt in ("borrowed", "borrowed_repayment"):
+        return payable_code(person_key(t))
+    if tt == "emi_adjustment":
+        return "Equity:Adjustments:EMI"
+    if tt == "unclassified":
+        return UNCLASSIFIED
+    return CLEARING  # transfer / investment / investment_withdrawal with no matching other side
+
+
+def _posting(code: str, t: Transaction, line_id: int | None) -> Posting:
+    amount = t.amount_paise if t.direction == "in" else -t.amount_paise
+    status = PostingStatus.EXPECTED if t.tag_source in MIRRORS else PostingStatus.CONFIRMED
+    return Posting(code, amount, status, line_id, memo=f"v0:{t.id}")
+
+
+def convert(s: Session) -> Report:
+    """Build the ledger from V0 tables in this database. The ledger must be empty."""
+    if s.scalar(select(func.count()).select_from(EntryRow)):
+        raise RuntimeError("The ledger already has entries; convert a fresh copy of the database")
+    store.seed_standard_chart(s)
+    rep = Report()
+
+    accounts = {a.id: a for a in s.scalars(select(Account))}
+    cats = {c.id: c for c in s.scalars(select(Category))}
+    codes: dict[int, str] = {}
+    for a in accounts.values():
+        codes[a.id] = account_code(a)
+        store.ensure_account(s, codes[a.id], a.name, legacy_account_id=a.id)
+    for c in cats.values():
+        store.ensure_account(s, category_code(c, cats), c.name, legacy_category_id=c.id)
+
+    # Opening balances (V0 stores cards as amount owed, so flip to debit-positive).
+    for a in accounts.values():
+        if a.opening_balance_paise:
+            raw = -a.opening_balance_paise if a.kind == "credit_card" else a.opening_balance_paise
+            store.save_entry(
+                s,
+                Entry(
+                    a.opening_date or date(1970, 1, 1),
+                    f"Opening balance: {a.name}",
+                    (Posting(codes[a.id], raw), Posting("Equity:Opening", -raw)),
+                    source="system",
+                ),
+            )
+            rep.entries += 1
+
+    txns = list(s.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)))
+    line_of: dict[int, int] = {}
+    for t in txns:
+        if t.import_id is None:
+            continue
+        acct_row = store.get_account(s, codes[t.account_id])
+        assert acct_row is not None
+        line = StatementLineRow(
+            import_file_id=t.import_id,
+            ledger_account_id=acct_row.id,
+            date=t.date,
+            amount_paise=t.amount_paise,
+            direction=t.direction,
+            raw_text=t.raw_narration or "",
+            fingerprint=t.fingerprint or f"v0:{t.id}",
+            legacy_transaction_id=t.id,
+        )
+        s.add(line)
+        s.flush()
+        line_of[t.id] = line.id
+        rep.statement_lines += 1
+
+    groups: dict[str, list[Transaction]] = defaultdict(list)
+    for t in txns:
+        if t.transfer_group_id:
+            groups[t.transfer_group_id].append(t)
+
+    done: set[int] = set()
+    for t in txns:
+        if t.id in done:
+            continue
+        rep.by_type[t.txn_type] += 1
+        pair = groups.get(t.transfer_group_id or "", [])
+        if len(pair) == 2 and all(x.id not in done for x in pair):
+            p1, p2 = (_posting(codes[x.account_id], x, line_of.get(x.id)) for x in pair)
+            if p1.amount_paise + p2.amount_paise == 0 and pair[0].account_id != pair[1].account_id:
+                e = Entry(min(x.date for x in pair), (pair[0].raw_narration or "Transfer")[:200], (p1, p2), "statement")
+                store.save_entry(s, e)
+                done.update(x.id for x in pair)
+                rep.entries += 1
+                rep.transfer_pairs += 1
+                rep.expected_postings += sum(p.status is PostingStatus.EXPECTED for p in (p1, p2))
+                continue
+        main = _posting(codes[t.account_id], t, line_of.get(t.id))
+        other = counter_account(t, cats)
+        if other in (CLEARING, UNCLASSIFIED):
+            rep.clearing_rows += 1
+        e = Entry(
+            t.date,
+            (t.raw_narration or t.description or t.txn_type)[:200],
+            (main, Posting(other, -main.amount_paise, memo=f"v0:{t.id} {t.txn_type}")),
+            "system" if (t.tag_source in SYSTEM or t.tag_source in MIRRORS) else "statement",
+        )
+        store.save_entry(s, e)
+        done.add(t.id)
+        rep.entries += 1
+        rep.expected_postings += main.status is PostingStatus.EXPECTED
+    return rep
+
+
+@dataclass(frozen=True)
+class Parity:
+    account: str
+    v0_paise: int
+    ledger_paise: int
+
+    @property
+    def ok(self) -> bool:
+        return self.v0_paise == self.ledger_paise
+
+
+def parity(s: Session) -> list[Parity]:
+    """V0 balance vs ledger balance for every V0 account, both as V0 shows them."""
+    txns = list(s.scalars(select(Transaction)))
+    bal = store.account_balances(s)
+    out = []
+    for a in s.scalars(select(Account)):
+        raw = bal.get(account_code(a), 0)
+        shown = -raw if a.kind == "credit_card" else raw
+        out.append(Parity(a.name, account_balance(a, txns), shown))
+    return out
+
+
+def legacy_rows_converted(s: Session) -> tuple[int, int]:
+    """(V0 rows, V0 rows that appear in exactly one posting)."""
+    total = s.scalar(select(func.count()).select_from(Transaction)) or 0
+    memos = [m for (m,) in s.execute(select(PostingRow.memo)).all() if m.startswith("v0:")]
+    ids: dict[str, int] = defaultdict(int)
+    for m in memos:
+        if " " not in m:  # the main posting of a row carries just "v0:<id>"
+            ids[m] += 1
+    return total, sum(1 for v in ids.values() if v == 1)
