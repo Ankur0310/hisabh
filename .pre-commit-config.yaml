@@ -1,3 +1,5 @@
+# All hooks run from tools installed in the project (uv sync --group dev), so they work offline
+# and in sandboxes that cannot reach GitHub. CI runs the same checks plus a full gitleaks scan.
 exclude: ^src/pfos/web/static/vendor/
 
 repos:
@@ -7,30 +9,43 @@ repos:
         name: block private data and personal terms
         entry: python tools/dev/check_private.py
         language: system
-        pass_filenames: true
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.6.9
-    hooks:
       - id: ruff
-        args: [--fix]
+        name: ruff lint
+        entry: ruff check --fix
+        language: system
+        types: [python]
       - id: ruff-format
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.6.0
-    hooks:
-      - id: check-added-large-files
-        args: [--maxkb=500]
-      - id: detect-private-key
-      - id: end-of-file-fixer
+        name: ruff format
+        entry: ruff format
+        language: system
+        types: [python]
       - id: trailing-whitespace
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.18.4
-    hooks:
+        name: trailing whitespace
+        entry: trailing-whitespace-fixer
+        language: system
+        types: [text]
+      - id: end-of-file-fixer
+        name: end of file
+        entry: end-of-file-fixer
+        language: system
+        types: [text]
+      - id: check-added-large-files
+        name: large files
+        entry: check-added-large-files --maxkb=500
+        language: system
+      - id: detect-private-key
+        name: private keys
+        entry: detect-private-key
+        language: system
+        types: [text]
       - id: gitleaks
-  - repo: local
-    hooks:
-      - id: mypy
-        name: mypy
-        entry: uv run mypy
+        name: gitleaks (if installed; CI always runs it)
+        entry: bash -c 'if command -v gitleaks >/dev/null; then gitleaks protect --staged --redact; else echo "gitleaks not installed here, CI will scan"; fi'
         language: system
         pass_filenames: false
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
         types: [python]
+        pass_filenames: false

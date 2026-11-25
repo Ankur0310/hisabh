@@ -1,0 +1,134 @@
+"""Phase 1 ledger tables (see the Platform Redesign doc, "Phase 1 data model").
+
+Money is integer paise. Postings are debit-positive and every entry's postings sum to zero;
+the store refuses anything else (SQLite cannot check a sum across rows itself).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from pfos.db.models import Base, utcnow
+
+
+class LedgerAccountRow(Base):
+    __tablename__ = "ledger_accounts"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    type: Mapped[str] = mapped_column(String(10), nullable=False)  # asset liability income expense equity
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("ledger_accounts.id"))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    legacy_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))  # V0 account it replaces
+    legacy_category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))  # V0 category it replaces
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EntryRow(Base):
+    __tablename__ = "entries"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), nullable=False)
+    reverses_id: Mapped[int | None] = mapped_column(ForeignKey("entries.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    postings: Mapped[list[PostingRow]] = relationship(back_populates="entry", cascade="all, delete-orphan")
+
+
+class StatementLineRow(Base):
+    __tablename__ = "statement_lines"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    import_file_id: Mapped[int | None] = mapped_column(ForeignKey("import_files.id"))
+    ledger_account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id"), nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)  # always positive
+    direction: Mapped[str] = mapped_column(String(3), nullable=False)  # in | out
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    legacy_transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"))
+    __table_args__ = (UniqueConstraint("ledger_account_id", "fingerprint", name="uq_statement_line_fp"),)
+
+
+class PostingRow(Base):
+    __tablename__ = "postings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id"), nullable=False, index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id"), nullable=False, index=True)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)  # debit-positive, never 0
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="confirmed")
+    statement_line_id: Mapped[int | None] = mapped_column(ForeignKey("statement_lines.id"), unique=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    foreign_amount_minor: Mapped[int | None] = mapped_column(Integer)
+    fx_rate_micro: Mapped[int | None] = mapped_column(Integer)
+    memo: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    entry: Mapped[EntryRow] = relationship(back_populates="postings")
+
+
+class PersonRow(Base):
+    __tablename__ = "people"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    key: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    merged_into_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PersonAliasRow(Base):
+    __tablename__ = "person_aliases"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)  # upi | phone | name
+    value: Mapped[str] = mapped_column(String(120), nullable=False)  # normalized
+    confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    __table_args__ = (UniqueConstraint("kind", "value", name="uq_alias"),)
+
+
+class SplitRow(Base):
+    __tablename__ = "splits"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id"), nullable=False, unique=True)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)  # equal | exact | percent
+
+
+class SplitShareRow(Base):
+    __tablename__ = "split_shares"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    split_id: Mapped[int] = mapped_column(ForeignKey("splits.id"), nullable=False, index=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))  # null = me
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class ObligationRow(Base):
+    __tablename__ = "obligations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), nullable=False, index=True)
+    direction: Mapped[str] = mapped_column(String(12), nullable=False)  # they_owe_me | i_owe
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)  # split | loan | subscription | overpayment
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    opened_on: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="open")
+    split_share_id: Mapped[int | None] = mapped_column(ForeignKey("split_shares.id"))
+    source_entry_id: Mapped[int | None] = mapped_column(ForeignKey("entries.id"))
+    written_off_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
+class SettlementRow(Base):
+    __tablename__ = "settlements"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    obligation_id: Mapped[int] = mapped_column(ForeignKey("obligations.id"), nullable=False, index=True)
+    entry_id: Mapped[int] = mapped_column(ForeignKey("entries.id"), nullable=False)
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class EventRow(Base):
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    type: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
