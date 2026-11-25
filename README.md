@@ -21,6 +21,16 @@ through [Ollama](https://ollama.com), and no data leaves the machine.
 Your data (database, backups, statements) is stored in `~/pfos-data`, outside the repo.
 Set `PFOS_DATA_DIR` to use another folder.
 
+All Python runs through `uv` (Python 3.12 and the project's packages); the macOS system
+`python3` is too old. Run any tool as `uv run python tools/...`.
+
+### Ledger preview (owner's private data, during the rebuild)
+
+```bash
+bash tools/dev/run_preview.sh --rebuild   # rebuild from project_1's data, then http://127.0.0.1:8766
+bash tools/dev/run_preview.sh             # start again without rebuilding
+```
+
 ## Supported statements
 
 | Source | Kind |
