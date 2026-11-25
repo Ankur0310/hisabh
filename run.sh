@@ -8,5 +8,5 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 echo "Data folder: ${PFOS_DATA_DIR:-$HOME/pfos-data}"
-echo "Starting Personal Finance OS at http://127.0.0.1:8765  (Ctrl+C to stop)"
+echo "Starting Personal Finance OS at http://127.0.0.1:${PFOS_PORT:-8765}  (Ctrl+C to stop)"
 uv run pfos

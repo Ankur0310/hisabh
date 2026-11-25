@@ -18,6 +18,7 @@ NAV = [
     ("Import", "/import", True),
     ("Review", "/review", True),
     ("Train AI", "/train", True),
+    ("Waiting", "/ledger/waiting", True),
     ("Lending", "/lending", True),
     ("Investments", "/investments", True),
     ("Budgets", "/budgets", True),

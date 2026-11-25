@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Waiting · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Waiting for an answer</h1>
+  <p class="muted">Each of these statement lines is right on its own account, but the app doesn't know where the money went (or came from). Answer once per payee; with "Remember", future statements route the same way. The ledger corrects itself by reversing and re-posting &mdash; nothing is deleted.</p>
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">Rows waiting</div><div class="value">{{ n_rows }}</div><div class="sub">{{ cards|length }} payee group(s)</div></div>
+</section>
+{% for c in cards %}{% set g = c.g %}
+<section class="card group">
+  <form method="post" action="/ledger/waiting">
+    <input type="hidden" name="key" value="{{ g.key }}">
+    <input type="hidden" name="direction" value="{{ g.direction }}">
+    <input type="hidden" name="label" value="">
+    <div class="group-head">
+      <div>
+        <strong>{{ g.key or 'No payee name' }}</strong>
+        <span class="badge {{ 'ok' if g.direction == 'in' else '' }}">money {{ g.direction }}</span>
+        <span class="badge">{{ g.reason }}</span>
+        <div class="muted small">{{ g.entry_ids|length }} row(s) · {{ g.total_paise|inr }} · {{ g.first.strftime('%d %b %Y') }}{% if g.first != g.last %} – {{ g.last.strftime('%d %b %Y') }}{% endif %} · {{ g.accounts|join(', ') }}</div>
+        {% for smp in g.samples %}<div class="mono muted">{{ smp }}</div>{% endfor %}
+      </div>
+      <div class="group-ctl">
+        <select name="target" required onchange="this.form.label.value=this.options[this.selectedIndex].text">
+          <option value="">Where did this money go?</option>
+          {% for o in c.options %}<option value="{{ o.code }}">{{ o.label }}</option>{% endfor %}
+        </select>
+        <label class="small"><input type="checkbox" name="remember" value="1" checked> Remember</label>
+        <button type="submit" class="primary small-btn">Save</button>
+      </div>
+    </div>
+  </form>
+</section>
+{% else %}
+<div class="card"><p>Nothing is waiting. Every line has both sides.</p></div>
+{% endfor %}
+{% endblock %}

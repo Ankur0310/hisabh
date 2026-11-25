@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from pfos import config, security
 from pfos.db.migrate import upgrade_to_latest
 from pfos.services import vault
-from pfos.web.routes import accounts, auth, categories, imports, pages, planning, review, train, transactions
+from pfos.web.routes import accounts, auth, categories, imports, ledger, pages, planning, review, train, transactions
 
 PUBLIC_PATHS = ("/setup", "/login", "/static")
 
@@ -104,12 +104,13 @@ def create_app() -> FastAPI:
     app.include_router(review.router)
     app.include_router(planning.router)
     app.include_router(train.router)
+    app.include_router(ledger.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(
         SessionMiddleware,
         secret_key=security.session_secret(),
-        session_cookie="pfos_session",
+        session_cookie=f"pfos_session_{config.PORT}",  # one cookie per port: two copies can run side by side
         same_site="strict",
         https_only=False,
         max_age=None,

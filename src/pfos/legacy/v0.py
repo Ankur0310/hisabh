@@ -28,7 +28,7 @@ from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.domain.calculations import account_balance
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
-from pfos.match import funding
+from pfos.match import funding, waiting
 from pfos.store import ledger as store
 from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
 
@@ -225,7 +225,10 @@ def convert(s: Session) -> Report:
         main = _posting(codes[t.account_id], t, line_of.get(t.id))
         other = counter_account(t, cat_codes)
         memo = f"v0:{t.id} {t.txn_type}"
-        if other in (CLEARING, UNCLASSIFIED):
+        if other in (CLEARING, UNCLASSIFIED) and (ruled := waiting.rule_for(s, t.counterparty_key or "", t.direction)):
+            other, memo = ruled, f"{memo} | your rule"
+            rep.by_route["your rule"] += 1
+        elif other in (CLEARING, UNCLASSIFIED):
             a = accounts[t.account_id]
             r = funding.route(
                 funding.Line(

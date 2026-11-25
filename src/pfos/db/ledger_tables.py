@@ -132,3 +132,16 @@ class EventRow(Base):
     type: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
     subject: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
     details_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+
+
+class RoutingRuleRow(Base):
+    """Owner's answer for a payee whose money had no known other side ("INDMONEY out -> INDmoney wallet")."""
+
+    __tablename__ = "routing_rules"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    counterparty_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    direction: Mapped[str] = mapped_column(String(3), nullable=False)
+    target_code: Mapped[str] = mapped_column(String(200), nullable=False)
+    label: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("counterparty_key", "direction", name="uq_routing_rule"),)

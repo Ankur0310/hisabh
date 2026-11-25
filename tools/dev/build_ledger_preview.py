@@ -70,6 +70,19 @@ def main(src: str, out_dir: str) -> None:
     from pfos.store import ledger as store
 
     upgrade_to_latest()
+    kept = 0
+    old_preview = out / "finance.db"
+    if old_preview.exists():  # carry the owner's answers (routing rules) over to the rebuilt copy
+        with sqlite3.connect(f"file:{old_preview}?mode=ro", uri=True) as o, sqlite3.connect(db) as d:
+            if o.execute("select 1 from sqlite_master where name = 'routing_rules'").fetchone():
+                rules = o.execute(
+                    "select counterparty_key, direction, target_code, label, created_at from routing_rules"
+                ).fetchall()
+                d.executemany(
+                    "insert or replace into routing_rules (counterparty_key, direction, target_code, label, created_at) values (?, ?, ?, ?, ?)",
+                    rules,
+                )
+                kept = len(rules)
     with session_scope() as s:
         rep = v0.convert(s)
     with session_scope() as s:
@@ -91,7 +104,7 @@ def main(src: str, out_dir: str) -> None:
     shutil.copyfile(db, target)
     shutil.rmtree(work, ignore_errors=True)
 
-    print(f"written: {target}")
+    print(f"written: {target} (answers carried over: {kept})")
     print(
         f"entries {rep.entries} | statement lines {rep.statement_lines} | transfer pairs {rep.transfer_pairs} "
         f"| expected postings {rep.expected_postings} | rows waiting in clearing {rep.clearing_rows}"
