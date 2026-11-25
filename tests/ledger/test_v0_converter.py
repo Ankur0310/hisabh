@@ -16,12 +16,9 @@ def seed(s):
     card = Account(name="SBI Card", kind="credit_card", opening_balance_paise=2000_00, opening_date=D)
     stocks = Account(name="INDmoney Indian stocks", kind="investment", opening_date=D)
     s.add_all([sbi, card, stocks])
-    food = Category(name="Food", kind="expense")
-    s.add(food)
     s.flush()
-    dining = Category(name="Dining", kind="expense", parent_id=food.id)
-    salary = Category(name="Salary", kind="income")
-    s.add_all([dining, salary])
+    dining = s.query(Category).filter_by(name="Restaurants", kind="expense").one()  # default, under Food & Dining
+    salary = s.query(Category).filter_by(name="Salary", kind="income").one()  # default
     batch = ImportBatch(mode="initial", status="committed")
     s.add(batch)
     s.flush()
@@ -129,10 +126,12 @@ def test_converter_matches_every_v0_balance(db):
         assert all(p.ok for p in par), [(p.account, p.v0_paise, p.ledger_paise) for p in par if not p.ok]
         assert store.unbalanced_entries(s) == []
         assert v0.legacy_rows_converted(s) == (10, 10)
+        cells, ok = v0.category_parity(s)
+        assert cells == ok > 0
         b = store.account_balances(s)
     assert rep.statement_lines == 7  # only rows read from a statement file
     assert rep.transfer_pairs == 1 and rep.expected_postings == 1  # card mirror -> expected posting
-    assert b["Expenses:Food:Dining"] == 1250_00  # bank dinner + card swiggy, under Food
+    assert b["Expenses:Food & Dining:Restaurants"] == 1250_00  # bank dinner + card swiggy, under its parent
     assert b["Income:Salary"] == -100000_00
     assert b["Assets:Receivable:RAHULK"] == 2000_00  # lent 5,000, got 3,000 back
     assert b["Assets:Clearing:Unmatched"] == 10000_00 - 9990_00  # waiting to be matched (Phase 2)
@@ -147,3 +146,36 @@ def test_converter_refuses_to_run_twice(db):
         v0.convert(s)
     with db.session_scope() as s, pytest.raises(RuntimeError, match="already has entries"):
         v0.convert(s)
+
+
+def test_category_named_like_a_standard_account_keeps_its_link(db):
+    """V0 'Salary' maps onto the standard Income:Salary account; the link to the V0 category must survive."""
+    with db.session_scope() as s:
+        seed(s)
+    with db.session_scope() as s:
+        v0.convert(s)
+    with db.session_scope() as s:
+        salary = s.query(Category).filter_by(name="Salary", kind="income").one()
+        assert store.get_account(s, "Income:Salary").legacy_category_id == salary.id
+
+
+def test_two_categories_with_the_same_name_stay_apart(db):
+    with db.session_scope() as s:
+        sbi, _, _ = seed(s)
+        twin = Category(name="Salary", kind="income")  # a custom twin of the default
+        s.add(twin)
+        s.flush()
+        s.add(
+            Transaction(
+                account_id=sbi.id, date=D, amount_paise=500_00, direction="in", txn_type="income", category_id=twin.id
+            )
+        )
+        twin_id = twin.id
+    with db.session_scope() as s:
+        v0.convert(s)
+    with db.session_scope() as s:
+        twin_acct = store.get_account(s, f"Income:Salary #{twin_id}")
+        assert twin_acct is not None and twin_acct.legacy_category_id == twin_id
+        assert store.account_balances(s)[f"Income:Salary #{twin_id}"] == -500_00
+        cells, ok = v0.category_parity(s)
+        assert cells == ok

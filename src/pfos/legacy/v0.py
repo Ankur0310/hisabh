@@ -23,7 +23,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pfos.db.ledger_tables import EntryRow, PostingRow, StatementLineRow
+from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
 from pfos.db.models import Account, Category, Transaction
 from pfos.domain.calculations import account_balance
 from pfos.ledger.accounts import payable_code, receivable_code
@@ -81,12 +81,12 @@ class Report:
     by_type: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
 
-def counter_account(t: Transaction, cats: dict[int, Category]) -> str:
+def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
     """The account on the other side of a single V0 row."""
     tt = t.txn_type
     if tt in ("income", "expense", "fee", "refund"):
-        if t.category_id and t.category_id in cats:
-            return category_code(cats[t.category_id], cats)
+        if t.category_id and t.category_id in cat_codes:
+            return cat_codes[t.category_id]
         return "Income:Uncategorised" if tt == "income" else "Expenses:Uncategorised"
     if tt in ("lent", "lent_repayment"):
         return receivable_code(person_key(t))
@@ -117,9 +117,19 @@ def convert(s: Session) -> Report:
     codes: dict[int, str] = {}
     for a in accounts.values():
         codes[a.id] = account_code(a)
-        store.ensure_account(s, codes[a.id], a.name, legacy_account_id=a.id)
-    for c in cats.values():
-        store.ensure_account(s, category_code(c, cats), c.name, legacy_category_id=c.id)
+        row = store.ensure_account(s, codes[a.id], a.name, legacy_account_id=a.id)
+        if row.legacy_account_id is None:
+            row.legacy_account_id = a.id
+    cat_codes: dict[int, str] = {}
+    for c in sorted(cats.values(), key=lambda c: c.id):
+        code = category_code(c, cats)
+        row = store.ensure_account(s, code, c.name, legacy_category_id=c.id)
+        if row.legacy_category_id is None:  # a standard account with the same name (e.g. Income:Salary)
+            row.legacy_category_id = c.id
+        elif row.legacy_category_id != c.id:  # two V0 categories with the same name: keep them apart
+            code = f"{code} #{c.id}"
+            store.ensure_account(s, code, c.name, legacy_category_id=c.id)
+        cat_codes[c.id] = code
 
     # Opening balances (V0 stores cards as amount owed, so flip to debit-positive).
     for a in accounts.values():
@@ -180,7 +190,7 @@ def convert(s: Session) -> Report:
                 rep.expected_postings += sum(p.status is PostingStatus.EXPECTED for p in (p1, p2))
                 continue
         main = _posting(codes[t.account_id], t, line_of.get(t.id))
-        other = counter_account(t, cats)
+        other = counter_account(t, cat_codes)
         if other in (CLEARING, UNCLASSIFIED):
             rep.clearing_rows += 1
         e = Entry(
@@ -228,3 +238,25 @@ def legacy_rows_converted(s: Session) -> tuple[int, int]:
         if " " not in m:  # the main posting of a row carries just "v0:<id>"
             ids[m] += 1
     return total, sum(1 for v in ids.values() if v == 1)
+
+
+def category_parity(s: Session) -> tuple[int, int]:
+    """(category x month cells, cells where V0 and the ledger agree) for income, expense, fee, refund."""
+    v0: dict[tuple[int, str], int] = defaultdict(int)
+    for t in s.scalars(select(Transaction).where(Transaction.txn_type.in_(("income", "expense", "fee", "refund")))):
+        if t.category_id is not None:
+            v0[(t.category_id, t.date.strftime("%Y-%m"))] += (
+                -t.amount_paise if t.txn_type == "refund" else t.amount_paise
+            )
+    led: dict[tuple[int, str], int] = defaultdict(int)
+    q = (
+        select(LedgerAccountRow.legacy_category_id, LedgerAccountRow.type, EntryRow.date, PostingRow.amount_paise)
+        .join(PostingRow, PostingRow.account_id == LedgerAccountRow.id)
+        .join(EntryRow, EntryRow.id == PostingRow.entry_id)
+        .where(LedgerAccountRow.legacy_category_id.is_not(None))
+    )
+    for cat, typ, day, amt in s.execute(q).tuples():
+        assert cat is not None
+        led[(cat, day.strftime("%Y-%m"))] += amt if typ == "expense" else -amt
+    keys = set(v0) | set(led)
+    return len(keys), sum(1 for k in keys if v0[k] == led[k])

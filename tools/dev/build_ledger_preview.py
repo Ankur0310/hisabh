@@ -70,6 +70,7 @@ def main(src: str, out_dir: str) -> None:
         par = v0.parity(s)
         bad = store.unbalanced_entries(s)
         total, once = v0.legacy_rows_converted(s)
+        cells, cells_ok = v0.category_parity(s)
     reset_engine()
 
     with sqlite3.connect(db) as c:
@@ -91,6 +92,7 @@ def main(src: str, out_dir: str) -> None:
     )
     print(f"V0 rows converted exactly once: {once} of {total} | unbalanced entries: {len(bad)}")
     print(f"balances matching V0: {sum(p.ok for p in par)} of {len(par)}")
+    print(f"category x month totals matching V0: {cells_ok} of {cells}")
     for p in par:
         if not p.ok:
             print(f"  MISMATCH {p.account}")
