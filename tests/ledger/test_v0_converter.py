@@ -14,7 +14,7 @@ D = date(2026, 11, 1)
 def seed(s):
     sbi = Account(name="SBI savings", kind="bank", opening_balance_paise=50000_00, opening_date=D)
     card = Account(name="SBI Card", kind="credit_card", opening_balance_paise=2000_00, opening_date=D)
-    stocks = Account(name="INDmoney Indian stocks", kind="investment", opening_date=D)
+    stocks = Account(name="INDmoney Indian stocks", kind="investment", source_parser="indmoney_equity", opening_date=D)
     s.add_all([sbi, card, stocks])
     s.flush()
     dining = s.query(Category).filter_by(name="Restaurants", kind="expense").one()  # default, under Food & Dining
@@ -86,8 +86,8 @@ def seed(s):
         tag_source="card_mirror",
         raw_narration="Payment received",
     )
-    # investment from the bank with no matching platform row yet -> clearing
-    t(sbi, 6, 10000_00, "out", "investment", import_id=f.id, fingerprint="d", raw_narration="INDMONEY")
+    # bank top-up to INDmoney and a buy on the platform -> both through the INDmoney wallet
+    t(sbi, 6, 10000_00, "out", "investment", import_id=f.id, fingerprint="d", raw_narration="UPI/DR/1/INDMONEY/YESB/x")
     t(stocks, 7, 9990_00, "in", "investment", raw_narration="BUY TATAMOTORS")
     # lending
     t(
@@ -134,7 +134,8 @@ def test_converter_matches_every_v0_balance(db):
     assert b["Expenses:Food & Dining:Restaurants"] == 1250_00  # bank dinner + card swiggy, under its parent
     assert b["Income:Salary"] == -100000_00
     assert b["Assets:Receivable:RAHULK"] == 2000_00  # lent 5,000, got 3,000 back
-    assert b["Assets:Clearing:Unmatched"] == 10000_00 - 9990_00  # waiting to be matched (Phase 2)
+    assert b["Assets:Invest:Wallet:INDmoney"] == 10000_00 - 9990_00  # top-up in, buy out: Rs 10 left on the platform
+    assert "Assets:Clearing:Unmatched" not in b
     assert b["Assets:Clearing:Unclassified"] == 99_00
     assert b["Equity:Opening"] == -(50000_00 - 2000_00)  # bank asset minus card owed
 

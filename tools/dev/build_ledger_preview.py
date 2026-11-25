@@ -40,11 +40,17 @@ VIEWS = {
         from postings po join ledger_accounts la on la.id = po.account_id
         where la.code like 'Assets:Receivable:%' group by la.code having sum(po.amount_paise) <> 0 order by 2 desc""",
     "v_unmatched": """
-        select e.date, e.description, la2.code as account, printf('%.2f', p1.amount_paise / 100.0) as amount_rupees, la.code as waiting_in
+        select e.date, e.description, la2.code as account, printf('%.2f', p1.amount_paise / 100.0) as amount_rupees,
+               la.code as waiting_in, trim(substr(p2.memo, instr(p2.memo, '|') + 1)) as reason
         from postings p1 join entries e on e.id = p1.entry_id
         join postings p2 on p2.entry_id = e.id and p2.id <> p1.id
         join ledger_accounts la on la.id = p2.account_id and la.code like 'Assets:Clearing:%'
-        join ledger_accounts la2 on la2.id = p1.account_id order by e.date""",
+        join ledger_accounts la2 on la2.id = p1.account_id order by reason, e.date""",
+    "v_routed": """
+        select trim(substr(p.memo, instr(p.memo, '|') + 1)) as reason, la.code as routed_to, count(*) as rows,
+               printf('%.2f', sum(p.amount_paise) / 100.0) as net_rupees
+        from postings p join ledger_accounts la on la.id = p.account_id
+        where instr(p.memo, '|') > 0 group by reason, la.code order by rows desc""",
 }
 
 
@@ -90,6 +96,7 @@ def main(src: str, out_dir: str) -> None:
         f"entries {rep.entries} | statement lines {rep.statement_lines} | transfer pairs {rep.transfer_pairs} "
         f"| expected postings {rep.expected_postings} | rows waiting in clearing {rep.clearing_rows}"
     )
+    print("rows whose other side was unknown, routed:", dict(sorted(rep.by_route.items(), key=lambda kv: -kv[1])))
     print(f"V0 rows converted exactly once: {once} of {total} | unbalanced entries: {len(bad)}")
     print(f"balances matching V0: {sum(p.ok for p in par)} of {len(par)}")
     print(f"category x month totals matching V0: {cells_ok} of {cells}")

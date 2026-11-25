@@ -24,16 +24,19 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
-from pfos.db.models import Account, Category, Transaction
+from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.domain.calculations import account_balance
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
+from pfos.match import funding
 from pfos.store import ledger as store
+from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
 
 MIRRORS = {"card_mirror", "us_mirror", "ipo_mirror", "bond_mirror"}  # stand-ins for a statement not yet seen
 SYSTEM = {"booked_gain", "us_value", "reconcile"}  # values the app computes, not money movements
-CLEARING = "Assets:Clearing:Unmatched"
-UNCLASSIFIED = "Assets:Clearing:Unclassified"
+CLEARING = funding.CLEARING
+UNCLASSIFIED = funding.UNCLASSIFIED
+CARD_ISSUER_OF_PARSER = {"sbm_zet_card": "SBM", "sbm_novio_card": "SBM", "sbi_card": "SBI Card"}
 
 
 def _seg(name: str) -> str:
@@ -77,8 +80,9 @@ class Report:
     statement_lines: int = 0
     transfer_pairs: int = 0
     expected_postings: int = 0
-    clearing_rows: int = 0
+    clearing_rows: int = 0  # rows whose other side is still unknown after routing
     by_type: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    by_route: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
 
 def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
@@ -97,6 +101,33 @@ def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
     if tt == "unclassified":
         return UNCLASSIFIED
     return CLEARING  # transfer / investment / investment_withdrawal with no matching other side
+
+
+def history(s: Session) -> funding.History:
+    """Where the imported bank and card statements start."""
+    starts: dict[str, date] = {}
+    q = (
+        select(Account.source_parser, Account.kind, func.min(ImportFile.period_from))
+        .join(ImportFile, ImportFile.account_id == Account.id)
+        .where(ImportFile.status == "committed", ImportFile.period_from.is_not(None))
+        .group_by(Account.source_parser, Account.kind)
+    )
+    first_bank: date | None = None
+    for parser, kind, first in s.execute(q).tuples():
+        if first is None:
+            continue
+        if kind == "bank":
+            first_bank = first if first_bank is None else min(first_bank, first)
+        issuer = CARD_ISSUER_OF_PARSER.get(parser or "")
+        if issuer:
+            starts[issuer] = first if issuer not in starts else min(starts[issuer], first)
+    return funding.History(first_bank, starts)
+
+
+def _owner_check(s: Session):
+    name = s.get(Setting, "owner_full_name")
+    aliases = owner_aliases(name.value) if name and name.value else []
+    return lambda payee: bool(aliases) and is_owner_payee(payee, aliases)
 
 
 def _posting(code: str, t: Transaction, line_id: int | None) -> Posting:
@@ -146,6 +177,8 @@ def convert(s: Session) -> Report:
             )
             rep.entries += 1
 
+    hist = history(s)
+    is_owner = _owner_check(s)
     txns = list(s.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)))
     line_of: dict[int, int] = {}
     for t in txns:
@@ -191,12 +224,30 @@ def convert(s: Session) -> Report:
                 continue
         main = _posting(codes[t.account_id], t, line_of.get(t.id))
         other = counter_account(t, cat_codes)
+        memo = f"v0:{t.id} {t.txn_type}"
         if other in (CLEARING, UNCLASSIFIED):
-            rep.clearing_rows += 1
+            a = accounts[t.account_id]
+            r = funding.route(
+                funding.Line(
+                    t.date,
+                    a.kind,
+                    a.source_parser or "",
+                    t.txn_type,
+                    t.direction,
+                    t.raw_narration or "",
+                    t.counterparty_name or "",
+                ),
+                hist,
+                is_owner,
+            )
+            other, memo = r.account, f"{memo} | {r.reason.value}"
+            rep.by_route[r.reason.value] += 1
+            if other in (CLEARING, UNCLASSIFIED):
+                rep.clearing_rows += 1
         e = Entry(
             t.date,
             (t.raw_narration or t.description or t.txn_type)[:200],
-            (main, Posting(other, -main.amount_paise, memo=f"v0:{t.id} {t.txn_type}")),
+            (main, Posting(other, -main.amount_paise, memo=memo)),
             "system" if (t.tag_source in SYSTEM or t.tag_source in MIRRORS) else "statement",
         )
         store.save_entry(s, e)
