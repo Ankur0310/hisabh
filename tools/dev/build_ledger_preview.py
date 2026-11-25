@@ -109,6 +109,10 @@ def main(src: str, out_dir: str) -> None:
     for leftover in ("finance.db-wal", "finance.db-shm"):
         (out / leftover).unlink(missing_ok=True)
     shutil.copyfile(db, target)
+    # The app runs SQLite in WAL mode (as in project_1). Store the copy that way, so the app never has to
+    # switch modes while starting up (on macOS that switch collided with the start-up jobs: "database is locked").
+    with closing(sqlite3.connect(target)) as c:
+        c.execute("pragma journal_mode=wal")
     shutil.rmtree(work, ignore_errors=True)
 
     print(f"written: {target} (answers carried over: {kept})")
