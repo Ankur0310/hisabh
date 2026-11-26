@@ -145,3 +145,15 @@ class RoutingRuleRow(Base):
     label: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("counterparty_key", "direction", name="uq_routing_rule"),)
+
+
+class PersonDecisionRow(Base):
+    """Owner answers about people: two people are the same / different, or a person was named."""
+
+    __tablename__ = "person_decisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    a: Mapped[str] = mapped_column(String(120), nullable=False)
+    b: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("kind", "a", "b", name="uq_person_decision"),)

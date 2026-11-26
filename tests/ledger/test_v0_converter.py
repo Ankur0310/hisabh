@@ -99,7 +99,8 @@ def seed(s):
         import_id=f.id,
         fingerprint="e",
         counterparty_key="RAHULK",
-        raw_narration="UPI RAHUL K",
+        counterparty_name="Rahul K",
+        raw_narration="UPI/DR/1/RAHUL K/SBIN/rahulk01/x",
     )
     t(
         sbi,
@@ -110,7 +111,8 @@ def seed(s):
         import_id=f.id,
         fingerprint="f",
         counterparty_key="RAHULK",
-        raw_narration="UPI RAHUL K",
+        counterparty_name="Rahul K",
+        raw_narration="UPI/CR/2/RAHUL K/SBIN/rahulk01/x",
     )
     t(sbi, 21, 99_00, "out", "unclassified", import_id=f.id, fingerprint="g", raw_narration="UPI ???")
     return sbi, card, stocks
@@ -133,7 +135,7 @@ def test_converter_matches_every_v0_balance(db):
     assert rep.transfer_pairs == 1 and rep.expected_postings == 1  # card mirror -> expected posting
     assert b["Expenses:Food & Dining:Restaurants"] == 1250_00  # bank dinner + card swiggy, under its parent
     assert b["Income:Salary"] == -100000_00
-    assert b["Assets:Receivable:RAHULK"] == 2000_00  # lent 5,000, got 3,000 back
+    assert b["Assets:Receivable:rahul-k"] == 2000_00  # lent 5,000, got 3,000 back, on Rahul's own account
     assert b["Assets:Invest:Wallet:INDmoney"] == 10000_00 - 9990_00  # top-up in, buy out: Rs 10 left on the platform
     assert "Assets:Clearing:Unmatched" not in b
     assert b["Assets:Clearing:Unclassified"] == 99_00

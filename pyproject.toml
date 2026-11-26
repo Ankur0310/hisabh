@@ -125,7 +125,7 @@ ignore_errors = true
 
 # New code is fully typed from day one.
 [[tool.mypy.overrides]]
-module = ["pfos.ledger.*", "pfos.store.*", "pfos.engines.*", "pfos.match.*", "pfos.classify.*"]
+module = ["pfos.ledger.*", "pfos.store.*", "pfos.people.*", "pfos.engines.*", "pfos.match.*", "pfos.classify.*"]
 # (mypy does not accept `strict` per module, so the strict flags are listed)
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

@@ -12,7 +12,19 @@ from starlette.middleware.sessions import SessionMiddleware
 from pfos import config, security
 from pfos.db.migrate import upgrade_to_latest
 from pfos.services import vault
-from pfos.web.routes import accounts, auth, categories, imports, ledger, pages, planning, review, train, transactions
+from pfos.web.routes import (
+    accounts,
+    auth,
+    categories,
+    imports,
+    ledger,
+    pages,
+    people,
+    planning,
+    review,
+    train,
+    transactions,
+)
 
 PUBLIC_PATHS = ("/setup", "/login", "/static")
 
@@ -105,6 +117,7 @@ def create_app() -> FastAPI:
     app.include_router(planning.router)
     app.include_router(train.router)
     app.include_router(ledger.router)
+    app.include_router(people.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(

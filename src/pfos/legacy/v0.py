@@ -29,8 +29,10 @@ from pfos.domain.calculations import account_balance
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
 from pfos.match import funding, waiting
+from pfos.people import service as people
 from pfos.store import ledger as store
 from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
+from pfos.tagging.counterparty import extract
 
 MIRRORS = {"card_mirror", "us_mirror", "ipo_mirror", "bond_mirror"}  # stand-ins for a statement not yet seen
 SYSTEM = {"booked_gain", "us_value", "reconcile"}  # values the app computes, not money movements
@@ -83,6 +85,8 @@ class Report:
     clearing_rows: int = 0  # rows whose other side is still unknown after routing
     by_type: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     by_route: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    people: dict[str, int] = field(default_factory=dict)
+    obligations: dict[str, int] = field(default_factory=dict)
 
 
 def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
@@ -179,6 +183,7 @@ def convert(s: Session) -> Report:
 
     hist = history(s)
     is_owner = _owner_check(s)
+    rep.people = people.sync(s)
     txns = list(s.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)))
     line_of: dict[int, int] = {}
     for t in txns:
@@ -225,6 +230,10 @@ def convert(s: Session) -> Report:
         main = _posting(codes[t.account_id], t, line_of.get(t.id))
         other = counter_account(t, cat_codes)
         memo = f"v0:{t.id} {t.txn_type}"
+        if t.txn_type in people.LENDING and (
+            who := people.resolve(s, t.counterparty_key or "", extract(t.raw_narration or "").vpa)
+        ):
+            other = people.person_account(s, who, owes_me=t.txn_type in ("lent", "lent_repayment"))
         if other in (CLEARING, UNCLASSIFIED) and (ruled := waiting.rule_for(s, t.counterparty_key or "", t.direction)):
             if ruled.startswith(waiting.TRANSFER):  # joined with the other account's line after all rows are in
                 other = waiting.IN_TRANSIT_PREFIX + ruled.rsplit(":", 1)[-1]
@@ -274,6 +283,7 @@ def convert(s: Session) -> Report:
     )
     for entry_id, memo in pending:
         waiting.transfer(s, entry_id, memo.split(f"your rule {waiting.TRANSFER}", 1)[1].strip())
+    rep.obligations = people.rebuild_obligations(s)
     return rep
 
 

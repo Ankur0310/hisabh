@@ -264,3 +264,6 @@ label.checkbox.action input { margin-top: 4px; width: auto; }
 details.rows { margin-top: 10px; }
 details.rows summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 details.rows table { margin-top: 6px; }
+.subcard { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+form.inline { display: inline-flex; gap: 6px; align-items: center; }
+form.inline input[name="name"] { width: 14rem; }

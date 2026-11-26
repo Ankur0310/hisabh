@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}People · {{ APP_NAME }}{% endblock %}
+{% macro person_lines(key) %}
+  <details class="rows">
+    <summary>View all {{ lines[key]|length }} line(s)</summary>
+    <table class="table small">
+      <thead><tr><th>Date</th><th></th><th class="num">₹</th><th>Statement text</th></tr></thead>
+      <tbody>
+      {% for day, side, amt, text in lines[key] %}
+        <tr>
+          <td class="nowrap">{{ day.strftime('%d %b %Y') }}</td>
+          <td class="muted">{{ side }}</td>
+          <td class="num {{ 'pos' if amt > 0 else 'neg' }}">{{ '+' if amt > 0 else '−' }}{{ (amt|abs)|inr }}</td>
+          <td class="mono">{{ text }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+{% endmacro %}
+{% block content %}
+<header class="page-head">
+  <h1>People</h1>
+  <p class="muted">One person, however the bank prints their name. Same UPI id = same person, automatically. One bank name used by two different people (two UPI ids) becomes two people for you to name. Similar names are only joined when you say so. Balances come straight from the ledger; repayments clear the oldest money first.</p>
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">People owe me</div><div class="value pos">{{ owes_me|inr }}</div><div class="sub">{{ views|selectattr('owes_me', 'gt', 0)|list|length }} people</div></div>
+  <div class="card stat"><div class="label">I owe</div><div class="value neg">{{ i_owe|inr }}</div><div class="sub">{{ views|selectattr('i_owe', 'gt', 0)|list|length }} people</div></div>
+  <div class="card stat"><div class="label">Questions for you</div><div class="value">{{ questions|length }}</div><div class="sub">answer once, never asked again</div></div>
+</section>
+
+{% for q in questions %}
+<section class="card group">
+  <div class="group-head">
+    <div>
+      <span class="badge">{{ 'same person?' if q.kind == 'same?' else 'who is who?' }}</span>
+      <strong>{{ q.why }}</strong>
+    </div>
+    {% if q.kind == 'same?' %}
+    <div class="group-ctl">
+      <form method="post" action="/people/same">
+        <input type="hidden" name="keep" value="{{ q.people[0].key }}"><input type="hidden" name="drop" value="{{ q.people[1].key }}">
+        <button type="submit" class="primary small-btn">Yes, same person</button>
+      </form>
+      <form method="post" action="/people/different">
+        <input type="hidden" name="a" value="{{ q.people[0].key }}"><input type="hidden" name="b" value="{{ q.people[1].key }}">
+        <button type="submit" class="small-btn">No, different people</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% for p in q.people %}
+  <div class="subcard">
+    <form method="post" action="/people/rename" class="inline">
+      <input type="hidden" name="key" value="{{ p.key }}">
+      <input name="name" value="{{ p.name }}" aria-label="Name"> <button type="submit" class="small-btn">Save name</button>
+    </form>
+    {{ person_lines(p.key) }}
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+
+<section class="card">
+  <table class="table">
+    <thead><tr><th>Person</th><th>Seen on statements as</th><th class="num">Owes me</th><th class="num">I owe</th><th>Open</th></tr></thead>
+    <tbody>
+    {% for v in views %}
+      <tr>
+        <td>
+          <form method="post" action="/people/rename" class="inline">
+            <input type="hidden" name="key" value="{{ v.person.key }}">
+            <input name="name" value="{{ v.person.name }}" aria-label="Name"> <button type="submit" class="small-btn">Save</button>
+          </form>
+          {{ person_lines(v.person.key) }}
+        </td>
+        <td class="mono small">{% for u in v.upis %}{{ u }}<br>{% endfor %}<span class="muted">{{ v.names|join(', ') }}</span></td>
+        <td class="num {{ 'pos' if v.owes_me > 0 else '' }}">{% if v.owes_me %}{{ v.owes_me|inr }}{% if v.owes_me < 0 %}<div class="muted small">paid back more than the lending on record</div>{% endif %}{% else %}—{% endif %}</td>
+        <td class="num {{ 'neg' if v.i_owe > 0 else '' }}">{% if v.i_owe %}{{ v.i_owe|inr }}{% else %}—{% endif %}</td>
+        <td>{{ v.open_items or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No people yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

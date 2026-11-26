@@ -150,3 +150,42 @@ def unbalanced_entries(s: Session) -> list[int]:
     """Ids of entries whose postings do not sum to zero. Must always be empty."""
     q = select(PostingRow.entry_id).group_by(PostingRow.entry_id).having(func.sum(PostingRow.amount_paise) != 0)
     return list(s.scalars(q).all())
+
+
+def repost_replacing(s: Session, entry_id: int, replace: dict[str, str], why: str) -> EntryRow:
+    """Correct an entry the ledger way: exact reversal + a copy with some accounts replaced.
+
+    The statement-line links move to the corrected entry (each line proves one live posting).
+    """
+    original = load_entry(s, entry_id)
+    fixed = Entry(
+        original.date,
+        original.description,
+        tuple(
+            Posting(
+                replace.get(p.account, p.account),
+                p.amount_paise,
+                p.status,
+                p.statement_line_id,
+                p.currency,
+                p.foreign_amount_minor,
+                p.fx_rate_micro,
+                p.memo.split("|", 1)[0].strip() + f" | {why}",
+            )
+            for p in original.postings
+        ),
+        source="answer",
+    )
+    reverse(s, entry_id, date.today(), why)
+    row = s.get(EntryRow, entry_id)
+    assert row is not None
+    for p in row.postings:
+        p.statement_line_id = None
+    s.flush()
+    return save_entry(s, fixed)
+
+
+def live_entry_ids(s: Session) -> set[int]:
+    """Entries that are neither reversals nor reversed."""
+    reversed_ids = {r for (r,) in s.execute(select(EntryRow.reverses_id).where(EntryRow.reverses_id.is_not(None)))}
+    return {i for (i,) in s.execute(select(EntryRow.id).where(EntryRow.reverses_id.is_(None)))} - reversed_ids

@@ -95,6 +95,16 @@ def main(src: str, out_dir: str) -> None:
     old_preview = out / "finance.db"
     if old_preview.exists():  # carry the owner's answers (routing rules) over to the rebuilt copy
         with closing(sqlite3.connect(f"file:{old_preview}?mode=ro", uri=True)) as o, closing(sqlite3.connect(db)) as d:
+            # People and the owner's decisions about them (same ids, so aliases and merges stay linked).
+            for table, cols in (
+                ("people", "id, key, name, merged_into_id, created_at"),
+                ("person_aliases", "id, person_id, kind, value, confirmed"),
+                ("person_decisions", "kind, a, b, created_at"),
+            ):
+                if o.execute("select 1 from sqlite_master where name = ?", (table,)).fetchone():
+                    rows_ = o.execute(f"select {cols} from {table}").fetchall()
+                    marks = ", ".join("?" * len(cols.split(",")))
+                    d.executemany(f"insert or replace into {table} ({cols}) values ({marks})", rows_)
             if o.execute("select 1 from sqlite_master where name = 'routing_rules'").fetchone():
                 rules = o.execute(
                     "select counterparty_key, direction, target_code, label, created_at from routing_rules"
@@ -143,6 +153,7 @@ def main(src: str, out_dir: str) -> None:
         f"| expected postings {rep.expected_postings} | rows waiting in clearing {rep.clearing_rows}"
     )
     print("rows whose other side was unknown, routed:", dict(sorted(rep.by_route.items(), key=lambda kv: -kv[1])))
+    print("people:", rep.people, "| who owes what:", rep.obligations)
     print(f"V0 rows converted exactly once: {once} of {total} | unbalanced entries: {len(bad)}")
     print(f"balances matching V0: {sum(p.ok for p in par)} of {len(par)}")
     print(f"category x month totals matching V0: {cells_ok} of {cells}")
