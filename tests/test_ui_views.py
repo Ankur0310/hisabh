@@ -115,3 +115,8 @@ def test_menu_sections():
     assert section_of("/train") == "/inbox" and section_of("/people/shares") == "/inbox"
     assert section_of("/people") == "/people" and section_of("/budgets") == "/plan"
     assert section_of("/settings/rules") == "/settings" and section_of("/accounts") == "/money"
+
+
+def test_stylesheet_url_changes_with_the_file(logged_in):
+    r = logged_in.get("/")
+    assert "/static/app.css?v=" in r.text  # a new version is never hidden by the browser's saved copy

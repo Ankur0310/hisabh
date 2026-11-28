@@ -48,7 +48,7 @@
   {% for x in f.not_flows %}{{ x.name }}: {{ x.amount|inr(decimals=False) }} is a value line, not a dated payment, so it isn't in the months. {% endfor %}</p>
 </section>
 </div>
-<script src="/static/vendor/chart.umd.js"></script>
+<script src="{{ asset('vendor/chart.umd.js') }}"></script>
 <script>
 (function () {
   const rows = {{ f.rows|tojson }}, plats = {{ f.platforms|tojson }};

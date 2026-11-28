@@ -81,7 +81,7 @@
 {% endif %}
 
 {% if chart is defined %}
-<script src="/static/vendor/chart.umd.js"></script>
+<script src="{{ asset('vendor/chart.umd.js') }}"></script>
 <script>
 (function () {
   const d = {{ chart|tojson }};

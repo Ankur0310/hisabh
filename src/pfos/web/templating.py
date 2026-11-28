@@ -14,6 +14,20 @@ templates.env.filters["inr0"] = lambda paise: format_inr(
 )
 templates.env.globals["BRAND"] = config.BRAND
 
+STATIC = Path(__file__).resolve().parent / "static"
+
+
+def asset(path: str) -> str:
+    """URL of a static file with a version taken from its content, so a browser never keeps an old copy."""
+    try:
+        v = str((STATIC / path).stat().st_mtime_ns)
+    except OSError:
+        v = "0"
+    return f"/static/{path}?v={v}"
+
+
+templates.env.globals["asset"] = asset
+
 # The seven views. Each owns the older pages that now live inside it (shown as tabs under the title).
 # (label, path, paths that belong to it)
 NAV: list[tuple[str, str, tuple[str, ...]]] = [
