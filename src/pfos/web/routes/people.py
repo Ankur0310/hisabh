@@ -7,6 +7,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from pfos.db.session import session_scope
+from pfos.match import shares
 from pfos.people import service as people
 from pfos.web.templating import templates
 
@@ -60,3 +61,39 @@ def rename(key: Annotated[str, Form()], name: Annotated[str, Form()]):
     with session_scope() as s:
         people.rename(s, key, name)
     return _back(f"Saved the name {name.strip()}.")
+
+
+@router.get("/people/shares")
+def shares_page(request: Request, msg: str = ""):
+    with session_scope() as s:
+        found = shares.unexplained(s)
+        items = [{"u": u, "bills": shares.suggestions(s, u)} for u in found]
+        return templates.TemplateResponse(
+            request,
+            "shares.html",
+            {"active": "/people/shares", "items": items, "total": sum(u.amount_paise for u in found), "msg": msg},
+        )
+
+
+@router.post("/people/shares")
+def shares_answer(entry_id: Annotated[int, Form()], choice: Annotated[str, Form()] = ""):
+    if not choice:
+        return RedirectResponse("/people/shares?msg=" + quote("Pick an answer first."), status_code=303)
+    with session_scope() as s:
+        u = next((x for x in shares.unexplained(s) if x.entry_id == entry_id), None)
+        if u is None:
+            return RedirectResponse("/people/shares?msg=" + quote("Already answered."), status_code=303)
+        if choice.startswith("bill:"):
+            bill = next((b for b in shares.suggestions(s, u) if b.entry_id == int(choice[5:])), None)
+            if bill is None:
+                return RedirectResponse(
+                    "/people/shares?msg=" + quote("That bill is no longer a match."), status_code=303
+                )
+            shares.answer(s, u, "share", bill)
+            msg = f"Saved: {u.person_name}'s share of the {bill.date.strftime('%d %b')} bill. Your spend on it went down by the same amount."
+        else:
+            shares.answer(s, u, choice)
+            msg = "Saved: " + (
+                "a loan from before your statements." if choice == "before_history" else "a gift / other income."
+            )
+    return RedirectResponse("/people/shares?msg=" + quote(msg), status_code=303)

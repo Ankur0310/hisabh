@@ -100,6 +100,7 @@ def main(src: str, out_dir: str) -> None:
                 ("people", "id, key, name, merged_into_id, created_at"),
                 ("person_aliases", "id, person_id, kind, value, confirmed"),
                 ("person_decisions", "kind, a, b, created_at"),
+                ("share_answers", "payment_fp, kind, bill_fp, amount_paise, created_at"),
             ):
                 if o.execute("select 1 from sqlite_master where name = ?", (table,)).fetchone():
                     rows_ = o.execute(f"select {cols} from {table}").fetchall()
@@ -121,7 +122,7 @@ def main(src: str, out_dir: str) -> None:
         par = v0.parity(s)
         bad = store.unbalanced_entries(s)
         total, once = v0.legacy_rows_converted(s)
-        cells, cells_ok = v0.category_parity(s)
+        cells, cells_ok = rep.category_check
     reset_engine()
 
     with closing(sqlite3.connect(db)) as c:
@@ -153,10 +154,17 @@ def main(src: str, out_dir: str) -> None:
         f"| expected postings {rep.expected_postings} | rows waiting in clearing {rep.clearing_rows}"
     )
     print("rows whose other side was unknown, routed:", dict(sorted(rep.by_route.items(), key=lambda kv: -kv[1])))
-    print("people:", rep.people, "| who owes what:", rep.obligations)
+    print(
+        "people:",
+        rep.people,
+        "| who owes what:",
+        rep.obligations,
+        "| share answers replayed:",
+        rep.share_answers_replayed,
+    )
     print(f"V0 rows converted exactly once: {once} of {total} | unbalanced entries: {len(bad)}")
     print(f"balances matching V0: {sum(p.ok for p in par)} of {len(par)}")
-    print(f"category x month totals matching V0: {cells_ok} of {cells}")
+    print(f"category x month totals matching V0 (before your share answers): {cells_ok} of {cells}")
     for p in par:
         if not p.ok:
             print(f"  MISMATCH {p.account}")

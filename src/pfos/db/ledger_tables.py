@@ -157,3 +157,17 @@ class PersonDecisionRow(Base):
     b: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("kind", "a", "b", name="uq_person_decision"),)
+
+
+class ShareAnswerRow(Base):
+    """Owner answer for money from a friend that matched no loan, keyed by statement-line fingerprints
+    so it survives rebuilds: their share of a bill I paid, a loan from before my statements, or income."""
+
+    __tablename__ = "share_answers"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payment_fp: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    bill_fp: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("payment_fp", "bill_fp", name="uq_share_answer"),)

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Shares · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Money from friends that matches no loan</h1>
+  <p class="muted">Usually this is a friend paying their share of a bill you paid (a dinner, a cab, rent). Pick the bill: your spend on it goes down by their share, and their payment clears it. The bills shown are ones you paid in the 14 days before; "÷3" means the payment is about a third of the bill. Nothing is deleted: the ledger reverses and re-posts, and your answer is kept across rebuilds.</p>
+</header>
+{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<section class="grid">
+  <div class="card stat"><div class="label">Payments to explain</div><div class="value">{{ items|length }}</div><div class="sub">{{ total|inr }} in all</div></div>
+</section>
+{% for it in items %}{% set u = it.u %}
+<section class="card group">
+  <form method="post" action="/people/shares">
+    <input type="hidden" name="entry_id" value="{{ u.entry_id }}">
+    <div class="group-head">
+      <div>
+        <strong>{{ u.person_name }}</strong> sent <strong class="pos">{{ u.amount_paise|inr }}</strong> on {{ u.date.strftime('%d %b %Y') }}
+        <div class="mono muted">{{ u.text }}</div>
+      </div>
+      <div class="group-ctl"><button type="submit" class="primary small-btn">Save</button></div>
+    </div>
+    <table class="table small">
+      <thead><tr><th></th><th>Their share of…</th><th>Date</th><th>Paid from</th><th class="num">Bill ₹</th><th>Category</th><th></th></tr></thead>
+      <tbody>
+      {% for b in it.bills %}
+        <tr>
+          <td><input type="radio" name="choice" value="bill:{{ b.entry_id }}" {% if loop.first and b.ways %}checked{% endif %}></td>
+          <td class="mono">{{ b.text }}</td>
+          <td class="nowrap">{{ b.date.strftime('%d %b') }}</td>
+          <td>{{ b.paid_from }}</td>
+          <td class="num">{{ b.total_paise|inr }}</td>
+          <td>{{ b.category }}</td>
+          <td class="muted">{% if b.ways %}÷{{ b.ways }}{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td></td><td colspan="6" class="muted">No bill of yours in the 14 days before fits.</td></tr>
+      {% endfor %}
+        <tr><td><input type="radio" name="choice" value="before_history"></td><td colspan="6">Not a share: they were paying back a loan from before my statements start</td></tr>
+        <tr><td><input type="radio" name="choice" value="income"></td><td colspan="6">Not a share: a gift / other income</td></tr>
+      </tbody>
+    </table>
+  </form>
+</section>
+{% else %}
+<div class="card"><p>Every payment from a friend is explained.</p></div>
+{% endfor %}
+{% endblock %}

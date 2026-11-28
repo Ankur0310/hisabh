@@ -28,7 +28,7 @@ from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.domain.calculations import account_balance
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
-from pfos.match import funding, waiting
+from pfos.match import funding, shares, waiting
 from pfos.people import service as people
 from pfos.store import ledger as store
 from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
@@ -87,6 +87,8 @@ class Report:
     by_route: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     people: dict[str, int] = field(default_factory=dict)
     obligations: dict[str, int] = field(default_factory=dict)
+    share_answers_replayed: int = 0
+    category_check: tuple[int, int] = (0, 0)  # (cells, matching V0), measured before share answers are applied
 
 
 def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
@@ -283,6 +285,8 @@ def convert(s: Session) -> Report:
     )
     for entry_id, memo in pending:
         waiting.transfer(s, entry_id, memo.split(f"your rule {waiting.TRANSFER}", 1)[1].strip())
+    rep.category_check = category_parity(s)
+    rep.share_answers_replayed = shares.replay(s)
     rep.obligations = people.rebuild_obligations(s)
     return rep
 
@@ -331,13 +335,21 @@ def category_parity(s: Session) -> tuple[int, int]:
             )
     led: dict[tuple[int, str], int] = defaultdict(int)
     q = (
-        select(LedgerAccountRow.legacy_category_id, LedgerAccountRow.type, EntryRow.date, PostingRow.amount_paise)
+        select(
+            LedgerAccountRow.legacy_category_id,
+            LedgerAccountRow.type,
+            EntryRow.date,
+            PostingRow.amount_paise,
+            PostingRow.memo,
+        )
         .join(PostingRow, PostingRow.account_id == LedgerAccountRow.id)
         .join(EntryRow, EntryRow.id == PostingRow.entry_id)
         .where(LedgerAccountRow.legacy_category_id.is_not(None))
     )
-    for cat, typ, day, amt in s.execute(q).tuples():
+    for cat, typ, day, amt, memo in s.execute(q).tuples():
         assert cat is not None
+        if "your rule" in memo or "answered" in memo:
+            continue  # routed by the owner (V0 had no category for these rows)
         led[(cat, day.strftime("%Y-%m"))] += amt if typ == "expense" else -amt
     keys = set(v0) | set(led)
     return len(keys), sum(1 for k in keys if v0[k] == led[k])

@@ -20,6 +20,7 @@ NAV = [
     ("Train AI", "/train", True),
     ("Waiting", "/ledger/waiting", True),
     ("People", "/people", True),
+    ("Shares", "/people/shares", True),
     ("Lending", "/lending", True),
     ("Investments", "/investments", True),
     ("Budgets", "/budgets", True),

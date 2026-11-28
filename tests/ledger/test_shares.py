@@ -1,0 +1,143 @@
+"""Money from a friend that matches no loan: shown with candidate bills; answering moves the share off my spend."""
+
+from datetime import date
+
+from pfos.db.models import Account, Category, Transaction
+from pfos.legacy import v0
+from pfos.match import shares
+from pfos.people import service as people
+from pfos.store import ledger as store
+
+D = date(2026, 11, 1)
+
+
+def seed(s):
+    sbi = Account(name="SBI savings", kind="bank", opening_balance_paise=50000_00, opening_date=D)
+    s.add(sbi)
+    s.flush()
+    dining = s.query(Category).filter_by(name="Restaurants", kind="expense").one()
+    s.add(
+        Transaction(
+            account_id=sbi.id,
+            date=date(2026, 11, 5),
+            amount_paise=3000_00,
+            direction="out",
+            txn_type="expense",
+            category_id=dining.id,
+            fingerprint="bill",
+            import_id=None,
+            raw_narration="UPI/DR/1/TOIT/YESB/toit/x",
+        )
+    )
+    s.add(
+        Transaction(
+            account_id=sbi.id,
+            date=date(2026, 11, 6),
+            amount_paise=800_00,
+            direction="out",
+            txn_type="expense",
+            category_id=dining.id,
+            fingerprint="cab",
+            raw_narration="UPI/DR/2/UBER/YESB/uber/x",
+        )
+    )
+    # Rahul sends his share; V0 called it a loan repayment although no loan exists
+    s.add(
+        Transaction(
+            account_id=sbi.id,
+            date=date(2026, 11, 7),
+            amount_paise=1000_00,
+            direction="in",
+            txn_type="lent_repayment",
+            counterparty_key="RAHULK",
+            counterparty_name="Rahul K",
+            fingerprint="pay",
+            raw_narration="UPI/CR/3/RAHUL K/SBIN/rahulk01/x",
+        )
+    )
+
+
+def with_lines(db):
+    """Convert, giving the rows statement lines (fingerprints) like real imports."""
+    from pfos.db.models import ImportBatch, ImportFile
+
+    with db.session_scope() as s:
+        seed(s)
+        b = ImportBatch(mode="initial", status="committed")
+        s.add(b)
+        s.flush()
+        f = ImportFile(
+            batch_id=b.id,
+            account_id=s.query(Account).one().id,
+            original_name="x.pdf",
+            stored_path="",
+            file_hash="h" * 64,
+            kind="pdf",
+            status="committed",
+        )
+        s.add(f)
+        s.flush()
+        for t in s.query(Transaction):
+            t.import_id = f.id
+    with db.session_scope() as s:
+        v0.convert(s)
+
+
+def test_payment_without_a_loan_is_listed_with_the_dinner_first(db):
+    with_lines(db)
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        assert (u.person_name, u.amount_paise) == ("Rahul K", 1000_00)
+        bills = shares.suggestions(s, u)
+        assert bills[0].text.startswith("UPI/DR/1/TOIT") and bills[0].ways == 3
+        assert all(b.total_paise > u.amount_paise for b in bills)
+
+
+def test_answering_share_moves_it_off_my_spend_and_clears_the_friend(db):
+    with_lines(db)
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        shares.answer(s, u, "share", shares.suggestions(s, u)[0])
+    with db.session_scope() as s:
+        b = store.account_balances(s)
+        rahul = people.resolve(s, "", "rahulk01")
+        assert b["Expenses:Food & Dining:Restaurants"] == 3000_00 - 1000_00 + 800_00
+        assert b.get(f"Assets:Receivable:{rahul.key}", 0) == 0
+        assert shares.unexplained(s) == []
+        assert all(p.ok for p in v0.parity(s)) and store.unbalanced_entries(s) == []
+
+
+def test_other_answers_and_replay_after_rebuild(db):
+    with_lines(db)
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        shares.answer(s, u, "income")
+        assert shares.unexplained(s) == []
+        assert store.account_balances(s)["Income:Gifts and other"] == -1000_00
+
+
+def test_share_answer_is_replayed_by_the_converter(db):
+    from pfos.db.ledger_tables import ShareAnswerRow
+
+    with db.session_scope() as s:
+        s.add(ShareAnswerRow(payment_fp="pay", kind="share", bill_fp="bill", amount_paise=1000_00))
+    with_lines(db)
+    with db.session_scope() as s:
+        assert shares.unexplained(s) == []
+        assert store.account_balances(s)["Expenses:Food & Dining:Restaurants"] == 2800_00
+
+
+def test_shares_page(logged_in):
+    from pfos.db.session import session_scope
+
+    db = type("Db", (), {"session_scope": staticmethod(session_scope)})
+    with_lines(db)
+    page = logged_in.get("/people/shares")
+    assert page.status_code == 200 and "Rahul K" in page.text and "÷3" in page.text
+    with session_scope() as s:
+        u = shares.unexplained(s)[0]
+        bill = shares.suggestions(s, u)[0]
+    r = logged_in.post(
+        "/people/shares", data={"entry_id": u.entry_id, "choice": f"bill:{bill.entry_id}"}, follow_redirects=True
+    )
+    assert "share of the 05 Nov bill" in r.text and "Every payment from a friend is explained" in r.text

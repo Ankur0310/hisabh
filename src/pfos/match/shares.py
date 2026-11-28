@@ -1,0 +1,290 @@
+"""Money from a friend that matches no loan: usually their share of a bill I paid.
+
+The old app labelled such money "loan repaid", but there was no loan: I paid a dinner, a friend sent
+their share. Here each such payment is listed with the bills it could belong to (bills I paid in the
+14 days before, bigger than the payment, preferably close to an equal split), and the owner says which.
+
+Answering "share of bill B" corrects B the ledger way (reversal + corrected entry): my spend on B drops
+by the share and the friend's "owes me" goes up by the same amount, which their payment then clears.
+Other answers: "a loan from before my statements" (history) or "a gift / other income".
+Answers are keyed by statement-line fingerprints, so they are replayed after every rebuild.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from pfos.db.ledger_tables import (
+    EntryRow,
+    LedgerAccountRow,
+    ObligationRow,
+    PersonRow,
+    PostingRow,
+    SettlementRow,
+    ShareAnswerRow,
+    SplitRow,
+    SplitShareRow,
+    StatementLineRow,
+)
+from pfos.ledger.accounts import receivable_code
+from pfos.ledger.events import EventType
+from pfos.ledger.journal import Entry, Posting, PostingStatus
+from pfos.people import service as people
+from pfos.store import ledger as store
+
+WINDOW_DAYS = 14
+LIKELY_SHARED = (
+    "food",
+    "dining",
+    "restaurant",
+    "drink",
+    "travel",
+    "cab",
+    "entertainment",
+    "grocer",
+    "rent",
+    "trip",
+    "movie",
+)
+HISTORY = "Equity:History:LoansBeforeStatements"
+GIFT = "Income:Gifts and other"
+
+
+@dataclass(frozen=True)
+class Unexplained:
+    entry_id: int
+    person_key: str
+    person_name: str
+    date: date
+    amount_paise: int  # the part no loan explains
+    text: str
+    payment_fp: str
+
+
+@dataclass(frozen=True)
+class Bill:
+    entry_id: int
+    date: date
+    text: str
+    paid_from: str
+    total_paise: int
+    category: str
+    ways: int  # n if the payment is about total / n, else 0
+    score: float
+    bill_fp: str
+
+
+def _codes(s: Session) -> dict[int, str]:
+    return dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.code)).tuples().all())
+
+
+def _types(s: Session) -> dict[int, str]:
+    return dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.type)).tuples().all())
+
+
+def _fp(s: Session, entry: EntryRow) -> str:
+    for p in entry.postings:
+        if p.statement_line_id is not None:
+            line = s.get(StatementLineRow, p.statement_line_id)
+            if line is not None:
+                return line.fingerprint
+    return ""
+
+
+def unexplained(s: Session) -> list[Unexplained]:
+    """Payments into a friend's 'owes me' account that no recorded loan or share explains."""
+    people.rebuild_obligations(s)
+    live = store.live_entry_ids(s)
+    out: list[Unexplained] = []
+    for p in people.active_people(s):
+        acct = store.get_account(s, receivable_code(p.key))
+        if acct is None:
+            continue
+        q = (
+            select(EntryRow.id, PostingRow.amount_paise)
+            .join(PostingRow, PostingRow.entry_id == EntryRow.id)
+            .where(PostingRow.account_id == acct.id, PostingRow.amount_paise < 0)
+            .order_by(EntryRow.date)
+        )
+        for eid, amt in s.execute(q).tuples():
+            if eid not in live:
+                continue
+            covered = s.scalar(
+                select(func.coalesce(func.sum(SettlementRow.amount_paise), 0))
+                .join(ObligationRow, ObligationRow.id == SettlementRow.obligation_id)
+                .where(SettlementRow.entry_id == eid, ObligationRow.person_id == p.id)
+            )
+            left = -amt - int(covered or 0)
+            if left > 0:
+                e = s.get(EntryRow, eid)
+                assert e is not None
+                out.append(Unexplained(eid, p.key, p.name, e.date, left, e.description, _fp(s, e)))
+    return sorted(out, key=lambda u: u.date, reverse=True)
+
+
+def suggestions(s: Session, u: Unexplained, limit: int = 4) -> list[Bill]:
+    """Bills I paid in the WINDOW_DAYS before the payment that it could be a share of, best first."""
+    codes, types = _codes(s), _types(s)
+    live = store.live_entry_ids(s)
+    q = select(EntryRow).where(EntryRow.date.between(u.date - timedelta(days=WINDOW_DAYS), u.date))
+    bills: list[Bill] = []
+    for e in s.scalars(q):
+        if e.id not in live or e.id == u.entry_id:
+            continue
+        outs = [p for p in e.postings if p.amount_paise < 0 and types[p.account_id] in ("asset", "liability")]
+        spend = [p for p in e.postings if p.amount_paise > 0 and types[p.account_id] == "expense"]
+        if len(outs) != 1 or not spend:
+            continue
+        total = -outs[0].amount_paise
+        mine = max(spend, key=lambda p: p.amount_paise)
+        if total <= u.amount_paise or mine.amount_paise < u.amount_paise:
+            continue
+        ratio = total / u.amount_paise
+        n = round(ratio)
+        even = 2 <= n <= 8 and abs(ratio - n) / n <= 0.03
+        cat = codes[mine.account_id].split(":", 1)[1]
+        score = (2.0 if even else 0.0) + (1.0 if any(w in cat.lower() for w in LIKELY_SHARED) else 0.0)
+        score += 1.0 - (u.date - e.date).days / (WINDOW_DAYS + 1)
+        bills.append(
+            Bill(
+                e.id,
+                e.date,
+                e.description,
+                codes[outs[0].account_id].rsplit(":", 1)[-1],
+                total,
+                cat,
+                n if even else 0,
+                score,
+                _fp(s, e),
+            )
+        )
+    return sorted(bills, key=lambda b: -b.score)[:limit]
+
+
+def _repost(s: Session, entry_id: int, postings: list[Posting], why: str) -> EntryRow:
+    row = s.get(EntryRow, entry_id)
+    assert row is not None
+    store.reverse(s, entry_id, date.today(), why)
+    for p in row.postings:
+        p.statement_line_id = None
+    s.flush()
+    return store.save_entry(s, Entry(row.date, row.description, tuple(postings), source="answer"))
+
+
+def _postings(s: Session, entry_id: int) -> list[Posting]:
+    return list(store.load_entry(s, entry_id).postings)
+
+
+def apply_share(s: Session, payment_entry_id: int, bill_entry_id: int, person_key: str, share_paise: int) -> int:
+    """Move share_paise of a bill from my spend to the friend's 'owes me'. Returns the corrected bill entry id."""
+    person = s.scalar(select(PersonRow).where(PersonRow.key == person_key))
+    assert person is not None
+    rcv = people.person_account(s, person, owes_me=True)
+    old = _postings(s, bill_entry_id)
+    types = {code: t for code, t in s.execute(select(LedgerAccountRow.code, LedgerAccountRow.type)).tuples()}
+    spend = max(
+        (p for p in old if p.amount_paise > 0 and types.get(p.account) == "expense"), key=lambda p: p.amount_paise
+    )
+    if spend.amount_paise < share_paise:
+        raise ValueError("The share is bigger than my spend on that bill")
+    new: list[Posting] = []
+    for p in old:
+        if p is spend:
+            if p.amount_paise - share_paise:
+                new.append(Posting(p.account, p.amount_paise - share_paise, p.status, p.statement_line_id, memo=p.memo))
+        else:
+            new.append(p)
+    new.append(Posting(rcv, share_paise, PostingStatus.CONFIRMED, memo=f"share of bill, paid back by {person.name}"))
+    fixed = _repost(s, bill_entry_id, new, f"{person.name} paid their share")
+    split = SplitRow(entry_id=fixed.id, method="exact")
+    s.add(split)
+    s.flush()
+    codes = _codes(s)
+    for prow in fixed.postings:
+        code = codes[prow.account_id]
+        if types.get(code) == "expense" and prow.amount_paise > 0:
+            s.add(SplitShareRow(split_id=split.id, person_id=None, amount_paise=prow.amount_paise))
+        elif code.startswith("Assets:Receivable:"):
+            who = s.scalar(select(PersonRow).where(PersonRow.key == code.split(":", 2)[2]))
+            s.add(SplitShareRow(split_id=split.id, person_id=who.id if who else None, amount_paise=prow.amount_paise))
+    store.record_event(
+        s,
+        EventType.SPLIT_CREATED,
+        f"entry:{fixed.id}",
+        {"person": person.key, "share": str(share_paise), "payment": str(payment_entry_id)},
+    )
+    return fixed.id
+
+
+def apply_other(s: Session, payment_entry_id: int, person_key: str, target: str) -> None:
+    """The friend's payment was not a share: a loan from before my statements, or a gift / other income."""
+    store.ensure_account(s, target)
+    old = _postings(s, payment_entry_id)
+    rcv = receivable_code(person_key)
+    _repost(
+        s,
+        payment_entry_id,
+        [
+            Posting(
+                target if p.account == rcv else p.account, p.amount_paise, p.status, p.statement_line_id, memo=p.memo
+            )
+            for p in old
+        ],
+        "not a share of a bill",
+    )
+
+
+def answer(s: Session, u: Unexplained, kind: str, bill: Bill | None = None) -> None:
+    """Apply and remember the owner's answer for one unexplained payment."""
+    if kind == "share":
+        assert bill is not None
+        apply_share(s, u.entry_id, bill.entry_id, u.person_key, u.amount_paise)
+        s.add(ShareAnswerRow(payment_fp=u.payment_fp, kind="share", bill_fp=bill.bill_fp, amount_paise=u.amount_paise))
+    else:
+        apply_other(s, u.entry_id, u.person_key, HISTORY if kind == "before_history" else GIFT)
+        s.add(ShareAnswerRow(payment_fp=u.payment_fp, kind=kind, bill_fp="", amount_paise=u.amount_paise))
+    s.flush()
+    people.rebuild_obligations(s)
+
+
+def _live_entry_by_fp(s: Session, fp: str) -> int | None:
+    if not fp:
+        return None
+    live = store.live_entry_ids(s)
+    q = (
+        select(PostingRow.entry_id)
+        .join(StatementLineRow, StatementLineRow.id == PostingRow.statement_line_id)
+        .where(StatementLineRow.fingerprint == fp)
+    )
+    return next((eid for (eid,) in s.execute(q).all() if eid in live), None)
+
+
+def replay(s: Session) -> int:
+    """Re-apply saved answers after a rebuild. Returns how many were applied."""
+    n = 0
+    for a in s.scalars(select(ShareAnswerRow).order_by(ShareAnswerRow.id)):
+        pay = _live_entry_by_fp(s, a.payment_fp)
+        if pay is None:
+            continue
+        rcv_codes = {
+            c
+            for (c,) in s.execute(
+                select(LedgerAccountRow.code).where(LedgerAccountRow.code.like("Assets:Receivable:%"))
+            )
+        }
+        who = next((p.account.split(":", 2)[2] for p in _postings(s, pay) if p.account in rcv_codes), None)
+        if who is None:
+            continue
+        if a.kind == "share":
+            bill = _live_entry_by_fp(s, a.bill_fp)
+            if bill is None:
+                continue
+            apply_share(s, pay, bill, who, a.amount_paise)
+        else:
+            apply_other(s, pay, who, HISTORY if a.kind == "before_history" else GIFT)
+        n += 1
+    return n
