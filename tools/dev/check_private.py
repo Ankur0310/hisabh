@@ -13,6 +13,9 @@ from pathlib import Path
 
 BLOCKED = re.compile(r"(^|/)(private|data|pfos-data|verification)/|\.(pdf|db|sqlite|xlsx|xls|csv)$", re.I)
 DENYLIST = Path("private/denylist.txt")
+# Public on purpose: the GitHub handle in the repo's own address (install line, Feedback link).
+# Only this exact handle is allowed; the terms inside it stay blocked everywhere else.
+ALLOWED = ("ankur0310",)
 
 
 def main(paths: list[str]) -> int:
@@ -26,6 +29,8 @@ def main(paths: list[str]) -> int:
             continue
         try:
             text = Path(p).read_text(errors="ignore").lower()
+            for ok in ALLOWED:
+                text = text.replace(ok, " ")
         except (IsADirectoryError, FileNotFoundError):
             continue
         hits = [t for t in terms if t in text]

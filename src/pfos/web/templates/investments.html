@@ -2,7 +2,7 @@
 {% block title %}Investments · {{ APP_NAME }}{% endblock %}
 {% block content %}
 <header class="page-head"><h1>Investments</h1>
-  <p class="muted">V0 shows the amount you invested (money in − money out), not market value. ₹100 invested stays ₹100.</p></header>
+  <p class="muted">This shows how much you put in (money in minus money out), not today's market value: ₹100 invested shows as ₹100.</p></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% set f = flows %}
 {% if not f.empty %}

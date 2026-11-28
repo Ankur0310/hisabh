@@ -1,45 +1,45 @@
-# Personal Finance OS
+# hisabh
 
-A private, local-first personal finance app for Indian bank, credit card and investment statements.
-It imports statements, checks every row against the printed balances, tags each transaction
-(rules first, then a local AI model), and shows balances, investments, insights and a financial plan.
+**Where did my money go?** hisabh reads your bank, credit card and investment statements on your own
+computer, checks every line against the balances the bank printed, sorts them, and asks you only what it
+cannot work out. No bank login, no cloud, no account to create.
 
-Everything runs on your own computer: the server listens on `127.0.0.1` only, the AI runs locally
-through [Ollama](https://ollama.com), and no data leaves the machine.
+![Today in hisabh, with an invented person's money](src/pfos/web/static/tour/today.jpg)
 
-> Status: being rebuilt around a double-entry ledger (see Roadmap). V0 works and its balances are
-> verified against real statements.
+## Install
 
-## Quick start
+One command. It installs everything it needs, adds a `hisabh` command (and a hisabh app on a Mac), and
+opens the app in your browser.
 
-```bash
-# needs uv: curl -LsSf https://astral.sh/uv/install.sh | sh
-./run.sh          # starts http://127.0.0.1:8765; first visit sets your name and PIN
-./test.sh         # lint, format, type checks and tests (same as CI)
-```
-
-Your data (database, backups, statements) is stored in `~/pfos-data`, outside the repo.
-Set `PFOS_DATA_DIR` to use another folder.
-
-All Python runs through `uv` (Python 3.12 and the project's packages); the macOS system
-`python3` is too old. Run any tool as `uv run python tools/...`.
-
-### Ledger preview (owner's private data, during the rebuild)
+**macOS or Linux** (Terminal):
 
 ```bash
-bash tools/dev/run_preview.sh --rebuild   # rebuild from project_1's data, then http://127.0.0.1:8766
-bash tools/dev/run_preview.sh             # start again without rebuilding
+curl -fsSL https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.sh | sh
 ```
 
-## Try it with sample statements
+**Windows** (PowerShell, preview):
 
-```bash
-uv run python tools/demo/make_statements.py ~/Desktop/sample-statements
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.ps1 | iex"
 ```
 
-Ten PDFs for an invented person (Riya Kapoor): an HDFC savings account and three credit cards over three
-months, with rent, salary, SIPs, a parent, a loan to a friend that comes back, and a friend paying their
-share of a dinner. `README.txt` in that folder says which file goes to which account.
+Then:
+
+| Command | Does |
+| --- | --- |
+| `hisabh` | Starts the app if needed and opens http://127.0.0.1:8765 |
+| `hisabh samples` | Makes ten sample statements for an invented person, to try it before using your own |
+| `hisabh ai` | Optional: sets up the local AI (Ollama, about 5 GB) that sorts what the rules can't |
+| `hisabh update` | Gets the latest version; your data is kept |
+| `hisabh stop`, `hisabh uninstall` | Stop it; remove the app (your data is kept) |
+
+## Private by design
+
+- The app listens on `127.0.0.1` only: no other device can open it, and nothing is uploaded.
+- Your data lives in `~/hisabh-data` on your computer, behind a PIN.
+- The optional AI runs on your computer through [Ollama](https://ollama.com). No cloud AI sees your
+  transactions.
+- Feedback goes out only when you choose: the app shows you the exact text, then opens it in your browser.
 
 ## First run
 
@@ -47,13 +47,14 @@ A new person goes through seven steps, then lands on Today:
 
 1. Profile: name and PIN.
 2. Tour: one stop per view (Today, Inbox, Money, People, Investments, Plan, Reports, Import
-   statements), shown with the invented sample person; skippable, and open again from Settings.
-3. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds, cash.
+   statements), shown with an invented person; skippable, and open again from Settings.
+3. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds,
+   cash, or add any other account anywhere, in any currency.
 4. Statements: add every statement per account; locked PDFs ask for their password once.
 5. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
 6. People: say once who each person is (family, friend, my own account, work); that becomes the rule.
-7. Your statement: the ledger is built and checked (balances match statements, every row placed once,
-   every entry balances), with money in, spent, invested and kept for each month.
+7. Your statement: balances match the statements, every row is placed once, every entry balances,
+   with money in, spent, invested and kept for each month.
 
 ## The screens
 
@@ -86,7 +87,24 @@ from Indian banknotes, and chart colours are checked for colour-blind separation
 Accounts can be in any currency (CAD, USD, GBP, EUR, AED, SGD, AUD). Amounts stay in their own currency;
 totals show in rupees at the rate you set in Settings.
 
-## Project layout
+## Feedback
+
+Use **Feedback** in the app's menu, or [open an issue](https://github.com/Ankur0310/hisabh/issues/new).
+Please leave out account numbers and statements.
+
+## For developers
+
+```bash
+# needs uv: curl -LsSf https://astral.sh/uv/install.sh | sh
+./run.sh          # starts http://127.0.0.1:8765 from this checkout
+./test.sh         # lint, format, type checks and tests (same as CI)
+uv run python tools/demo/make_statements.py ~/Desktop/sample-statements   # sample PDFs
+```
+
+Data goes to `~/hisabh-data` (or `~/pfos-data` if you already have one); set `PFOS_DATA_DIR` to use
+another folder. All Python runs through `uv`; the macOS system `python3` is too old.
+
+### Project layout
 
 | Path | Holds |
 | --- | --- |
@@ -99,7 +117,7 @@ totals show in rupees at the rate you set in Settings.
 | `tests/` | Tests on synthetic statements only |
 | `tools/` | PDF unlock, local AI setup, verification checklist, dev checks |
 
-## Roadmap
+### Roadmap
 
 | Phase | Work | Gate |
 | --- | --- | --- |
@@ -109,7 +127,7 @@ totals show in rupees at the rate you set in Settings.
 | 3 Public | JSON API, CLI, demo data, docs | A fresh clone runs the demo in one command |
 | 4 AI | Classifier pipeline, evaluation harness, embeddings, active learning | 70–80%+ auto-tagged for a new user |
 
-## Privacy rules for contributors
+### Privacy rules for contributors
 
 - Never commit statements, databases or spreadsheets. `.gitignore` and the `check-private`
   pre-commit hook block them.

@@ -1,0 +1,129 @@
+#!/bin/sh
+# hisabh: open the app in your browser, starting it if needed.
+#   hisabh            start (if needed) and open http://127.0.0.1:8765
+#   hisabh stop       stop it
+#   hisabh status     is it running?
+#   hisabh update     get the latest version (your data is kept)
+#   hisabh samples    make sample statements for an invented person, to try it out
+#   hisabh ai         set up the optional local AI (Ollama, about 5 GB)
+#   hisabh uninstall  remove the app (your data is kept)
+HISABH_HOME="${HISABH_HOME:-$HOME/.hisabh}"
+APP="$HISABH_HOME/app"
+BIN="$(cd "$(dirname "$0")" && pwd)"
+PORT="${PFOS_PORT:-8765}"
+URL="http://127.0.0.1:$PORT"
+PIDF="$HISABH_HOME/hisabh.pid"
+LOG="$HISABH_HOME/hisabh.log"
+REPO="${HISABH_REPO:-Ankur0310/hisabh}"
+MODEL="qwen2.5:7b"
+
+running() { curl -fsS -o /dev/null --max-time 2 "$URL/login" 2>/dev/null; }
+
+open_url() {
+    if [ -n "${HISABH_NO_BROWSER:-}" ]; then return 0; fi
+    case "$(uname -s)" in
+    Darwin) open "$1" ;;
+    *) if command -v xdg-open >/dev/null 2>&1; then xdg-open "$1" >/dev/null 2>&1 & else echo "Open $1 in your browser."; fi ;;
+    esac
+}
+
+start() {
+    if running; then
+        echo "hisabh is running at $URL"
+        open_url "$URL"
+        return 0
+    fi
+    [ -x "$APP/.venv/bin/pfos" ] || {
+        echo "hisabh is not fully installed. Run: hisabh update"
+        exit 1
+    }
+    mkdir -p "$HISABH_HOME"
+    echo "Starting hisabh..."
+    nohup "$APP/.venv/bin/pfos" >>"$LOG" 2>&1 &
+    echo $! >"$PIDF"
+    i=0
+    while [ $i -lt 60 ]; do
+        running && break
+        sleep 0.5
+        i=$((i + 1))
+    done
+    if running; then
+        echo "hisabh is running at $URL (only this computer can open it)."
+        open_url "$URL"
+    else
+        echo "hisabh did not start. The last lines of $LOG:"
+        tail -n 20 "$LOG"
+        exit 1
+    fi
+}
+
+stop() {
+    if [ -f "$PIDF" ]; then
+        kill "$(cat "$PIDF")" 2>/dev/null || true
+        rm -f "$PIDF"
+    fi
+    pkill -f "$APP/.venv/bin/pfos" 2>/dev/null || true
+    i=0
+    while running && [ $i -lt 20 ]; do
+        sleep 0.25
+        i=$((i + 1))
+    done
+    if running; then echo "Something else is answering on port $PORT."; else echo "hisabh is stopped."; fi
+}
+
+ai() {
+    if ! command -v ollama >/dev/null 2>&1; then
+        case "$(uname -s)" in
+        Darwin)
+            if command -v brew >/dev/null 2>&1; then
+                brew install ollama && brew services start ollama
+            else
+                echo "Install Ollama from https://ollama.com/download, open it once, then run: hisabh ai"
+                open_url "https://ollama.com/download"
+                return 0
+            fi
+            ;;
+        *) curl -fsSL https://ollama.com/install.sh | sh ;;
+        esac
+    fi
+    if ! curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:11434/api/tags; then
+        (ollama serve >/dev/null 2>&1 &)
+        sleep 3
+    fi
+    echo "Downloading the local AI model $MODEL (about 5 GB, once)..."
+    ollama pull "$MODEL" && echo "Local AI is ready. hisabh uses it on this computer only."
+}
+
+samples() {
+    if [ -d "$HOME/Desktop" ]; then DEST="$HOME/Desktop/hisabh-samples"; else DEST="$HOME/hisabh-samples"; fi
+    if command -v uv >/dev/null 2>&1; then UV=uv; else UV="python3 -m uv"; fi
+    (cd "$APP" && $UV run --frozen --no-dev --with reportlab --quiet python tools/demo/make_statements.py "$DEST") || exit 1
+    echo "Sample statements are in $DEST. README.txt there says which file goes to which account."
+    open_url "$DEST"
+}
+
+uninstall() {
+    printf 'Remove the hisabh app? Your data in ~/hisabh-data stays. [y/N] '
+    read -r answer </dev/tty || answer=""
+    case "$answer" in y | Y | yes) ;; *) echo "Nothing removed." && return 0 ;; esac
+    stop >/dev/null
+    rm -rf "$APP" "$PIDF" "$HOME/Applications/hisabh.app" "$HOME/.local/share/applications/hisabh.desktop"
+    rm -f "$BIN/hisabh"
+    echo "hisabh is removed. Your data is still in ~/hisabh-data; delete that folder yourself if you want it gone."
+}
+
+case "${1:-start}" in
+start | open) start ;;
+stop) stop ;;
+status) if running; then echo "hisabh is running at $URL"; else echo "hisabh is not running."; fi ;;
+update) curl -fsSL "https://raw.githubusercontent.com/$REPO/main/install.sh" | sh ;;
+ai) ai ;;
+samples) samples ;;
+uninstall) uninstall ;;
+help | -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+*)
+    echo "Unknown command: $1"
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

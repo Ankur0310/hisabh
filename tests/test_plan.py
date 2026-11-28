@@ -13,7 +13,7 @@ from pfos.db.session import session_scope
 
 def test_plan_page(env):
     c, ids, cats = env
-    assert "No plan saved yet" in c.get("/plan").text
+    assert "Start your plan" in c.get("/plan").text
     rows = [
         (date.today().strftime("%d/%m/%Y"), "UPI/DR/9/VENGALA/YESB/paytm.s1e8/UPI", 21000.0, 0),
         (date.today().strftime("%d/%m/%Y"), "UPI/DR/8/INDmoney/HDFC/indmoneymf/UPI", 10000.0, 0),

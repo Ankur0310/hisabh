@@ -378,3 +378,14 @@ fieldset.card { padding-top: 14px; }
   .tour-stops ol { flex-direction: row; overflow-x: auto; position: static; padding-bottom: 4px; }
   .tour-stops a { white-space: nowrap; }
 }
+
+/* ---------------------------------------------------------------- feedback */
+.feedback { max-width: 760px; }
+.feedback .choices { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; }
+.feedback .choices legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.feedback .choice { display: inline-flex; flex-direction: row; align-items: center; margin: 0; gap: 8px; padding: 8px 14px; border: 1px solid var(--control); border-radius: 999px; cursor: pointer; color: var(--text); }
+.feedback .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-strong); }
+.feedback textarea { width: 100%; font: inherit; }
+.feedback-preview { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 14px 16px; }
+.feedback-preview pre { white-space: pre-wrap; font: inherit; margin: 8px 0 0; color: var(--text-2); }
+.wizard-feedback { margin-left: auto; }

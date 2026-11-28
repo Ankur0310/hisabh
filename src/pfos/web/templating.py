@@ -55,6 +55,7 @@ NAV: list[tuple[str, str, tuple[str, ...]]] = [
 FOOT: list[tuple[str, str, tuple[str, ...]]] = [
     ("Import statements", "/import", ("/import",)),
     ("Settings", "/settings", ("/settings", "/settings/rules", "/categories")),
+    ("Feedback", "/feedback", ("/feedback",)),
 ]
 TABS: dict[str, list[tuple[str, str]]] = {
     "/inbox": [("Questions", "/inbox"), ("Categories", "/train"), ("All to review", "/review")],
@@ -85,6 +86,7 @@ def section_of(active: str | None) -> str:
 
 
 templates.env.globals["NAV"] = NAV
+templates.env.globals["REPO"] = config.REPO
 templates.env.globals["FOOT"] = FOOT
 templates.env.globals["TABS"] = TABS
 templates.env.globals["section_of"] = section_of

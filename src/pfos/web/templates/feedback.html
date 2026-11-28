@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Feedback · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Send feedback</h1>
+  <p class="muted" style="margin: 0; max-width: 64ch">Tell us what broke, what confused you, or what you wish it did. The app sends nothing by itself: you see the exact text first, then it opens in your browser as a GitHub issue{% if sent and sent.mail %} or an email{% endif %} for you to send.</p>
+</header>
+
+{% if not sent %}
+<form method="post" action="/feedback" class="card stack feedback">
+  <fieldset class="choices">
+    <legend>What is it about?</legend>
+    {% for k, label in kinds.items() %}
+    <label class="choice"><input type="radio" name="kind" value="{{ k }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <label>Your message
+    <textarea name="message" rows="7" required placeholder="What were you doing, what happened, and what did you expect?"></textarea>
+  </label>
+  <p class="muted small" style="margin: 0">Please leave out account numbers, statements and anything else you want to keep private.</p>
+  <input type="hidden" name="page" value="{{ page }}">
+  <label class="checkbox action"><input type="checkbox" name="include_system" value="1" checked> Add the app version and system: <span class="muted">{{ system }}{% if page %} · page {{ page }}{% endif %}</span></label>
+  <div><button type="submit" class="primary">Show me what will be sent</button></div>
+</form>
+{% else %}
+<section class="card stack feedback" aria-labelledby="ready-h">
+  <h2 id="ready-h">Ready to send</h2>
+  <p class="muted" style="margin: 0">This is everything that will be sent. Nothing has left this computer yet.</p>
+  <div class="feedback-preview"><strong>{{ sent.title }}</strong>
+<pre>{{ sent.body }}</pre></div>
+  <div class="row-gap">
+    <a class="button primary" href="{{ sent.issue }}" target="_blank" rel="noopener">Open as a GitHub issue</a>
+    {% if sent.mail %}<a class="button" href="{{ sent.mail }}">Send by email</a>{% endif %}
+    <a class="button" href="/feedback">Write something else</a>
+  </div>
+  <p class="muted small" style="margin: 0">GitHub asks you to sign in (a free account) before the issue is posted.</p>
+</section>
+{% endif %}
+{% endblock %}

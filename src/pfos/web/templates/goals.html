@@ -2,7 +2,7 @@
 {% block title %}Goals · {{ APP_NAME }}{% endblock %}
 {% block content %}
 <header class="page-head"><h1>Goals</h1>
-  <p class="muted">Saved = balance of the accounts you link + any amount you track outside them. Required monthly = (target − saved) ÷ months left. No returns or inflation yet (that's V2 / FIRE).</p></header>
+  <p class="muted">Saved = balance of the accounts you link + any amount you track outside them. Required monthly = (target − saved) ÷ months left. Returns and inflation are not counted yet.</p></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% for g, p in goals %}
 <section class="card">

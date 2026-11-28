@@ -8,7 +8,11 @@
 <header class="page-head"><h1>My plan</h1>
   {% if not d.empty %}<p class="muted">{{ d.p.source }} — checked against your real statements.</p>{% endif %}</header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
-{% if d.empty %}<section class="card"><p class="muted">No plan saved yet.</p></section>{% else %}
+{% if d.empty %}<section class="card stack">
+  <h2>Start your plan</h2>
+  <p class="muted" style="margin: 0; max-width: 60ch">Set a monthly budget for the categories you care about, and add a goal with a target and a date. Each month is then checked against your real statements.</p>
+  <div class="row-gap"><a class="button primary" href="/budgets">Set monthly budgets</a><a class="button" href="/goals">Add a goal</a></div>
+</section>{% else %}
 <div class="viz-root">
 
 <section class="plan-hero card">
