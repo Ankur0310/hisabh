@@ -26,4 +26,7 @@ def client(tmp_path, monkeypatch):
 @pytest.fixture
 def logged_in(client):
     client.post("/setup", data={"name": "Asha Verma", "pin": "4321", "confirm": "4321"})
+    from pfos import settings_store
+
+    settings_store.set("onboarding", "finished")  # most tests start from a set-up app; test_onboarding walks it
     return client

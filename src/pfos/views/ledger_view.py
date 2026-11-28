@@ -133,8 +133,10 @@ def month(s: Session, start: date, end: date) -> Month:
 
 
 def _plain(segment: str) -> str:
-    """A category's name as the owner wrote it: the converter adds ' #<id>' to tell same-named ones apart."""
-    return re.sub(r" #\d+$", "", segment)
+    """A category's name as the owner wrote it: the converter adds ' #<id>' to tell same-named ones apart.
+    "UPI Payment" is the holding place for payments nobody has sorted yet, never a real category."""
+    name = re.sub(r" #\d+$", "", segment)
+    return "Not sorted yet" if name == "UPI Payment" else name
 
 
 def fold(spend: list[tuple[str, int]], keep: int = 5) -> list[tuple[str, int]]:

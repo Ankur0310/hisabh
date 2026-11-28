@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block body %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="wizard">
+  <header class="wizard-top">
+    <span class="brand">{{ BRAND }}</span>
+    <nav aria-label="Setting up">
+      <ol class="stepper">
+        {% for st in steps %}
+        <li class="{{ st.state }}"{% if st.state == 'on' %} aria-current="step"{% endif %}>
+          {% if st.url and st.state == 'done' %}<a href="{{ st.url }}"><span class="dot">{{ loop.index }}</span><span class="lbl">{{ st.label }}</span></a>
+          {% else %}<span class="dot">{{ loop.index }}</span><span class="lbl">{{ st.label }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </nav>
+  </header>
+  <main id="main" class="wizard-main">
+    {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+    {% block step %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

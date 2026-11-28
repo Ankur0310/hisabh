@@ -101,6 +101,7 @@ def main(src: str, out_dir: str) -> None:
                 ("person_aliases", "id, person_id, kind, value, confirmed"),
                 ("person_decisions", "kind, a, b, created_at"),
                 ("share_answers", "payment_fp, kind, bill_fp, amount_paise, created_at"),
+                ("relations", "counterparty_key, relation, created_at"),
             ):
                 if o.execute("select 1 from sqlite_master where name = ?", (table,)).fetchone():
                     rows_ = o.execute(f"select {cols} from {table}").fetchall()

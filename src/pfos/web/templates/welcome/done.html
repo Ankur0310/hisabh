@@ -1,0 +1,52 @@
+{% extends "welcome/base.html" %}
+{% block title %}Your statement · {{ APP_NAME }}{% endblock %}
+{% block step %}
+{% if st.empty %}
+<header class="page-head"><h1>Nothing to show yet</h1><p class="muted">No transactions were imported. <a href="/welcome/statements">Add statements</a> first.</p></header>
+{% else %}
+<header class="page-head">
+  <p class="muted" style="margin: 0">{{ st.first.strftime('%d %b %Y') }} to {{ st.last.strftime('%d %b %Y') }}</p>
+  <h1>Your statement{% if owner %}, {{ owner }}{% endif %}</h1>
+</header>
+<p class="lead md" style="margin-bottom: 28px">You started with <span class="amt">{{ st.opening|inr0 }}</span> and have <span class="amt">{{ st.closing|inr0 }}</span> now.
+  In between <span class="amt">{{ st.income|inr0 }}</span> came in, you spent <span class="amt">{{ st.spent|inr0 }}</span>{% if st.invested %} and invested <span class="amt">{{ st.invested|inr0 }}</span>{% endif %}.</p>
+
+<section class="card" aria-labelledby="checks-h">
+  <h2 id="checks-h">Checks</h2>
+  <ul class="lines">
+    <li><span>Account balances match your statements</span><span class="{{ 'pos' if st.checks_ok == st.checks else 'neg' }} strong">{{ st.checks_ok }} of {{ st.checks }}</span></li>
+    <li><span>Transactions placed in the ledger exactly once</span><span class="{{ 'pos' if st.rows_ok == st.rows else 'neg' }} strong">{{ st.rows_ok }} of {{ st.rows }}</span></li>
+    <li><span>Every entry balances (money out of one place is money into another)</span><span class="{{ 'pos' if not st.unbalanced else 'neg' }} strong">{{ 'yes' if not st.unbalanced else st.unbalanced ~ ' do not' }}</span></li>
+  </ul>
+</section>
+
+<section class="card flush" aria-labelledby="months-h">
+  <h2 id="months-h" class="pad">Month by month</h2>
+  <div class="table-scroll"><table class="table">
+    <thead><tr><th>Month</th><th class="num">Came in</th><th class="num">Spent</th><th class="num">Invested</th><th class="num">Kept</th></tr></thead>
+    <tbody>{% for m in st.months %}<tr><td>{{ m.label }}</td><td class="num">{{ m.income|inr0 }}</td><td class="num">{{ m.spent|inr0 }}</td><td class="num">{{ m.invested|inr0 }}</td><td class="num {{ 'neg' if m.kept < 0 }}">{{ m.kept|inr0 }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>All</th><th class="num">{{ st.income|inr0 }}</th><th class="num">{{ st.spent|inr0 }}</th><th class="num">{{ st.invested|inr0 }}</th><th class="num">{{ st.kept|inr0 }}</th></tr></tfoot>
+  </table></div>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Where the money went</h2>
+    <ul class="lines">{% for name, v in st.spend %}<li><span>{{ name }}</span><span class="amt">{{ v|inr0 }}</span></li>{% else %}<li class="empty">No spending recorded.</li>{% endfor %}</ul>
+  </section>
+  <section class="card">
+    <h2>Your accounts now</h2>
+    {% set quiet = st.accounts|selectattr('as_of', 'none')|selectattr('balance_paise', 'equalto', 0)|map(attribute='name')|list %}
+    <ul class="lines">{% for a in st.accounts if a.name not in quiet %}<li><span>{{ a.name }}</span><span class="amt {{ 'neg' if a.is_liability and a.balance_paise > 0 }}">{{ a.balance_paise|inr0 }}{% if a.is_liability and a.balance_paise > 0 %} due{% endif %}</span></li>{% endfor %}
+      {% if st.owed %}<li><span>Friends owe you</span><span class="amt pos">{{ st.owed|inr0 }}</span></li>{% endif %}
+      {% if st.owe %}<li><span>You owe friends</span><span class="amt neg">{{ st.owe|inr0 }}</span></li>{% endif %}
+    </ul>
+    {% if quiet %}<p class="muted small" style="margin: 12px 0 0">No statements yet for {{ quiet|join(', ') }}. Add them any time from Import statements.</p>{% endif %}
+  </section>
+</div>
+{% endif %}
+<form method="post" action="/welcome/finish" class="wizard-actions">
+  <span class="muted">{% if st.questions %}{{ st.questions }} question{{ 's' if st.questions != 1 }} left for you in the Inbox. They make these numbers more exact.{% else %}Nothing left to answer.{% endif %}</span>
+  <button type="submit" class="primary">Open my dashboard</button>
+</form>
+{% endblock %}

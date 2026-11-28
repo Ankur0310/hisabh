@@ -1,0 +1,38 @@
+{% extends "welcome/base.html" %}
+{% block title %}Your accounts · {{ APP_NAME }}{% endblock %}
+{% block step %}
+<header class="page-head">
+  <h1>Where is your money?</h1>
+  <p class="muted">Tick every account you have. Statements for these come next. Accounts marked "reads PDF" are read straight from the bank's PDF; the others from a CSV or Excel export, which most banks offer in net banking.</p>
+</header>
+<form method="post" action="/welcome/accounts" class="stack" style="gap: 22px">
+  {% for group, items in picker %}
+  <fieldset class="card">
+    <legend class="group-title">{{ group }}</legend>
+    <div class="tiles">
+      {% for key, label, f, pdf, have in items %}
+      <label class="tile{% if have %} have{% endif %}">
+        <input type="checkbox" name="pick" value="{{ key }}" {% if have %}checked disabled{% endif %}>
+        <span><span class="t">{{ label }}</span><span class="sub">{% if have %}added{% elif pdf %}reads PDF{% elif f.asset_class == 'bonds' %}you type the value{% elif f.kind in ('cash', 'fd') %}you add entries{% else %}CSV or Excel export{% endif %}</span></span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <fieldset class="card">
+    <legend class="group-title">Something else</legend>
+    <div class="stack" style="gap: 10px">
+      {% for i in range(3) %}
+      <div class="row-gap">
+        <label style="flex: 2 1 240px">Name<input name="other_name_{{ i }}" placeholder="e.g. Yes Bank savings"></label>
+        <label style="flex: 1 1 180px">Type<select name="other_kind_{{ i }}">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="wizard-actions">
+    <span class="muted">{% if n_have %}{{ n_have }} account{{ 's' if n_have != 1 }} added so far. You can add more later.{% else %}You can add more later from Money.{% endif %}</span>
+    <button type="submit" class="primary">Save and add statements</button>
+  </div>
+</form>
+{% endblock %}

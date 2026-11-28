@@ -6,7 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from pfos import security, settings_store
-from pfos.services import vault
+from pfos.services import onboarding, vault
 from pfos.web.templating import templates
 
 router = APIRouter()
@@ -38,7 +38,8 @@ def setup_submit(request: Request, name: str = Form(...), pin: str = Form(...), 
     settings_store.set("owner_full_name", name)
     vault.unlock(pin)
     _login(request)
-    return RedirectResponse("/", status_code=303)
+    onboarding.reach("accounts")
+    return RedirectResponse("/welcome/accounts", status_code=303)
 
 
 @router.get("/login")

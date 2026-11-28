@@ -31,6 +31,18 @@ bash tools/dev/run_preview.sh --rebuild   # rebuild from project_1's data, then 
 bash tools/dev/run_preview.sh             # start again without rebuilding
 ```
 
+## First run
+
+A new person goes through six steps, then lands on Today:
+
+1. Profile: name and PIN.
+2. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds, cash.
+3. Statements: add every statement per account; locked PDFs ask for their password once.
+4. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
+5. People: say once who each person is (family, friend, my own account, work); that becomes the rule.
+6. Your statement: the ledger is built and checked (balances match statements, every row placed once,
+   every entry balances), with money in, spent, invested and kept for each month.
+
 ## The screens
 
 Seven views, plus Import statements and Settings at the foot of the menu:

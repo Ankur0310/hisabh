@@ -15,7 +15,9 @@ router = APIRouter()
 
 
 def _back(msg: str, nxt: str = "") -> RedirectResponse:
-    return RedirectResponse(("/inbox" if nxt == "/inbox" else "/people") + "?msg=" + quote(msg), status_code=303)
+    return RedirectResponse(
+        (nxt if nxt in ("/inbox", "/welcome/people") else "/people") + "?msg=" + quote(msg), status_code=303
+    )
 
 
 @router.get("/people")

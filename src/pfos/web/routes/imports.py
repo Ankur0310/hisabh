@@ -13,6 +13,7 @@ from pfos.importers import registry
 from pfos.importers.base import ParsedRow
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
+from pfos.services import onboarding
 from pfos.web.templating import templates
 
 router = APIRouter(prefix="/import")
@@ -85,36 +86,40 @@ def read_kept():
     )
 
 
+def batch_context(s, mode: str) -> dict:
+    accts = acct_svc.list_accounts(s)
+    b = svc.open_batch(s, mode)
+    files_by_acct = {}
+    for f in b.files:
+        files_by_acct.setdefault(f.account_id, []).append(f)
+    return {
+        "mode": mode,
+        "mode_label": MODES[mode],
+        "b": b,
+        "buckets": _buckets(accts),
+        "files": files_by_acct,
+        "summary": json.loads(b.summary_json or "{}"),
+        "supported": {a.id: registry.is_supported(a.source_parser or "generic_bank") for a in accts},
+        "labels": registry.LABELS,
+        "json": json,
+    }
+
+
+def _page(mode: str) -> str:
+    """Where the batch page lives: inside onboarding for a new person's first import."""
+    return "/welcome/statements" if mode == "initial" and onboarding.active() else f"/import/{mode}"
+
+
 @router.get("/{mode}")
 def batch_page(request: Request, mode: str, msg: str = "", error: str = ""):
     if mode not in MODES:
         return RedirectResponse("/import", status_code=303)
     with session_scope() as s:
-        accts = acct_svc.list_accounts(s)
-        if not accts:
+        if not acct_svc.list_accounts(s):
             return _go("/accounts", "Add your accounts first")
-        b = svc.open_batch(s, mode)
-        files_by_acct = {}
-        for f in b.files:
-            files_by_acct.setdefault(f.account_id, []).append(f)
-        summary = json.loads(b.summary_json or "{}")
+        ctx = batch_context(s, mode)
         return templates.TemplateResponse(
-            request,
-            "imports/batch.html",
-            {
-                "active": "/import",
-                "mode": mode,
-                "mode_label": MODES[mode],
-                "b": b,
-                "buckets": _buckets(accts),
-                "files": files_by_acct,
-                "summary": summary,
-                "msg": msg,
-                "error": error,
-                "supported": {a.id: registry.is_supported(a.source_parser or "generic_bank") for a in accts},
-                "labels": registry.LABELS,
-                "json": json,
-            },
+            request, "imports/batch.html", {"active": "/import", "msg": msg, "error": error, **ctx}
         )
 
 
@@ -137,7 +142,7 @@ async def upload(request: Request, batch_id: int, account_id: int):
             except svc.ImportError_ as e:
                 msgs.append(str(e))
     note = f"Added {len(uploads)} file(s) to {a.name}." + (" " + " ".join(msgs) if msgs else "")
-    return _go(f"/import/{mode}", note)
+    return _go(_page(mode), note)
 
 
 @router.post("/file/{file_id}/password")
@@ -149,7 +154,7 @@ async def password(request: Request, file_id: int):
             return RedirectResponse("/import", status_code=303)
         mode = f.batch.mode
         ok = svc.submit_password(s, f, form.get("password", ""), bool(form.get("remember")))
-    return _go(f"/import/{mode}", "Unlocked." if ok else "Wrong password for that file.")
+    return _go(_page(mode), "Unlocked." if ok else "Wrong password for that file.")
 
 
 @router.post("/file/{file_id}/remove")
@@ -162,8 +167,8 @@ def remove(file_id: int):
         try:
             svc.remove_file(s, f)
         except svc.ImportError_ as e:
-            return _go(f"/import/{mode}", str(e))
-    return _go(f"/import/{mode}", "File removed.")
+            return _go(_page(mode), str(e))
+    return _go(_page(mode), "File removed.")
 
 
 @router.post("/batch/{batch_id}/process")
@@ -174,7 +179,7 @@ def process(batch_id: int):
             return RedirectResponse("/import", status_code=303)
         svc.process_batch(s, b)
         mode = b.mode
-    return RedirectResponse(f"/import/{mode}#summary", status_code=303)
+    return RedirectResponse(f"{_page(mode)}#summary", status_code=303)
 
 
 @router.post("/batch/{batch_id}/commit")
@@ -188,7 +193,7 @@ async def commit(request: Request, batch_id: int):
         try:
             r = svc.commit_batch(s, b, force=bool(form.get("force")))
         except svc.ImportError_ as e:
-            return RedirectResponse(f"/import/{mode}?error={str(e).replace(' ', '+')}", status_code=303)
+            return RedirectResponse(f"{_page(mode)}?error={str(e).replace(' ', '+')}", status_code=303)
     from pfos.services import investments as inv_svc
     from pfos.services import transfers as tr_svc
 
@@ -202,6 +207,9 @@ async def commit(request: Request, batch_id: int):
     from pfos.tagging import engine
 
     started = engine.pending_groups() > 0 and engine.start_background()
+    if mode == "initial" and onboarding.active():
+        onboarding.reach("read")
+        return _go("/welcome/read", f"Imported {r['added']} transactions.")
     return _go(
         "/review" if started else "/import",
         f"Imported {r['added']} transactions."

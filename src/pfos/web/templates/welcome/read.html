@@ -1,0 +1,39 @@
+{% extends "welcome/base.html" %}
+{% block title %}Reading · {{ APP_NAME }}{% endblock %}
+{% block step %}
+{% if ai.state == 'running' %}<meta http-equiv="refresh" content="5">{% endif %}
+<header class="page-head">
+  <h1>Reading your transactions</h1>
+  <p class="muted">Rules recognise the obvious ones first: transfers between your accounts, card bills, SIPs, interest, known shops. The local AI reads the rest on this laptop. Anything it is unsure about becomes a question in your Inbox.</p>
+</header>
+<p class="lead md">{{ r.total }} transactions read. <span class="amt">{{ r.tagged }}</span> already have a category{% if r.open %}, <span class="amt">{{ r.open }}</span> still to read{% endif %}.</p>
+<div class="meter big" role="img" aria-label="{{ r.tagged }} of {{ r.total }} have a category" style="margin: 18px 0 28px"><span style="width: {{ (100 * r.tagged / r.total)|round(0) if r.total else 0 }}%"></span></div>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Accounts</h2>
+    <ul class="lines">
+      {% for a in r.accounts %}<li><span>{{ a.name }}<span class="sub">{{ a.first.strftime('%d %b %Y') }} to {{ a.last.strftime('%d %b %Y') }}</span></span><span><span class="amt">{{ a.n }}</span> <span class="muted small">rows</span></span></li>{% else %}<li class="empty">Nothing imported yet. <a href="/welcome/statements">Add statements</a>.</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="card stack">
+    <h2>Local AI</h2>
+    {% if ai.state == 'running' %}
+      <p style="margin: 0">Reading payee groups: {{ ai.done }} of {{ ai.groups }}. This page refreshes by itself.</p>
+      <div class="meter"><span style="width: {{ (100 * ai.done / ai.groups)|round(0) if ai.groups else 0 }}%"></span></div>
+    {% elif not ai_ok %}
+      <p style="margin: 0">The local AI is not installed, so rules did what they could. The rest will be questions in the Inbox. To add it later: install Ollama and run <code>ollama pull qwen2.5:7b</code>.</p>
+    {% elif pending %}
+      <p style="margin: 0">{{ pending }} payee group{{ 's' if pending != 1 }} left for the AI.</p>
+      <form method="post" action="/welcome/read/ai"><button type="submit">Run the local AI now</button></form>
+    {% else %}
+      <p style="margin: 0">{% if ai.state == 'done' %}Done: {{ ai.applied }} set, {{ ai.suggested }} suggested for you to check.{% else %}Nothing left for the AI.{% endif %}</p>
+    {% endif %}
+    {% if ai.state == 'error' and ai_ok %}<p class="neg small" style="margin: 0">{{ ai.error }}</p>{% endif %}
+  </section>
+</div>
+<form method="post" action="/welcome/read" class="wizard-actions">
+  <a href="/welcome/statements">Back to statements</a>
+  <button type="submit" class="primary">Next: the people in your statements</button>
+</form>
+{% endblock %}

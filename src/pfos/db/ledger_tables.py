@@ -171,3 +171,13 @@ class ShareAnswerRow(Base):
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("payment_fp", "bill_fp", name="uq_share_answer"),)
+
+
+class RelationRow(Base):
+    """Who a payee is to the owner, answered once during onboarding (or later on People)."""
+
+    __tablename__ = "relations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    counterparty_key: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    relation: Mapped[str] = mapped_column(String(12), nullable=False)  # family | friend | me | work | other
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -26,6 +26,7 @@ from pfos.web.routes import (
     review,
     train,
     transactions,
+    welcome,
 )
 
 PUBLIC_PATHS = ("/setup", "/login", "/static")
@@ -122,6 +123,7 @@ def create_app() -> FastAPI:
     app.include_router(people.router)
     app.include_router(inbox.router)
     app.include_router(money.router)
+    app.include_router(welcome.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(

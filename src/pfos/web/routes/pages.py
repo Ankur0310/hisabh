@@ -107,8 +107,11 @@ def _ledger_today(s, start, end):
 
 @router.get("/")
 def today(request: Request, month: str = ""):
+    from pfos.services import onboarding
     from pfos.web.routes.inbox import queue
 
+    if onboarding.active():
+        return RedirectResponse("/welcome", status_code=303)
     t0 = date.today()
     with session_scope() as s:
         months = sorted({(d.year, d.month) for (d,) in s.execute(select(Transaction.date))}, reverse=True) or [
