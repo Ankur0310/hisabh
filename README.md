@@ -31,6 +31,16 @@ bash tools/dev/run_preview.sh --rebuild   # rebuild from project_1's data, then 
 bash tools/dev/run_preview.sh             # start again without rebuilding
 ```
 
+## Try it with sample statements
+
+```bash
+uv run python tools/demo/make_statements.py ~/Desktop/sample-statements
+```
+
+Ten PDFs for an invented person (Riya Kapoor): an HDFC savings account and three credit cards over three
+months, with rent, salary, SIPs, a parent, a loan to a friend that comes back, and a friend paying their
+share of a dinner. `README.txt` in that folder says which file goes to which account.
+
 ## First run
 
 A new person goes through six steps, then lands on Today:

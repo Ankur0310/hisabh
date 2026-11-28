@@ -171,7 +171,7 @@ class Line:
     text: str  # the statement's own words
     goes_to: str  # the other side, in plain words
     kind: str  # in | out | move | ask
-    amount_paise: int  # natural sign on this account: + money in (or card paid), - money out
+    amount_paise: int  # + money into this account (a card payment), - money out (a purchase)
     balance_paise: int  # natural balance after this line
 
 
@@ -215,8 +215,8 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
         if e.id not in live:
             continue
         own = p.foreign_amount_minor if p.currency != "INR" and p.foreign_amount_minor is not None else p.amount_paise
-        amt = -own if liab else own
-        running += amt
+        running += -own if liab else own  # what you have, or what you owe on a card
+        amt = own  # money into this account (+) or out of it (-): a card purchase is money out
         others = [o for o in e.postings if o.id != p.id]
         main = max(others, key=lambda o: abs(o.amount_paise), default=None)
         words, kind = ("", "move") if main is None else _other_side(codes[main.account_id], names[main.account_id])

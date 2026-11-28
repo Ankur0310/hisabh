@@ -34,6 +34,7 @@ CANADA = [
 
 CARD = [
     "ANY BANK CREDIT CARD STATEMENT",
+    "Statement period: 01/11/2026 to 30/11/2026",
     "Date        Transaction details                      Amount",
     "03/11/2026  BIG BAZAAR MUMBAI                        2,340.00",
     "07/11/2026  PAYMENT RECEIVED - THANK YOU              5,000.00 Cr",
@@ -76,6 +77,7 @@ def test_any_credit_card_pdf_with_totals_checked():
     assert st.ok, st.errors and st.liability
     assert [(r.direction, r.amount_paise) for r in st.rows] == [("out", 2340_00), ("in", 5000_00), ("out", 12999_00)]
     assert st.total_debit_paise == 15339_00
+    assert (st.period_from, st.period_to) == (date(2026, 11, 1), date(2026, 11, 30))  # printed period, not row dates
 
 
 def test_a_wrong_reading_is_reported_not_imported():

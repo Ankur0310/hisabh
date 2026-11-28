@@ -145,6 +145,22 @@ def _rows(lines: list[str]) -> list[tuple[date, date | None, str, list[tuple[int
     return out
 
 
+PERIOD = re.compile(r"(" + DATE + r")\s*(?:to|till|until|-|–)\s*(" + DATE + r")", re.I)
+
+
+def _period(lines: list[str]) -> tuple[date, date] | None:
+    """The statement period printed near the top ('Statement period: 01/10/2026 to 31/10/2026')."""
+    for line in lines[:40]:
+        if re.search(r"period|statement|from", line, re.I) and (m := PERIOD.search(line)):
+            try:
+                a, b = _date(m.group(1)), _date(m.group(2))
+            except ValueError:
+                continue
+            if a <= b:
+                return a, b
+    return None
+
+
 def _labelled(lines: list[str], pattern: re.Pattern) -> int | None:
     for line in lines:
         if pattern.search(line):
@@ -207,7 +223,7 @@ class GenericBankPdf:
             st.closing_paise = st.rows[-1].balance_paise
         if st.rows[0].date > st.rows[-1].date:
             st.errors.append("Rows run newest first; this reader expects oldest first. Use the CSV or Excel download.")
-        st.period_from, st.period_to = min(r.date for r in st.rows), max(r.date for r in st.rows)
+        st.period_from, st.period_to = _period(lines) or (min(r.date for r in st.rows), max(r.date for r in st.rows))
         st.validate()
         return st
 
@@ -251,7 +267,7 @@ class GenericCardPdf:
             st.total_credit_paise = abs(st.total_credit_paise)
         if st.total_debit_paise is None and st.total_credit_paise is None:
             st.warnings.append("No totals found on the statement, so the sum couldn't be checked.")
-        st.period_from, st.period_to = min(r.date for r in st.rows), max(r.date for r in st.rows)
+        st.period_from, st.period_to = _period(lines) or (min(r.date for r in st.rows), max(r.date for r in st.rows))
         st.rows.sort(key=lambda r: r.date)
         st.validate()
         return st

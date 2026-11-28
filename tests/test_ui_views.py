@@ -120,3 +120,28 @@ def test_menu_sections():
 def test_stylesheet_url_changes_with_the_file(logged_in):
     r = logged_in.get("/")
     assert "/static/app.css?v=" in r.text  # a new version is never hidden by the browser's saved copy
+
+
+def test_card_lines_show_purchases_as_money_out(client):
+    from pfos.db.session import session_scope
+
+    with session_scope() as s:
+        card = Account(name="Any card", kind="credit_card", opening_balance_paise=0, opening_date=date(2026, 11, 1))
+        s.add(card)
+        s.flush()
+        s.add(
+            Transaction(
+                account_id=card.id,
+                date=date(2026, 11, 3),
+                amount_paise=2000_00,
+                direction="out",
+                txn_type="unclassified",
+                raw_narration="SHOP",
+            )
+        )
+    with session_scope() as s:
+        v0.convert(s)
+    with session_scope() as s:
+        acct = next(a for a in lv.my_accounts(s) if a.name == "Any card")
+        line = lv.account_lines(s, acct.code)[0]
+        assert line.amount_paise == -2000_00 and line.balance_paise == 2000_00 and acct.balance_paise == 2000_00
