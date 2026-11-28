@@ -24,12 +24,22 @@ LINKS = {
 
 
 def _relink(ondelete):
+    # SQLite checks every view when a table is renamed, so views over these tables (the ledger preview
+    # adds some) are set aside and put back exactly as they were. A half-finished earlier attempt can
+    # leave a work table behind; it is cleared first.
+    bind = op.get_bind()
+    views = bind.exec_driver_sql("SELECT name, sql FROM sqlite_master WHERE type = 'view'").fetchall()
+    for name, _ in views:
+        op.execute(f'DROP VIEW IF EXISTS "{name}"')
     for table, cols in LINKS.items():
+        op.execute(f'DROP TABLE IF EXISTS "_alembic_tmp_{table}"')
         with op.batch_alter_table(table, naming_convention=NC, recreate="always") as b:
             for col, ref in cols:
                 name = f"fk_{table}_{col}"
                 b.drop_constraint(name, type_="foreignkey")
                 b.create_foreign_key(name, ref, [col], ["id"], ondelete=ondelete)
+    for _, sql in views:
+        op.execute(sql)
 
 
 def upgrade():

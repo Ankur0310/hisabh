@@ -1,5 +1,6 @@
-"""Upgrading a database that already has a ledger: it is backed up first, nothing is lost, and the
-statement rows behind the ledger can be deleted afterwards (undoing an import)."""
+"""Upgrading a database that already has a ledger: it is backed up first, nothing is lost (views over
+the ledger included, as the preview has), and the statement rows behind the ledger can be deleted
+afterwards (undoing an import)."""
 
 import sqlite3
 
@@ -28,6 +29,8 @@ def test_upgrade_keeps_data_backs_up_and_unblocks_deletes(tmp_path, monkeypatch)
         INSERT INTO statement_lines (id, ledger_account_id, date, amount_paise, direction, raw_text, fingerprint,
                                      legacy_transaction_id)
                VALUES (1, 1, '2026-02-01', 500, 'out', 'TEA', 'fp1', 7);
+        CREATE VIEW v_lines AS SELECT l.id, a.code FROM statement_lines l JOIN ledger_accounts a ON a.id = l.ledger_account_id;
+        CREATE TABLE _alembic_tmp_statement_lines (id INTEGER);
         """
     )
     con.commit()
@@ -42,4 +45,6 @@ def test_upgrade_keeps_data_backs_up_and_unblocks_deletes(tmp_path, monkeypatch)
     con.execute("DELETE FROM transactions WHERE id = 7")  # refused before 0013
     assert con.execute("SELECT legacy_transaction_id FROM statement_lines").fetchone() == (None,)
     assert con.execute("SELECT count(*) FROM waiting_answers").fetchone() == (0,)
+    assert con.execute("SELECT code FROM v_lines").fetchall() == [("Assets:Bank:Test",)]  # the view is back
+    assert not con.execute("SELECT 1 FROM sqlite_master WHERE name LIKE '_alembic_tmp_%'").fetchall()
     con.close()
