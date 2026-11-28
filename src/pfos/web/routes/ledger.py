@@ -47,18 +47,18 @@ def waiting_answer(
     remember: Annotated[str, Form()] = "",
     scope: Annotated[str, Form()] = "all",
     ids: Annotated[list[int] | None, Form()] = None,
+    back: Annotated[str, Form(alias="next")] = "",
 ):
+    base = "/inbox" if back == "/inbox" else "/ledger/waiting"
     if not target:
-        return RedirectResponse("/ledger/waiting?msg=" + quote("Pick an answer first."), status_code=303)
+        return RedirectResponse(base + "?msg=" + quote("Pick an answer first."), status_code=303)
     if scope == "ticked" and not ids:
-        return RedirectResponse(
-            "/ledger/waiting?msg=" + quote("Tick at least one row, or choose 'all rows'."), status_code=303
-        )
+        return RedirectResponse(base + "?msg=" + quote("Tick at least one row, or choose 'all rows'."), status_code=303)
     with session_scope() as s:
         done = waiting.answer(
             s, key, direction, target, label, remember=bool(remember), entry_ids=ids if scope == "ticked" else None
         )
     parts = [OUTCOME.get(k, "{n} " + k).format(n=v) for k, v in done.items()]
     return RedirectResponse(
-        "/ledger/waiting?msg=" + quote(f"Saved ({label or target}): " + "; ".join(parts) + "."), status_code=303
+        base + "?msg=" + quote(f"Saved ({label or target}): " + "; ".join(parts) + "."), status_code=303
     )

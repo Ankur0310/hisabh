@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Inbox · {{ APP_NAME }}{% endblock %}
+{% macro amount(v) %}<span class="amt {{ 'pos' if v > 0 else 'neg' }}">{{ '+' if v > 0 else '−' }}{{ (v|abs)|inr }}</span>{% endmacro %}
+{% block content %}
+<header class="page-head row-between" style="align-items: flex-end">
+  <div>
+    <h1>Inbox</h1>
+    <p class="muted" style="margin: 0">Questions the app could not answer alone. One answer can settle many rows, and you can tell it to remember.</p>
+  </div>
+  <span class="muted">{{ items|length }} left</span>
+</header>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+
+{% if not cur %}
+<div class="card"><h2>Nothing to answer</h2><p class="muted">Every line has both sides, every friend's payment is explained and every payee has a category. New questions appear here after the next import.</p><a class="button primary" href="/import">Import statements</a></div>
+{% else %}
+<div class="split">
+  <section class="list" aria-label="Questions">
+    {% for g, its in groups %}
+      <h2 class="group-label">{{ g }} <span class="pill">{{ its|length }}</span></h2>
+      <div class="pickable">
+      {% for it in its[:40] %}
+        <a class="pick{% if it.id == cur.id %} on{% endif %}" href="/inbox?q={{ it.id }}"{% if it.id == cur.id %} aria-current="true"{% endif %}>
+          <span style="min-width: 0"><span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ it.title }}</span><span class="sub">{{ it.sub }}</span></span>
+          {% if it.amount_paise %}<span class="amt">{{ it.amount_paise|inr0 }}</span>{% endif %}
+        </a>
+      {% endfor %}
+      {% if its|length > 40 %}<p class="muted small" style="margin: 6px 14px">and {{ its|length - 40 }} more</p>{% endif %}
+      </div>
+    {% endfor %}
+  </section>
+
+  <section class="detail card question stack" aria-label="Selected question" style="gap: 20px">
+    {% set it = cur %}
+    {% if it.kind == 'waiting' %}{% set g = it.data %}
+      <div><span class="kind">{{ 'Where did it go?' if g.direction == 'out' else 'Where did it come from?' }}</span>
+        <h2>{{ g.total_paise|inr0 }} {{ 'left' if g.direction == 'out' else 'came into' }} {{ g.accounts|join(', ') }} in {{ g.rows|length }} payment{{ 's' if g.rows|length != 1 }} {{ 'to' if g.direction == 'out' else 'from' }} "{{ g.key or 'no payee name' }}". {{ 'Where did it go?' if g.direction == 'out' else 'What was it?' }}</h2></div>
+      <form method="post" action="/ledger/waiting" class="stack" id="answer">
+        <input type="hidden" name="next" value="/inbox">
+        <input type="hidden" name="key" value="{{ g.key }}"><input type="hidden" name="direction" value="{{ g.direction }}"><input type="hidden" name="label" value="">
+        <div class="boxed"><table class="table small">
+          <thead><tr><th><span class="sr">Pick</span></th><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
+          <tbody>{% for r in g.rows %}<tr>
+            <td><input type="checkbox" name="ids" value="{{ r.entry_id }}" aria-label="Only this row" onchange="if(this.checked){this.form.scope.value='ticked'}"></td>
+            <td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td><td class="nowrap">{{ r.account }}</td>
+            <td class="mono">{{ r.text }}{% if r.reference %} <span class="muted">{{ r.reference }}</span>{% endif %}</td><td class="num">{{ amount(r.amount_paise) }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <div class="answer-row">
+          <label>Answer
+            <select name="target" required onchange="this.form.label.value=this.options[this.selectedIndex].text">
+              <option value="">{{ 'Where did this money go?' if g.direction == 'out' else 'Where did this money come from?' }}</option>
+              {% for name, opts in it.extra.optgroups %}<optgroup label="{{ name }}">{% for o in opts %}<option value="{{ o.code }}">{{ o.label }}</option>{% endfor %}</optgroup>{% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="primary" id="yes">Save answer</button>
+        </div>
+        <div class="row-gap">
+          <label class="checkbox"><input type="radio" name="scope" value="all" checked> All {{ g.rows|length }} row{{ 's' if g.rows|length != 1 }}</label>
+          <label class="checkbox"><input type="radio" name="scope" value="ticked"> Only ticked rows</label>
+          <label class="checkbox"><input type="checkbox" name="remember" value="1" checked> Remember for this payee</label>
+        </div>
+      </form>
+
+    {% elif it.kind == 'share' %}{% set u = it.data %}{% set best = it.extra.best %}
+      <div><span class="kind">Share of a bill?</span>
+        <h2>{{ u.person_name }} sent you {{ u.amount_paise|inr0 }} on {{ u.date.strftime('%d %b') }}. Is it their share of a bill?</h2></div>
+      <div class="boxed"><table class="table small"><tbody><tr><td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td></tr></tbody></table></div>
+      <form method="post" action="/people/shares" class="stack" id="answer">
+        <input type="hidden" name="next" value="/inbox"><input type="hidden" name="entry_id" value="{{ u.entry_id }}">
+        {% if best %}
+        <div class="guess">
+          <div><div class="muted small">Best guess</div><div>{{ best.text }} on {{ best.date.strftime('%d %b') }} was {{ best.total_paise|inr0 }}, paid from {{ best.paid_from }}. Split {{ best.ways }} ways, that is about {{ (best.total_paise // best.ways)|inr0 }} each.</div></div>
+          <div><button type="submit" name="choice" value="bill:{{ best.entry_id }}" class="primary" id="yes">Yes, their share of this bill</button></div>
+        </div>
+        {% endif %}
+        <fieldset class="stack" style="gap: 8px"><legend>{{ 'Or another answer' if best else 'Pick an answer' }}</legend>
+          {% for b in it.extra.bills if not best or b.entry_id != best.entry_id %}
+            <label class="checkbox"><input type="radio" name="choice" value="bill:{{ b.entry_id }}"> Share of {{ b.text }}, {{ b.date.strftime('%d %b') }}, {{ b.total_paise|inr0 }} ({{ b.category }}){% if b.ways %}, split {{ b.ways }} ways{% endif %}</label>
+          {% endfor %}
+          <label class="checkbox"><input type="radio" name="choice" value="before_history"> Not a share: paying back a loan from before my statements</label>
+          <label class="checkbox"><input type="radio" name="choice" value="income"> Not a share: a gift or other income</label>
+          <div><button type="submit" {% if not best %}id="yes" class="primary"{% endif %}>Save answer</button></div>
+        </fieldset>
+      </form>
+
+    {% elif it.kind == 'person' %}{% set q = it.data %}
+      <div><span class="kind">{{ 'Same person?' if q.kind == 'same?' else 'Who is who?' }}</span><h2>{{ q.why }}</h2></div>
+      {% if q.kind == 'same?' %}
+      <div class="row-gap">
+        <form method="post" action="/people/same" id="answer"><input type="hidden" name="next" value="/inbox">
+          <input type="hidden" name="keep" value="{{ q.people[0].key }}"><input type="hidden" name="drop" value="{{ q.people[1].key }}">
+          <button type="submit" class="primary" id="yes">Yes, the same person</button></form>
+        <form method="post" action="/people/different"><input type="hidden" name="next" value="/inbox">
+          <input type="hidden" name="a" value="{{ q.people[0].key }}"><input type="hidden" name="b" value="{{ q.people[1].key }}">
+          <button type="submit">No, different people</button></form>
+      </div>
+      {% endif %}
+      {% for p in q.people %}
+      <div class="subcard">
+        <form method="post" action="/people/rename" class="inline"><input type="hidden" name="next" value="/inbox">
+          <input type="hidden" name="key" value="{{ p.key }}"><label><span class="sr">Name</span><input name="name" value="{{ p.name }}"></label>
+          <button type="submit" class="small-btn">Save name</button></form>
+        {% if lines.get(p.key) %}
+        <div class="boxed" style="margin-top: 10px"><table class="table small"><tbody>
+          {% for day, side, amt, text in lines[p.key][:12] %}<tr><td class="nowrap">{{ day.strftime('%d %b %Y') }}</td><td class="muted">{{ side }}</td><td class="mono">{{ text }}</td><td class="num">{{ amount(amt) }}</td></tr>{% endfor %}
+        </tbody></table></div>{% endif %}
+      </div>
+      {% endfor %}
+
+    {% elif it.kind == 'category' %}{% set c = it.data %}
+      <div><span class="kind">Which category?</span>
+        <h2>{{ c.name }}, {{ c.count }} payment{{ 's' if c.count != 1 }} {{ 'out' if c.dir == 'out' else 'in' }}, {{ c.total|inr0 }} in all. Which category?</h2></div>
+      <div class="boxed"><table class="table small">
+        <thead><tr><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
+        <tbody>{% for r in c.rows[:15] %}<tr><td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td><td class="nowrap">{{ r.account }}</td><td class="mono">{{ r.text }}</td><td class="num">{{ amount(r.amount if c.dir == 'in' else -r.amount) }}</td></tr>{% endfor %}</tbody>
+      </table>{% if c.rows|length > 15 %}<p class="muted small" style="margin: 8px 12px">and {{ c.rows|length - 15 }} more rows</p>{% endif %}</div>
+      <form method="post" action="/train" class="stack" id="answer">
+        <input type="hidden" name="next" value="/inbox">
+        <input type="hidden" name="ids_0" value="{{ c.ids|join(',') }}"><input type="hidden" name="gid_0" value="{{ c.gid }}">
+        <input type="hidden" name="s_0" value="{{ c.value }}"><input type="hidden" name="src_0" value="{{ c.source }}"><input type="hidden" name="lbl_0" value="{{ c.label }}">
+        {% if not c.must_choose %}
+        <div class="guess">
+          <div><div class="muted small">Best guess{% if c.source == 'ai' %}, from the local AI{% elif c.source == 'rule' %}, from your rules{% endif %}</div><div>{{ c.label }}</div></div>
+          <div><button type="submit" name="v_0" value="ok" class="primary" id="yes">Yes, {{ c.label }}</button></div>
+        </div>
+        {% endif %}
+        <div class="answer-row">
+          <label>{{ 'Or choose another' if not c.must_choose else 'Choose a category' }}
+            <select name="c_0"><option value="">Choose…</option>
+              {% for gname, opts in setas[c.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+            </select>
+          </label>
+          <button type="submit" name="v_0" value="change" {% if c.must_choose %}class="primary" id="yes"{% endif %}>Save answer</button>
+        </div>
+        <label class="checkbox"><input type="checkbox" name="r_0" value="1" checked> Remember for this payee</label>
+      </form>
+    {% endif %}
+
+    <div class="row-between" style="border-top: 1px solid var(--line-soft); padding-top: 14px">
+      <div class="row-gap">
+        {% if prev %}<a class="button small-btn" href="/inbox?q={{ prev }}" id="prev">Previous</a>{% endif %}
+        {% if next %}<a class="button small-btn" href="/inbox?q={{ next }}" id="skip">Skip for now</a>{% endif %}
+      </div>
+      <p class="keys"><kbd>J</kbd> <kbd>K</kbd> move, <kbd>Y</kbd> saves the best guess</p>
+    </div>
+  </section>
+</div>
+<script>
+document.addEventListener('keydown', function (e) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  var t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
+  var go = function (id) { var a = document.getElementById(id); if (a) { a.click(); e.preventDefault(); } };
+  if (e.key === 'j' || e.key === 's') go('skip');
+  else if (e.key === 'k') go('prev');
+  else if (e.key === 'y') go('yes');
+});
+</script>
+{% endif %}
+{% endblock %}

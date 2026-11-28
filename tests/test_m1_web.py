@@ -167,4 +167,5 @@ def test_overview_shows_month_totals(logged_in):
         },
     )
     r = logged_in.get("/")
-    assert "₹50,000.00" in r.text and "₹12,500.00" in r.text and "₹37,500.00" in r.text and "75% of income" in r.text
+    assert "₹50,000</span> went" in r.text and "Spent ₹12,500 in all" in r.text and "₹37,500" in r.text
+    assert "You kept 75% of income" in r.text

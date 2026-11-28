@@ -15,6 +15,7 @@ SECRET_PATH = DATA_DIR / ".session_secret"
 BACKUP_DIR = DATA_DIR / "backups"
 
 APP_NAME = "Personal Finance OS"
+BRAND = "hisabh"  # the short name in the menu
 SESSION_IDLE_MINUTES = 30  # auto-lock after inactivity
 PIN_MIN_LENGTH = 4
 MAX_PIN_ATTEMPTS = 5

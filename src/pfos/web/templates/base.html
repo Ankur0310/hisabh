@@ -4,21 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ APP_NAME }}{% endblock %}</title>
+  <link rel="preload" href="/static/vendor/fonts/anek-latin-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 {% block body %}
+{% set section = section_of(active) %}
+<a class="skip" href="#main">Skip to content</a>
 <div class="shell">
   <aside class="sidebar">
-    <div class="brand">₹ <span>Finance OS</span></div>
-    <nav>
-      {% for label, path, ready in NAV %}
-        <a href="{{ path }}" class="{% if active == path %}active{% endif %} {% if not ready %}soon{% endif %}">{{ label }}</a>
+    <a class="brand" href="/">{{ BRAND }}</a>
+    <nav class="menu" aria-label="Main">
+      {% for label, path, owned in NAV %}
+        <a href="{{ path }}"{% if section == path %} class="on" aria-current="page"{% endif %}>
+          <span>{{ label }}</span>
+          {% if path == '/inbox' %}{% set n = inbox_badge() %}{% if n %}<span class="count" aria-label="{{ n }} questions">{{ n }}</span>{% endif %}{% endif %}
+        </a>
       {% endfor %}
     </nav>
-    <form method="post" action="/logout" class="logout"><button type="submit" class="link">Lock</button></form>
+    <nav class="menu foot" aria-label="More">
+      {% for label, path, owned in FOOT %}
+        <a href="{{ path }}"{% if section == path %} class="on" aria-current="page"{% endif %}><span>{{ label }}</span></a>
+      {% endfor %}
+      <form method="post" action="/logout"><button type="submit" class="menu-btn">Lock</button></form>
+    </nav>
   </aside>
-  <main class="content">
+  <main class="content" id="main">
+    {% if section in TABS %}
+    <nav class="tabs" aria-label="In this section">
+      {% for label, path in TABS[section] %}<a href="{{ path }}"{% if active == path %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>

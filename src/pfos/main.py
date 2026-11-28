@@ -17,7 +17,9 @@ from pfos.web.routes import (
     auth,
     categories,
     imports,
+    inbox,
     ledger,
+    money,
     pages,
     people,
     planning,
@@ -118,6 +120,8 @@ def create_app() -> FastAPI:
     app.include_router(train.router)
     app.include_router(ledger.router)
     app.include_router(people.router)
+    app.include_router(inbox.router)
+    app.include_router(money.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(

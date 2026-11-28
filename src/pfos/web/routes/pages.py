@@ -1,6 +1,8 @@
 """Overview, settings and placeholder pages."""
 
+from collections import Counter, defaultdict
 from datetime import date, timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
@@ -11,71 +13,142 @@ from pfos.db.models import Category, ImportBatch, SavedPassword, Transaction
 from pfos.db.session import session_scope
 from pfos.domain import calculations as calc
 from pfos.domain.types import LIABILITY_KINDS
+from pfos.people import service as people
 from pfos.services import accounts as acct_svc
 from pfos.services import backup as backup_svc
-from pfos.services import budgets as budget_svc
 from pfos.services import imports as import_svc
-from pfos.services import recurring as rec_svc
 from pfos.services import vault
-from pfos.web.templating import NAV, templates
+from pfos.views import ledger_view as lv
+from pfos.web.templating import templates
 
 router = APIRouter()
 
 
+V0_GROUP = {"bank": "Bank accounts", "cash": "Cash", "fd": "Fixed deposits", "credit_card": "Cards"}
+
+
+def _v0_today(s, start, end):
+    """Today from the original tables, for a database whose ledger is not built yet."""
+    accts = acct_svc.list_accounts(s)
+    txns = list(s.scalars(select(Transaction)))
+    bal = acct_svc.balances(s, accts)
+    cov = import_svc.coverage(s)
+    cats = {c.id: c for c in s.scalars(select(Category))}
+    lines = []
+    for a in accts:
+        liab = a.kind in LIABILITY_KINDS
+        lines.append(
+            dict(
+                name=a.name,
+                group=V0_GROUP.get(a.kind, "Investments"),
+                balance=bal[a.id],
+                is_liability=liab,
+                as_of=(cov.get(a.id) or {}).get("to"),
+                href=f"/accounts/{a.id}",
+            )
+        )
+    m = calc.income_and_expenses(txns, start, end)
+    spend = defaultdict(int)
+    for cid, amt in m["by_category"].items():
+        c = cats.get(cid)
+        if c and c.kind == "expense" and amt:
+            top = cats.get(c.parent_id) if c.parent_id else c
+            spend[(top or c).name] += amt
+    invested = sum(
+        t.amount_paise if t.direction == "out" else -t.amount_paise
+        for t in txns
+        if start <= t.date <= end
+        and t.txn_type in ("investment", "investment_withdrawal")
+        and t.account.kind in ("bank", "cash", "credit_card")
+    )
+    owed, owe = calc.lending_totals(txns)
+    return dict(
+        accounts=lines,
+        total=sum(-x["balance"] if x["is_liability"] else x["balance"] for x in lines),
+        income=m["income"],
+        spend=lv.fold(sorted(((k, v) for k, v in spend.items() if v > 0), key=lambda kv: -kv[1])),
+        invested=invested,
+        owed=owed,
+        owe=owe,
+        people=[],
+    )
+
+
+def _ledger_today(s, start, end):
+    accts = lv.my_accounts(s)
+    m = lv.month(s, start, end)
+    owed, owe = lv.people_totals(s)
+    vs = [v for v in people.views(s) if v.owes_me > 0 or v.i_owe > 0]
+    vs.sort(key=lambda v: -max(v.owes_me, v.i_owe))
+    return dict(
+        accounts=[
+            dict(
+                name=a.name,
+                group=a.group,
+                balance=a.balance_paise,
+                is_liability=a.is_liability,
+                as_of=a.as_of,
+                href="/money?acct=" + quote(a.code),
+            )
+            for a in accts
+        ],
+        total=lv.total_paise(accts),
+        income=m.income_paise,
+        spend=lv.fold(m.spend),
+        invested=m.invested_paise,
+        owed=owed,
+        owe=owe,
+        people=[
+            dict(name=v.person.name, key=v.person.key, owes_me=v.owes_me > 0, amount=max(v.owes_me, v.i_owe))
+            for v in vs[:5]
+        ],
+    )
+
+
 @router.get("/")
-def overview(request: Request, month: str = ""):
-    today = date.today()
+def today(request: Request, month: str = ""):
+    from pfos.web.routes.inbox import queue
+
+    t0 = date.today()
     with session_scope() as s:
-        accts = acct_svc.list_accounts(s)
-        txns = list(s.scalars(select(Transaction)))
-        months = sorted({(t.date.year, t.date.month) for t in txns}, reverse=True) or [(today.year, today.month)]
+        months = sorted({(d.year, d.month) for (d,) in s.execute(select(Transaction.date))}, reverse=True) or [
+            (t0.year, t0.month)
+        ]
         try:
             y, m = (int(x) for x in month.split("-")) if month else months[0]
         except ValueError:
             y, m = months[0]
         start = date(y, m, 1)
         end = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
-        month_totals = calc.income_and_expenses(txns, start, end)
-        nw = calc.net_worth(accts, txns)
-        bal = acct_svc.balances(s, accts)
-        cats = {c.id: c for c in s.scalars(select(Category))}
-        top = sorted(
-            (
-                (cats[cid].full_name, amt)
-                for cid, amt in month_totals["by_category"].items()
-                if amt > 0 and cid in cats and cats[cid].kind == "expense"
-            ),
-            key=lambda x: -x[1],
-        )[:6]
-        uncl = [t for t in txns if t.txn_type == "unclassified"]
-        review = sum(1 for t in txns if t.review_status == "needs_review")
+        ledger = lv.has_ledger(s)
+        d = _ledger_today(s, start, end) if ledger else _v0_today(s, start, end)
+        items = queue(s) if ledger else []
         cov = import_svc.coverage(s)
         cov_dates = [c["to"] for c in cov.values()]
-        budget = budget_svc.progress(s, txns, start, end)
-        expected = [r for r in rec_svc.status_for_month(s, start) if r["state"] != "seen"]
+        uncl = (
+            s.scalar(select(func.count()).select_from(Transaction).where(Transaction.txn_type == "unclassified")) or 0
+        )
+        spent = sum(v for _, v in d["spend"])
+        kept = d["income"] - spent - d["invested"]
         return templates.TemplateResponse(
             request,
-            "overview.html",
+            "today.html",
             {
-                "budget": budget,
-                "expected": expected,
-                "uncl_n": len(uncl),
-                "uncl_in": sum(t.amount_paise for t in uncl if t.direction == "in"),
-                "uncl_out": sum(t.amount_paise for t in uncl if t.direction == "out"),
-                "review_n": review,
-                "cov": cov,
-                "data_to": min(cov_dates) if cov_dates else None,
                 "active": "/",
                 "owner": settings_store.get("owner_name", ""),
-                "month": month_totals,
-                "nw": nw,
+                "d": d,
+                "ledger": ledger,
+                "spent": spent,
+                "kept": kept,
+                "pct": (lambda v: round(100 * v / d["income"]) if d["income"] > 0 else None),
+                "needs": Counter(i.group for i in items),
+                "n_items": len(items),
+                "uncl_n": 0 if ledger else uncl,
                 "months": [date(a, b, 1) for a, b in months],
                 "sel": start,
-                "accounts": accts,
-                "bal": bal,
-                "top": top,
                 "month_label": start.strftime("%B %Y"),
-                "liability": LIABILITY_KINDS,
+                "data_to": min(cov_dates) if cov_dates else None,
+                "n_people": len([p for p in d["people"] if p["owes_me"]]),
             },
         )
 
@@ -155,15 +228,3 @@ def change_pin(request: Request, current: str = Form(...), pin: str = Form(...),
         vault.rekey(current, pin, list(s.scalars(select(SavedPassword))))
     settings_store.set("pin_hash", security.hash_pin(pin))
     return RedirectResponse("/settings?msg=PIN+changed.", status_code=303)
-
-
-def _placeholder(path, label):
-    def page(request: Request):
-        return templates.TemplateResponse(request, "coming_soon.html", {"active": path, "label": label})
-
-    return page
-
-
-for label, path, ready in NAV:
-    if not ready:
-        router.add_api_route(path, _placeholder(path, label), methods=["GET"])

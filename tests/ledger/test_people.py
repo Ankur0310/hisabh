@@ -133,10 +133,14 @@ def test_people_pages(logged_in):
     with session_scope() as s:
         v0.convert(s)
     page = logged_in.get("/people")
-    assert page.status_code == 200 and "Abhay G" in page.text and "look alike" in page.text
+    assert page.status_code == 200 and "about people" in page.text  # questions now live in the Inbox
+    page = logged_in.get("/inbox")
+    assert page.status_code == 200 and "Same person?" in page.text
+    pid = page.text.split("Same person?")[0].rsplit("/inbox?q=", 1)[1].split('"')[0]
+    assert "look alike" in logged_in.get(f"/inbox?q={pid}").text
     with session_scope() as s:
         rahul, kumar = people.resolve(s, "", "rahulk01").key, people.resolve(s, "", "rk.kumar").key
-    r = logged_in.post("/people/same", data={"keep": rahul, "drop": kumar}, follow_redirects=True)
-    assert r.status_code == 200 and "Merged" in r.text
+    r = logged_in.post("/people/same", data={"keep": rahul, "drop": kumar, "next": "/inbox"}, follow_redirects=True)
+    assert r.status_code == 200 and "Merged" in r.text and "<h1>Inbox</h1>" in r.text
     r = logged_in.post("/people/rename", data={"key": rahul, "name": "Rahul Kumar"}, follow_redirects=True)
     assert "Rahul Kumar" in r.text

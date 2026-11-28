@@ -138,6 +138,8 @@ async def train_save(request: Request):
         + (f" Rules also tagged {similar} similar." if similar else "")
         + (f" {skipped} skipped." if skipped else "")
     )
+    if f.get("next") == "/inbox":
+        return RedirectResponse("/inbox?msg=" + quote(msg), status_code=303)
     if f.get("show") == "skipped":
         return RedirectResponse(f"/train?n={n}&show=skipped&msg={quote(msg)}", status_code=303)
     return _go(msg + (" Skipped cards are under “Skipped”." if skipped else ""), n)

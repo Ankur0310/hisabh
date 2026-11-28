@@ -9,23 +9,64 @@ templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "tem
 templates.env.globals["APP_NAME"] = config.APP_NAME
 templates.env.filters["inr"] = format_inr
 
-NAV = [
-    ("Overview", "/", True),
-    ("Insights", "/insights", True),
-    ("My plan", "/plan", True),
-    ("Accounts", "/accounts", True),
-    ("Transactions", "/transactions", True),
-    ("Import", "/import", True),
-    ("Review", "/review", True),
-    ("Train AI", "/train", True),
-    ("Waiting", "/ledger/waiting", True),
-    ("People", "/people", True),
-    ("Shares", "/people/shares", True),
-    ("Lending", "/lending", True),
-    ("Investments", "/investments", True),
-    ("Budgets", "/budgets", True),
-    ("Reports", "/reports", True),
-    ("Goals", "/goals", True),
-    ("Settings", "/settings", True),
+templates.env.filters["inr0"] = lambda paise: format_inr(
+    (abs(paise) + 50) // 100 * 100 * (1 if paise >= 0 else -1), decimals=False
+)
+templates.env.globals["BRAND"] = config.BRAND
+
+# The seven views. Each owns the older pages that now live inside it (shown as tabs under the title).
+# (label, path, paths that belong to it)
+NAV: list[tuple[str, str, tuple[str, ...]]] = [
+    ("Today", "/", ("/",)),
+    ("Inbox", "/inbox", ("/inbox", "/review", "/train", "/ledger/waiting", "/people/shares")),
+    ("Money", "/money", ("/money", "/accounts", "/transactions", "/transfers")),
+    ("People", "/people", ("/people", "/lending")),
+    ("Investments", "/investments", ("/investments",)),
+    ("Plan", "/plan", ("/plan", "/budgets", "/goals")),
+    ("Reports", "/reports", ("/reports", "/insights")),
 ]
+FOOT: list[tuple[str, str, tuple[str, ...]]] = [
+    ("Import statements", "/import", ("/import",)),
+    ("Settings", "/settings", ("/settings", "/settings/rules", "/categories")),
+]
+TABS: dict[str, list[tuple[str, str]]] = {
+    "/inbox": [("Questions", "/inbox"), ("Categories", "/train"), ("All to review", "/review")],
+    "/money": [
+        ("Overview", "/money"),
+        ("All transactions", "/transactions"),
+        ("Accounts", "/accounts"),
+        ("Transfers", "/transfers"),
+    ],
+    "/people": [("People", "/people"), ("Lending (old view)", "/lending")],
+    "/plan": [("My plan", "/plan"), ("Budgets", "/budgets"), ("Goals", "/goals")],
+    "/reports": [("Reports", "/reports"), ("Money story", "/insights")],
+    "/settings": [("Settings", "/settings"), ("Rules", "/settings/rules"), ("Categories", "/categories")],
+}
+
+
+def section_of(active: str | None) -> str:
+    """Which menu item a page belongs to: the longest matching path wins."""
+    if not active:
+        return ""
+    best, best_len = "", -1
+    for _, path, owned in NAV + FOOT:
+        for o in owned:
+            hit = active == o if o == "/" else active == o or active.startswith(o + "/")
+            if hit and len(o) > best_len:
+                best, best_len = path, len(o)
+    return best
+
+
 templates.env.globals["NAV"] = NAV
+templates.env.globals["FOOT"] = FOOT
+templates.env.globals["TABS"] = TABS
+templates.env.globals["section_of"] = section_of
+
+
+def _inbox_badge() -> int:
+    from pfos.views import inbox
+
+    return inbox.badge()
+
+
+templates.env.globals["inbox_badge"] = _inbox_badge

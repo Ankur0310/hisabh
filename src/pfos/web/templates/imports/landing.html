@@ -1,44 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Import · {{ APP_NAME }}{% endblock %}
+{% block title %}Import statements · {{ APP_NAME }}{% endblock %}
 {% block content %}
-<header class="page-head"><h1>Import</h1><p class="muted">Statements are read on this laptop only. PDF, CSV and Excel are supported; password-protected files are unlocked here.</p></header>
-{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+<header class="page-head"><h1>Import statements</h1><p class="muted" style="margin: 0">Bank, card and INDmoney statements are read on this laptop. Nothing is uploaded anywhere. PDF, CSV and Excel work; locked PDFs are opened with your saved passwords.</p></header>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
 {% if kept %}
 <section class="card kept">
   <div class="row-between">
-    <div><h2>{{ kept|length }} file(s) from earlier imports can be read now</h2>
-      <p class="muted small">{% for f, name in kept %}{{ name }} · {{ f.original_name }} <span class="badge {{ f.status }}">{{ 'kept' if f.status == 'unsupported' else 'failed' }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</p></div>
-    <form method="post" action="/import/kept"><button class="primary" type="submit">Read / retry these files</button></form>
+    <div><h2>{{ kept|length }} file{{ 's' if kept|length != 1 }} from earlier imports can be read now</h2>
+      <p class="muted small" style="margin: 0">{% for f, name in kept %}{{ name }}: {{ f.original_name }} <span class="badge {{ f.status }}">{{ 'kept' if f.status == 'unsupported' else 'failed' }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</p></div>
+    <form method="post" action="/import/kept"><button class="primary" type="submit">Read these files</button></form>
   </div>
-  <p class="muted small">They're moved into an initial import for those accounts (sets their starting balances). Your bank data is not touched.</p>
 </section>
 {% endif %}
-<div class="two-col">
-  <a class="card choice" href="/import/initial">
-    <h2>Initial import</h2>
-    <p>Your full history, e.g. 12 monthly statements per account. Sets each account's starting balance (t = 0) from the earliest statement, joins the months up, removes duplicates, then classifies.</p>
-    <span class="button primary">Start initial import →</span>
-  </a>
-  <a class="card choice" href="/import/monthly">
-    <h2>Monthly update</h2>
-    <p>One new statement per account. Adds only the new ins and outs. Starting balances stay as they are.</p>
-    <span class="button">Start monthly update →</span>
-  </a>
-</div>
-<section class="card">
-  <h2>Data coverage</h2>
-  <table class="table compact">
-    <thead><tr><th>Account</th><th>Data from</th><th>Data up to</th><th>Gaps</th></tr></thead>
-    {% for a in accounts %}{% set c = cov.get(a.id) %}
-    <tr><td>{{ a.name }}</td>
-      <td class="small">{{ c['from'].strftime('%d %b %Y') if c else '—' }}</td>
-      <td class="small">{% if c %}<strong>{{ c['to'].strftime('%d %b %Y') }}</strong>{% else %}<span class="muted">no imports</span>{% endif %}</td>
-      <td class="small">{% if c and c.gaps %}<span class="neg">{% for g in c.gaps %}{{ g[0].strftime('%d %b') }}–{{ g[1].strftime('%d %b %Y') }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% elif c %}none{% endif %}</td></tr>
-    {% endfor %}
-  </table>
+<section class="dropzone" aria-label="Add statements">
+  <div style="max-width: 60ch">
+    <h2>Add this month's statements</h2>
+    <p class="muted" style="margin: 0">One new statement per account. Only new lines are added: overlapping months are fine, lines already read are skipped. New questions go to the Inbox.</p>
+  </div>
+  <div class="row-gap">
+    <a class="button primary" href="/import/monthly">Add statements</a>
+    <a class="button" href="/import/initial">Import full history</a>
+  </div>
+</section>
+<section class="card" aria-labelledby="cov-h">
+  <div class="row-between" style="margin-bottom: 10px">
+    <h2 id="cov-h">Which months are in</h2>
+    {% set gaps = [] %}{% for name, cells in grid %}{% for k, label in cells %}{% if k == 'gap' %}{% set _ = gaps.append(label) %}{% endif %}{% endfor %}{% endfor %}
+    <span class="muted">{% if gaps %}{{ gaps|length }} month{{ 's' if gaps|length != 1 }} missing{% else %}No months missing{% endif %}</span>
+  </div>
+  {% if grid %}
+  <div class="table-scroll">
+    <table class="cov">
+      <thead><tr><th><span class="sr">Account</span></th>{% for m in grid_months %}<th>{{ m.strftime('%b') }}<span class="sr"> {{ m.year }}</span></th>{% endfor %}</tr></thead>
+      <tbody>{% for name, cells in grid %}<tr><td>{{ name }}</td>{% for k, label in cells %}<td><div class="cell{% if k != 'in' %} {{ k }}{% endif %}" title="{{ label }}"><span class="sr">{{ label }}</span></div></td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="row-gap muted small" style="margin-top: 12px; gap: 20px">
+    <span class="row-gap" style="gap: 8px"><span class="swatch" style="width: 14px; height: 14px; background: var(--accent)"></span>Statement read</span>
+    <span class="row-gap" style="gap: 8px"><span class="swatch" style="width: 14px; height: 14px; background: var(--need)"></span>Missing</span>
+    <span class="row-gap" style="gap: 8px"><span class="swatch" style="width: 14px; height: 14px; border: 1px solid var(--line)"></span>Before the first statement</span>
+  </div>
+  {% if gaps %}<p class="small" style="margin: 12px 0 0">Missing: {{ gaps|join('; ')|replace(': missing', '') }}</p>{% endif %}
+  {% else %}<p class="empty">No accounts yet. <a href="/accounts">Set up your accounts</a>.</p>{% endif %}
 </section>
 <section class="card">
-  <h2>History</h2>
+  <h2>Recent imports</h2>
   {% if history %}
   <table class="table compact">
     <thead><tr><th>#</th><th>Type</th><th>Status</th><th>Files</th><th class="num">Added</th><th>When</th><th></th></tr></thead>

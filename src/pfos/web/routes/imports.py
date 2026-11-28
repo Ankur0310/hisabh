@@ -1,6 +1,7 @@
 """Import screens: initial (full history by bucket) and monthly update."""
 
 import json
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
@@ -54,6 +55,7 @@ def landing(request: Request, msg: str = ""):
         cov = svc.coverage(s)
         history = [(b, json.loads(b.summary_json or "{}"), len(b.files)) for b in batches]
         kept = [(f, f.account.name) for f in svc.kept_files(s)]
+        grid_months, grid = _coverage_grid(accts, cov)
         return templates.TemplateResponse(
             request,
             "imports/landing.html",
@@ -65,6 +67,8 @@ def landing(request: Request, msg: str = ""):
                 "msg": msg,
                 "modes": MODES,
                 "kept": kept,
+                "grid_months": grid_months,
+                "grid": grid,
             },
         )
 
@@ -279,3 +283,32 @@ def file_detail(request: Request, file_id: int):
                 "liability": f.account.kind == "credit_card",
             },
         )
+
+
+def _coverage_grid(accts, cov, n: int = 12):
+    """Last n months x accounts: 'in' (a statement covers part of the month), 'gap' (missing after the
+    account's first statement), 'none' (before it)."""
+    t = date.today()
+    months = []
+    y, m = t.year, t.month
+    for _ in range(n):
+        months.insert(0, (y, m))
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    rows = []
+    for a in accts:
+        c = cov.get(a.id)
+        cells = []
+        for y, m in months:
+            first = date(y, m, 1)
+            last = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+            label = f"{a.name}, {first.strftime('%B %Y')}"
+            if not c or last < c["from"]:
+                cells.append(("none", label + ": before the first statement"))
+            elif any(f <= last and t2 >= first for f, t2 in c["ranges"]):
+                cells.append(("in", label + ": statement read"))
+            elif first > t:
+                cells.append(("none", label))
+            else:
+                cells.append(("gap", label + ": missing"))
+        rows.append((a.name, cells))
+    return [date(y, m, 1) for y, m in months], rows

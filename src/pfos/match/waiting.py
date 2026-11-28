@@ -11,6 +11,7 @@ If X's statements start later, the money goes to history; if X's line is not fou
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
@@ -156,7 +157,7 @@ def options(s: Session, g: Group) -> list[Option]:
         .where(LedgerAccountRow.type == kind, LedgerAccountRow.legacy_category_id.is_not(None))
         .order_by(LedgerAccountRow.code)
     ):
-        parts = a.code.split(":")[1:]  # drop Expenses/Income
+        parts = [re.sub(r" #\d+$", "", x) for x in a.code.split(":")[1:]]  # drop Expenses/Income and "#id" tags
         top = parts[0]
         label = " › ".join(parts[1:]) if len(parts) > 1 else f"{top} (general)"
         opts.append(Option(a.code, label, f"{word}: {top}"))

@@ -31,6 +31,21 @@ bash tools/dev/run_preview.sh --rebuild   # rebuild from project_1's data, then 
 bash tools/dev/run_preview.sh             # start again without rebuilding
 ```
 
+## The screens
+
+Seven views, plus Import statements and Settings at the foot of the menu:
+
+| View | What it answers |
+| --- | --- |
+| Today | How much you have, where this month's income went, who owes you, what needs an answer |
+| Inbox | Every question in one queue: where money went, friends' shares of bills, people to name or join, payees to categorise. One open at a time, keyboard J / K / Y |
+| Money | Each account's lines with the statement text, what each line went to and the running balance |
+| People | One person across every name and UPI id, what they owe and the history behind it |
+| Investments, Plan, Reports | Money put in by platform; budgets, goals and the plan; reports and the money story |
+
+Type is Anek Latin (Ek Type, SIL Open Font License), served from the app itself. The colours come
+from Indian banknotes, and chart colours are checked for colour-blind separation.
+
 ## Supported statements
 
 | Source | Kind |
@@ -49,7 +64,8 @@ bash tools/dev/run_preview.sh             # start again without rebuilding
 | `src/pfos/importers` | One reader per statement source, with balance checks |
 | `src/pfos/services` | Imports, transfers, investments, insights, plan |
 | `src/pfos/tagging` | Rules, learned rules, local AI, Train page logic |
-| `src/pfos/web` | FastAPI routes, Jinja2 templates, CSS, bundled Chart.js |
+| `src/pfos/web` | FastAPI routes, Jinja2 templates, CSS, bundled Chart.js and font |
+| `src/pfos/views` | What the Today, Inbox and Money screens show, read from the ledger |
 | `src/pfos/db`, `src/pfos/domain` | Tables, migrations, money in paise, transaction types |
 | `tests/` | Tests on synthetic statements only |
 | `tools/` | PDF unlock, local AI setup, verification checklist, dev checks |

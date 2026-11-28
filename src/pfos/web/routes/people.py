@@ -14,16 +14,18 @@ from pfos.web.templating import templates
 router = APIRouter()
 
 
-def _back(msg: str) -> RedirectResponse:
-    return RedirectResponse("/people?msg=" + quote(msg), status_code=303)
+def _back(msg: str, nxt: str = "") -> RedirectResponse:
+    return RedirectResponse(("/inbox" if nxt == "/inbox" else "/people") + "?msg=" + quote(msg), status_code=303)
 
 
 @router.get("/people")
-def people_page(request: Request, msg: str = ""):
+def people_page(request: Request, msg: str = "", p: str = ""):
     with session_scope() as s:
         vs = people.views(s)
         qs = people.questions(s)
         lines_by_person = {v.person.key: v.lines for v in vs}
+        vs.sort(key=lambda v: (-(v.owes_me > 0 or v.i_owe > 0), -max(v.owes_me, v.i_owe), v.person.name.lower()))
+        cur = next((v for v in vs if v.person.key == p), vs[0] if vs else None)
         return templates.TemplateResponse(
             request,
             "people.html",
@@ -31,6 +33,7 @@ def people_page(request: Request, msg: str = ""):
                 "active": "/people",
                 "views": vs,
                 "questions": qs,
+                "cur": cur,
                 "lines": lines_by_person,
                 "owes_me": sum(v.owes_me for v in vs if v.owes_me > 0),
                 "i_owe": sum(v.i_owe for v in vs if v.i_owe > 0),
@@ -40,27 +43,27 @@ def people_page(request: Request, msg: str = ""):
 
 
 @router.post("/people/same")
-def same(keep: Annotated[str, Form()], drop: Annotated[str, Form()]):
+def same(keep: Annotated[str, Form()], drop: Annotated[str, Form()], back: Annotated[str, Form(alias="next")] = ""):
     with session_scope() as s:
         moved = people.merge(s, keep, drop)
         people.rebuild_obligations(s)
-    return _back(f"Merged: {moved} line(s) moved. You won't be asked about these two again.")
+    return _back(f"Merged: {moved} line(s) moved. You won't be asked about these two again.", back)
 
 
 @router.post("/people/different")
-def different(a: Annotated[str, Form()], b: Annotated[str, Form()]):
+def different(a: Annotated[str, Form()], b: Annotated[str, Form()], back: Annotated[str, Form(alias="next")] = ""):
     with session_scope() as s:
         people.mark_different(s, a, b)
-    return _back("Noted: different people. You won't be asked again.")
+    return _back("Noted: different people. You won't be asked again.", back)
 
 
 @router.post("/people/rename")
-def rename(key: Annotated[str, Form()], name: Annotated[str, Form()]):
+def rename(key: Annotated[str, Form()], name: Annotated[str, Form()], back: Annotated[str, Form(alias="next")] = ""):
     if not name.strip():
-        return _back("Type a name first.")
+        return _back("Type a name first.", back)
     with session_scope() as s:
         people.rename(s, key, name)
-    return _back(f"Saved the name {name.strip()}.")
+    return _back(f"Saved the name {name.strip()}.", back)
 
 
 @router.get("/people/shares")
@@ -76,19 +79,22 @@ def shares_page(request: Request, msg: str = ""):
 
 
 @router.post("/people/shares")
-def shares_answer(entry_id: Annotated[int, Form()], choice: Annotated[str, Form()] = ""):
+def shares_answer(
+    entry_id: Annotated[int, Form()],
+    choice: Annotated[str, Form()] = "",
+    back: Annotated[str, Form(alias="next")] = "",
+):
+    base = "/inbox" if back == "/inbox" else "/people/shares"
     if not choice:
-        return RedirectResponse("/people/shares?msg=" + quote("Pick an answer first."), status_code=303)
+        return RedirectResponse(base + "?msg=" + quote("Pick an answer first."), status_code=303)
     with session_scope() as s:
         u = next((x for x in shares.unexplained(s) if x.entry_id == entry_id), None)
         if u is None:
-            return RedirectResponse("/people/shares?msg=" + quote("Already answered."), status_code=303)
+            return RedirectResponse(base + "?msg=" + quote("Already answered."), status_code=303)
         if choice.startswith("bill:"):
             bill = next((b for b in shares.suggestions(s, u) if b.entry_id == int(choice[5:])), None)
             if bill is None:
-                return RedirectResponse(
-                    "/people/shares?msg=" + quote("That bill is no longer a match."), status_code=303
-                )
+                return RedirectResponse(base + "?msg=" + quote("That bill is no longer a match."), status_code=303)
             shares.answer(s, u, "share", bill)
             msg = f"Saved: {u.person_name}'s share of the {bill.date.strftime('%d %b')} bill. Your spend on it went down by the same amount."
         else:
@@ -96,4 +102,4 @@ def shares_answer(entry_id: Annotated[int, Form()], choice: Annotated[str, Form(
             msg = "Saved: " + (
                 "a loan from before your statements." if choice == "before_history" else "a gift / other income."
             )
-    return RedirectResponse("/people/shares?msg=" + quote(msg), status_code=303)
+    return RedirectResponse(base + "?msg=" + quote(msg), status_code=303)

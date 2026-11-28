@@ -1,0 +1,215 @@
+"""What the Today and Money screens show, read straight from the ledger.
+
+Balances use the natural sign: an asset is what you have, a card or a debt is what you owe.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
+from pfos.db.models import Transaction
+from pfos.store import ledger as store
+
+GROUPS = [  # code prefix -> heading, in screen order
+    ("Assets:Bank", "Bank accounts"),
+    ("Assets:Cash", "Cash"),
+    ("Assets:FD", "Fixed deposits"),
+    ("Liabilities:Card", "Cards"),
+    ("Assets:Invest", "Investments"),
+]
+MONEY_MOVES = ("Assets:Bank", "Assets:Cash", "Assets:FD", "Liabilities:Card")
+
+
+def has_ledger(s: Session) -> bool:
+    return bool(s.scalar(select(func.count()).select_from(EntryRow)))
+
+
+@dataclass(frozen=True)
+class AccountLine:
+    code: str
+    name: str
+    group: str
+    balance_paise: int  # natural sign: what you have (assets) or what you owe (cards)
+    is_liability: bool
+    as_of: date | None  # last statement line on the account
+
+
+def _group(code: str) -> str | None:
+    for prefix, label in GROUPS:
+        if code == prefix or code.startswith(prefix + ":"):
+            return label
+    return None
+
+
+def my_accounts(s: Session) -> list[AccountLine]:
+    """The owner's real accounts (the ones statements come from), grouped and in screen order."""
+    raw = store.account_balances(s)
+    last = dict(
+        s.execute(
+            select(StatementLineRow.ledger_account_id, func.max(StatementLineRow.date)).group_by(
+                StatementLineRow.ledger_account_id
+            )
+        )
+        .tuples()
+        .all()
+    )
+    out: list[AccountLine] = []
+    rows = s.scalars(
+        select(LedgerAccountRow)
+        .where(LedgerAccountRow.legacy_account_id.is_not(None), LedgerAccountRow.is_archived.is_(False))
+        .order_by(LedgerAccountRow.code)
+    )
+    for a in rows:
+        g = _group(a.code)
+        if g is None:
+            continue
+        liab = a.type == "liability"
+        bal = raw.get(a.code, 0)
+        out.append(AccountLine(a.code, a.name, g, -bal if liab else bal, liab, last.get(a.id)))
+    order = {label: i for i, (_, label) in enumerate(GROUPS)}
+    return sorted(out, key=lambda x: (order[x.group], x.code))
+
+
+def total_paise(accounts: list[AccountLine]) -> int:
+    return sum(-a.balance_paise if a.is_liability else a.balance_paise for a in accounts)
+
+
+def people_totals(s: Session) -> tuple[int, int]:
+    """(friends owe me, I owe friends), from the person accounts."""
+    raw = store.account_balances(s)
+    owed = sum(v for k, v in raw.items() if k.startswith("Assets:Receivable:") and v > 0)
+    owe = sum(-v for k, v in raw.items() if k.startswith("Liabilities:Payable:") and v < 0)
+    return owed, owe
+
+
+@dataclass(frozen=True)
+class Month:
+    income_paise: int
+    spend: list[tuple[str, int]]  # (top-level category, paise), biggest first
+    invested_paise: int  # net money moved from bank/card into investments
+
+    @property
+    def spent_paise(self) -> int:
+        return sum(v for _, v in self.spend)
+
+    @property
+    def kept_paise(self) -> int:
+        return self.income_paise - self.spent_paise - self.invested_paise
+
+
+def month(s: Session, start: date, end: date) -> Month:
+    live = store.live_entry_ids(s)
+    q = (
+        select(PostingRow.entry_id, LedgerAccountRow.code, LedgerAccountRow.type, PostingRow.amount_paise)
+        .join(LedgerAccountRow, LedgerAccountRow.id == PostingRow.account_id)
+        .join(EntryRow, EntryRow.id == PostingRow.entry_id)
+        .where(EntryRow.date >= start, EntryRow.date <= end)
+    )
+    income = 0
+    spend: dict[str, int] = defaultdict(int)
+    by_entry: dict[int, list[tuple[str, int]]] = defaultdict(list)
+    for eid, code, typ, amt in s.execute(q).tuples():
+        if eid not in live:
+            continue
+        if typ == "income":
+            income -= amt
+        elif typ == "expense":
+            parts = code.split(":")
+            spend[_plain(parts[1]) if len(parts) > 1 else "Other"] += amt
+        by_entry[eid].append((code, amt))
+    invested = 0
+    for posts in by_entry.values():
+        if any(c.startswith(MONEY_MOVES) for c, _ in posts):
+            invested += sum(a for c, a in posts if c.startswith("Assets:Invest"))
+    top = sorted(((k, v) for k, v in spend.items() if v), key=lambda kv: -kv[1])
+    return Month(income, top, invested)
+
+
+def _plain(segment: str) -> str:
+    """A category's name as the owner wrote it: the converter adds ' #<id>' to tell same-named ones apart."""
+    return re.sub(r" #\d+$", "", segment)
+
+
+def fold(spend: list[tuple[str, int]], keep: int = 5) -> list[tuple[str, int]]:
+    """Biggest `keep` categories, the rest as 'Everything else' (a 6th colour is never invented)."""
+    if len(spend) <= keep + 1:
+        return spend
+    rest = sum(v for _, v in spend[keep:])
+    return spend[:keep] + [("Everything else", rest)]
+
+
+@dataclass(frozen=True)
+class Line:
+    entry_id: int
+    date: date
+    title: str  # payee or what it was
+    text: str  # the statement's own words
+    goes_to: str  # the other side, in plain words
+    kind: str  # in | out | move | ask
+    amount_paise: int  # natural sign on this account: + money in (or card paid), - money out
+    balance_paise: int  # natural balance after this line
+
+
+def _other_side(code: str, name: str) -> tuple[str, str]:
+    """(plain words, kind) for the other side of a line."""
+    if code.startswith("Assets:Clearing"):
+        return "Needs your answer", "ask"
+    if code.startswith(("Expenses:", "Income:")):
+        parts = code.split(":")[1:]
+        return " › ".join(_plain(p) for p in parts), "cat"
+    if code.startswith("Assets:Receivable:") or code.startswith("Liabilities:Payable:"):
+        return name, "person"
+    if code.startswith("Equity:History"):
+        return "From before your statements", "move"
+    if code.startswith("Equity:"):
+        return "Opening balance", "move"
+    if code.startswith("Assets:InTransit:"):
+        return "On the way to " + code.rsplit(":", 1)[1], "move"
+    if code.startswith("Assets:Invest:Wallet:"):
+        return code.rsplit(":", 1)[1] + " wallet", "move"
+    return "Transfer, " + name, "move"
+
+
+def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
+    acct = store.get_account(s, code)
+    if acct is None:
+        return []
+    liab = acct.type == "liability"
+    live = store.live_entry_ids(s)
+    names = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.name)).tuples().all())
+    codes = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.code)).tuples().all())
+    q = (
+        select(PostingRow, EntryRow)
+        .join(EntryRow, EntryRow.id == PostingRow.entry_id)
+        .where(PostingRow.account_id == acct.id)
+        .order_by(EntryRow.date, EntryRow.id)
+    )
+    lines: list[Line] = []
+    running = 0
+    for p, e in s.execute(q).tuples():
+        if e.id not in live:
+            continue
+        amt = -p.amount_paise if liab else p.amount_paise
+        running += amt
+        others = [o for o in e.postings if o.id != p.id]
+        main = max(others, key=lambda o: abs(o.amount_paise), default=None)
+        words, kind = ("", "move") if main is None else _other_side(codes[main.account_id], names[main.account_id])
+        if kind in ("cat", "person"):
+            kind = "in" if amt > 0 else "out"
+        text, title = e.description, ""
+        if p.statement_line_id is not None:
+            sl = s.get(StatementLineRow, p.statement_line_id)
+            if sl is not None:
+                text = sl.raw_text or text
+                if sl.legacy_transaction_id is not None:
+                    t = s.get(Transaction, sl.legacy_transaction_id)
+                    title = (t.counterparty_name if t else "") or ""
+        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, running))
+    return list(reversed(lines))[:limit]
