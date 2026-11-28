@@ -23,8 +23,12 @@ class LedgerAccountRow(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("ledger_accounts.id"))
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"))
-    legacy_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))  # V0 account it replaces
-    legacy_category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))  # V0 category it replaces
+    legacy_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )  # V0 account it replaces
+    legacy_category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL")
+    )  # V0 category it replaces
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -43,14 +47,14 @@ class EntryRow(Base):
 class StatementLineRow(Base):
     __tablename__ = "statement_lines"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    import_file_id: Mapped[int | None] = mapped_column(ForeignKey("import_files.id"))
+    import_file_id: Mapped[int | None] = mapped_column(ForeignKey("import_files.id", ondelete="SET NULL"))
     ledger_account_id: Mapped[int] = mapped_column(ForeignKey("ledger_accounts.id"), nullable=False)
     date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)  # always positive
     direction: Mapped[str] = mapped_column(String(3), nullable=False)  # in | out
     raw_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    legacy_transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"))
+    legacy_transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"))
     __table_args__ = (UniqueConstraint("ledger_account_id", "fingerprint", name="uq_statement_line_fp"),)
 
 
@@ -171,6 +175,18 @@ class ShareAnswerRow(Base):
     amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     __table_args__ = (UniqueConstraint("payment_fp", "bill_fp", name="uq_share_answer"),)
+
+
+class WaitingAnswerRow(Base):
+    """Owner's answer for one waiting row that was not made into a payee rule (only the ticked rows),
+    keyed by the row's statement-line fingerprint so the ledger can be rebuilt without losing it."""
+
+    __tablename__ = "waiting_answers"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    line_fp: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    target_code: Mapped[str] = mapped_column(String(200), nullable=False)
+    label: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RelationRow(Base):

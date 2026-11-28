@@ -1,11 +1,13 @@
 """Personal Finance OS — app entry point. Runs on localhost only."""
 
+import logging
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -48,7 +50,21 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 vault.lock()
                 return RedirectResponse("/login", status_code=303)
             sess["last_seen"] = time.time()
+            if request.method == "GET":
+                await run_in_threadpool(_ledger_fresh)
         return await call_next(request)
+
+
+def _ledger_fresh() -> None:
+    """Before a page is shown, bring the ledger up to date with the statement rows (see ledger_sync)."""
+    from pfos.db.session import session_scope
+    from pfos.services import ledger_sync
+
+    try:
+        with session_scope() as s:
+            ledger_sync.ensure_fresh(s)
+    except Exception:  # never block a page; the old ledger stays as it was (the transaction rolled back)
+        logging.getLogger(__name__).exception("Could not bring the ledger up to date")
 
 
 class LocalOnlyMiddleware(BaseHTTPMiddleware):

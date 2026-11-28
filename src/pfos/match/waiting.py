@@ -18,7 +18,14 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, RoutingRuleRow
+from pfos.db.ledger_tables import (
+    EntryRow,
+    LedgerAccountRow,
+    PostingRow,
+    RoutingRuleRow,
+    StatementLineRow,
+    WaitingAnswerRow,
+)
 from pfos.db.models import Account, ImportFile, Transaction
 from pfos.ledger.events import EventType
 from pfos.ledger.journal import Entry, Posting, PostingStatus
@@ -311,20 +318,9 @@ def answer(
             rule.target_code, rule.label = target_code, label
     done: dict[str, int] = {}
     for eid in chosen:
-        if target_code.startswith(TRANSFER):
-            outcome = transfer(s, eid, target_code[len(TRANSFER) :])
-        else:
-            store.ensure_account(s, target_code)
-            row, main, other = _main_and_other(s, eid)
-            moved = PostingRow(
-                account_id=store.ensure_account(s, target_code).id,
-                amount_paise=other.amount_paise,
-                status=other.status,
-                memo=other.memo,
-                currency=other.currency,
-            )
-            _repost(s, [eid], [main, moved], row.date, row.description, f"answered: {label or target_code}")
-            outcome = "moved"
+        if not (remember and whole):  # a rule replays the rest; a one-off answer is kept by its line
+            _keep_one_off(s, eid, target_code, label)
+        outcome = _apply(s, eid, target_code, label)
         done[outcome] = done.get(outcome, 0) + 1
     store.record_event(
         s,
@@ -333,3 +329,65 @@ def answer(
         {"target": target_code, "rows": str(len(chosen)), "remember": str(remember and whole)},
     )
     return done
+
+
+def _apply(s: Session, eid: int, target_code: str, label: str) -> str:
+    """Give one waiting entry its other side. Returns what happened."""
+    if target_code.startswith(TRANSFER):
+        return transfer(s, eid, target_code[len(TRANSFER) :])
+    row, main, other = _main_and_other(s, eid)
+    moved = PostingRow(
+        account_id=store.ensure_account(s, target_code).id,
+        amount_paise=other.amount_paise,
+        status=other.status,
+        memo=other.memo,
+        currency=other.currency,
+    )
+    _repost(s, [eid], [main, moved], row.date, row.description, f"answered: {label or target_code}")
+    return "moved"
+
+
+def _line_fp(s: Session, entry_id: int) -> str | None:
+    q = (
+        select(StatementLineRow.fingerprint)
+        .join(PostingRow, PostingRow.statement_line_id == StatementLineRow.id)
+        .where(PostingRow.entry_id == entry_id)
+    )
+    return s.scalar(q)
+
+
+def _keep_one_off(s: Session, entry_id: int, target_code: str, label: str) -> None:
+    fp = _line_fp(s, entry_id)
+    if not fp:
+        return
+    row = s.scalar(select(WaitingAnswerRow).where(WaitingAnswerRow.line_fp == fp))
+    if row is None:
+        s.add(WaitingAnswerRow(line_fp=fp, target_code=target_code, label=label))
+    else:
+        row.target_code, row.label = target_code, label
+
+
+def replay(s: Session) -> int:
+    """Re-apply one-off answers after a rebuild, to rows that are still waiting. Returns how many."""
+    live = _live_entry_ids(s)
+    codes = _codes(s)
+    n = 0
+    for a in s.scalars(select(WaitingAnswerRow).order_by(WaitingAnswerRow.id)):
+        q = (
+            select(PostingRow.entry_id)
+            .join(StatementLineRow, StatementLineRow.id == PostingRow.statement_line_id)
+            .where(StatementLineRow.fingerprint == a.line_fp)
+        )
+        eid = next((e for (e,) in s.execute(q).all() if e in live), None)
+        if eid is None:
+            continue
+        entry = s.get(EntryRow, eid)
+        if entry is None or len(entry.postings) != 2:
+            continue
+        if not any(codes[p.account_id].startswith(CLEARING_PREFIX) for p in entry.postings):
+            continue  # explained some other way since (a rule, a transfer pair)
+        _apply(s, eid, a.target_code, a.label)
+        live = _live_entry_ids(s)
+        codes = _codes(s)
+        n += 1
+    return n

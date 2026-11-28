@@ -90,6 +90,7 @@ class Report:
     people: dict[str, int] = field(default_factory=dict)
     obligations: dict[str, int] = field(default_factory=dict)
     share_answers_replayed: int = 0
+    waiting_answers_replayed: int = 0
     category_check: tuple[int, int] = (0, 0)  # (cells, matching V0), measured before share answers are applied
 
 
@@ -315,6 +316,7 @@ def convert(s: Session) -> Report:
     )
     for entry_id, memo in pending:
         waiting.transfer(s, entry_id, memo.split(f"your rule {waiting.TRANSFER}", 1)[1].strip())
+    rep.waiting_answers_replayed = waiting.replay(s)
     rep.category_check = category_parity(s)
     rep.share_answers_replayed = shares.replay(s)
     rep.obligations = people.rebuild_obligations(s)
