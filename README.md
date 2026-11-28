@@ -43,14 +43,16 @@ share of a dinner. `README.txt` in that folder says which file goes to which acc
 
 ## First run
 
-A new person goes through six steps, then lands on Today:
+A new person goes through seven steps, then lands on Today:
 
 1. Profile: name and PIN.
-2. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds, cash.
-3. Statements: add every statement per account; locked PDFs ask for their password once.
-4. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
-5. People: say once who each person is (family, friend, my own account, work); that becomes the rule.
-6. Your statement: the ledger is built and checked (balances match statements, every row placed once,
+2. Tour: one stop per view (Today, Inbox, Money, People, Investments, Plan, Reports, Import
+   statements), shown with the invented sample person; skippable, and open again from Settings.
+3. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds, cash.
+4. Statements: add every statement per account; locked PDFs ask for their password once.
+5. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
+6. People: say once who each person is (family, friend, my own account, work); that becomes the rule.
+7. Your statement: the ledger is built and checked (balances match statements, every row placed once,
    every entry balances), with money in, spent, invested and kept for each month.
 
 ## The screens

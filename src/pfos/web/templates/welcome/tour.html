@@ -1,0 +1,51 @@
+{% extends "welcome/base.html" %}
+{% block title %}Tour · {{ cur.title }} · {{ APP_NAME }}{% endblock %}
+{% block step %}
+<header class="page-head">
+  <h1>{% if setting_up %}A quick look around{% else %}The tour{% endif %}</h1>
+  <p class="muted">{{ n }} places you'll use{% if setting_up %}, shown with an invented person's money. After this you add your own accounts{% endif %}. You can open this again from Settings.</p>
+</header>
+
+<div class="tour">
+  <nav class="tour-stops" aria-label="Tour stops">
+    <ol>
+      {% for s in stops %}
+      <li><a href="/welcome/tour?stop={{ loop.index }}"{% if loop.index == stop %} aria-current="step"{% endif %}><span class="dot">{{ loop.index }}</span>{{ s.title }}</a></li>
+      {% endfor %}
+    </ol>
+  </nav>
+
+  <section class="tour-stop" aria-labelledby="stop-h">
+    <figure class="tour-shot">
+      <img src="{{ asset('tour/' ~ cur.key ~ '.jpg') }}" width="1200" height="750" alt="The {{ cur.title }} screen, with sample data for an invented person">
+    </figure>
+    <p class="muted small tour-count">{{ stop }} of {{ n }}</p>
+    <h2 id="stop-h">{{ cur.title }}</h2>
+    <p class="tour-q">{{ cur.question }}</p>
+    <ul class="tour-points">
+      {% for p in cur.points %}<li>{{ p }}</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+
+<div class="wizard-actions">
+  <div class="row-gap">
+    {% if stop > 1 %}<a class="button" id="tour-prev" href="/welcome/tour?stop={{ stop - 1 }}">Back</a>{% endif %}
+  </div>
+  <div class="row-gap">
+    {% if stop < n %}
+      <form method="post" action="/welcome/tour" style="display: inline"><button type="submit" class="link">{% if setting_up %}Skip the tour{% else %}Close the tour{% endif %}</button></form>
+      <a class="button primary" id="tour-next" href="/welcome/tour?stop={{ stop + 1 }}">Next: {{ stops[stop].title }}</a>
+    {% else %}
+      <form method="post" action="/welcome/tour"><button type="submit" class="primary">{% if setting_up %}Start adding my accounts{% else %}Back to Today{% endif %}</button></form>
+    {% endif %}
+  </div>
+</div>
+<script>
+document.addEventListener("keydown", function (e) {
+  if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  var a = e.key === "ArrowRight" ? document.getElementById("tour-next") : e.key === "ArrowLeft" ? document.getElementById("tour-prev") : null;
+  if (a) location.href = a.href;
+});
+</script>
+{% endblock %}

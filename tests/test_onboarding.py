@@ -1,4 +1,4 @@
-"""A new person, start to finish: profile -> accounts -> statements -> reading -> people -> statement."""
+"""A new person, start to finish: profile -> tour -> accounts -> statements -> reading -> people -> statement."""
 
 from sqlalchemy import select
 from tests.test_m2_import import SEP, csv_statement
@@ -11,8 +11,13 @@ from pfos.services import imports as svc
 
 def test_new_person_walks_the_whole_journey(client):
     r = client.post("/setup", data={"name": "Neha Sharma", "pin": "4321", "confirm": "4321"}, follow_redirects=False)
-    assert r.headers["location"] == "/welcome/accounts"
+    assert r.headers["location"] == "/welcome/tour"
     assert client.get("/", follow_redirects=False).headers["location"] == "/welcome"  # Today waits for onboarding
+    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/welcome/tour"
+    tour = client.get("/welcome/tour")
+    assert "A quick look around" in tour.text and "Skip the tour" in tour.text
+    r = client.post("/welcome/tour", follow_redirects=False)
+    assert r.headers["location"] == "/welcome/accounts"
 
     page = client.get("/welcome/accounts")
     assert page.status_code == 200 and "Where is your money?" in page.text
@@ -78,3 +83,41 @@ def test_new_person_walks_the_whole_journey(client):
 
 def test_existing_install_is_never_sent_through_onboarding(logged_in):
     assert logged_in.get("/", follow_redirects=False).status_code == 200
+
+
+def test_tour_shows_every_view_and_can_be_opened_again(client):
+    from pfos.services import tour
+    from pfos.web.templating import STATIC
+
+    client.post("/setup", data={"name": "Neha Sharma", "pin": "4321", "confirm": "4321"})
+    n = len(tour.STOPS)
+    assert [s.key for s in tour.STOPS] == [
+        "today",
+        "inbox",
+        "money",
+        "people",
+        "investments",
+        "plan",
+        "reports",
+        "imports",
+    ]
+    for i, stop in enumerate(tour.STOPS, 1):
+        assert (STATIC / "tour" / f"{stop.key}.jpg").is_file()
+        page = client.get(f"/welcome/tour?stop={i}")
+        assert page.status_code == 200 and f"{i} of {n}" in page.text and stop.question in page.text
+        assert f"tour/{stop.key}.jpg" in page.text
+    assert "Start adding my accounts" in client.get(f"/welcome/tour?stop={n}").text
+    assert f"{n} of {n}" in client.get("/welcome/tour?stop=99").text  # out of range lands on the last stop
+    # a later visit never moves onboarding backwards
+    client.post("/welcome/tour")
+    client.get("/welcome/tour?stop=2")
+    assert client.get("/welcome", follow_redirects=False).headers["location"] == "/welcome/accounts"
+
+
+def test_tour_from_settings_after_onboarding(logged_in):
+    assert "Take the tour again" in logged_in.get("/settings").text
+    page = logged_in.get("/welcome/tour?stop=8")
+    assert page.status_code == 200 and "The tour" in page.text and "Back to Today" in page.text
+    assert 'aria-label="Setting up"' not in page.text
+    r = logged_in.post("/welcome/tour", follow_redirects=False)
+    assert r.headers["location"] == "/"

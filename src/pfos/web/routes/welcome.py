@@ -1,4 +1,4 @@
-"""Onboarding for a new person: accounts -> statements -> reading -> people -> statement.
+"""Onboarding for a new person: tour -> accounts -> statements -> reading -> people -> statement.
 
 Each step saves and moves forward; every page can be revisited until the end, and the statement page
 builds the ledger once from what was imported and answered.
@@ -21,6 +21,7 @@ from pfos.legacy import v0
 from pfos.people import service as people
 from pfos.services import fx as fx_rates
 from pfos.services import onboarding as ob
+from pfos.services import tour
 from pfos.store import ledger as store
 from pfos.tagging import ai, engine
 from pfos.views import ledger_view as lv
@@ -29,6 +30,7 @@ from pfos.web.templating import templates
 
 router = APIRouter(prefix="/welcome")
 PAGES = {
+    "tour": "/welcome/tour",
     "accounts": "/welcome/accounts",
     "statements": "/welcome/statements",
     "read": "/welcome/read",
@@ -42,6 +44,10 @@ def _go(url: str, msg: str = "") -> RedirectResponse:
 
 
 def _render(request: Request, name: str, here: str, ctx: dict):
+    if not ob.active():  # the tour, opened again later from Settings
+        return templates.TemplateResponse(
+            request, name, {"steps": [], "here": here, "owner": settings_store.get("owner_name", ""), **ctx}
+        )
     reached = ob.step()
     idx = ob.ORDER.index(reached) if reached in ob.ORDER else len(ob.ORDER)
     steps = [
@@ -63,7 +69,28 @@ def start():
     return RedirectResponse(PAGES.get(ob.step(), "/welcome/accounts"), status_code=303)
 
 
-# ---------------------------------------------------------------- 2. accounts
+# ---------------------------------------------------------------- 2. tour
+@router.get("/tour")
+def tour_page(request: Request, stop: int = 1):
+    n = len(tour.STOPS)
+    stop = min(max(stop, 1), n)
+    return _render(
+        request,
+        "welcome/tour.html",
+        "tour",
+        {"stops": tour.STOPS, "stop": stop, "cur": tour.STOPS[stop - 1], "n": n, "setting_up": ob.active()},
+    )
+
+
+@router.post("/tour")
+def tour_done():
+    if not ob.active():
+        return _go("/")
+    ob.reach("accounts")
+    return _go("/welcome/accounts")
+
+
+# ---------------------------------------------------------------- 3. accounts
 @router.get("/accounts")
 def accounts_page(request: Request, msg: str = ""):
     with session_scope() as s:
@@ -128,7 +155,7 @@ async def accounts_save(request: Request):
     return _go("/welcome/statements", f"Added {n} account{'s' if n != 1 else ''}. Now add their statements.")
 
 
-# ---------------------------------------------------------------- 3. statements
+# ---------------------------------------------------------------- 4. statements
 @router.get("/statements")
 def statements_page(request: Request, msg: str = "", error: str = ""):
     with session_scope() as s:
@@ -138,7 +165,7 @@ def statements_page(request: Request, msg: str = "", error: str = ""):
         return _render(request, "welcome/statements.html", "statements", {"msg": msg, "error": error, **ctx})
 
 
-# ---------------------------------------------------------------- 4. reading
+# ---------------------------------------------------------------- 5. reading
 @router.get("/read")
 def read_page(request: Request, msg: str = ""):
     with session_scope() as s:
@@ -171,7 +198,7 @@ def read_next():
     return _go("/welcome/people")
 
 
-# ---------------------------------------------------------------- 5. people
+# ---------------------------------------------------------------- 6. people
 @router.get("/people")
 def people_page(request: Request, msg: str = ""):
     with session_scope() as s:
@@ -203,7 +230,7 @@ async def people_save(request: Request):
     return _go("/welcome/people", f"Saved {answered} answer(s); {changed} row(s) updated by the new rules.")
 
 
-# ---------------------------------------------------------------- 6. statement
+# ---------------------------------------------------------------- 7. statement
 @router.get("/done")
 def done_page(request: Request):
     with session_scope() as s:

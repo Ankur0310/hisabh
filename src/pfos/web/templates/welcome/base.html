@@ -4,7 +4,7 @@
 <div class="wizard">
   <header class="wizard-top">
     <span class="brand">{{ BRAND }}</span>
-    <nav aria-label="Setting up">
+    {% if steps %}<nav aria-label="Setting up">
       <ol class="stepper">
         {% for st in steps %}
         <li class="{{ st.state }}"{% if st.state == 'on' %} aria-current="step"{% endif %}>
@@ -13,7 +13,7 @@
         </li>
         {% endfor %}
       </ol>
-    </nav>
+    </nav>{% endif %}
   </header>
   <main id="main" class="wizard-main">
     {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}

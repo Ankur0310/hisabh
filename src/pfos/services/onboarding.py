@@ -1,4 +1,4 @@
-"""First run for a new person: profile -> accounts -> statements -> reading (rules + local AI) -> people
+"""First run for a new person: profile -> tour -> accounts -> statements -> reading (rules + local AI) -> people
 -> the ledger and a statement for the whole imported period.
 
 The step is kept in settings ("onboarding"). An install that never ran onboarding (no key) is treated
@@ -21,6 +21,7 @@ from pfos.tagging import learned
 
 STEPS = [
     ("profile", "Profile"),
+    ("tour", "Tour"),
     ("accounts", "Accounts"),
     ("statements", "Statements"),
     ("read", "Reading"),
