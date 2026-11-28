@@ -14,12 +14,48 @@ from pfos.importers.base import ParsedRow, ParsedStatement, ParseError, extract_
 from pfos.importers.files import CSV, HTML, XLS, XLSX
 
 COLS = {
-    "date": [r"^(txn |transaction |tran |posting )?date$", r"^date$", r"txn date", r"transaction date", r"^tran date"],
+    "date": [
+        r"^(txn |transaction |tran |posting |posted |trans\.? )?date$",
+        r"^date$",
+        r"txn date",
+        r"transaction date",
+        r"^tran date",
+        r"date posted",
+        r"posting date",
+    ],
     "value_date": [r"value date", r"^value dt"],
-    "narration": [r"narration", r"description", r"particulars", r"details", r"remarks", r"transaction remarks"],
+    "narration": [
+        r"narration",
+        r"description",
+        r"particulars",
+        r"details",
+        r"remarks",
+        r"transaction remarks",
+        r"^memo$",
+        r"^payee",
+        r"merchant",
+    ],
     "ref": [r"ref", r"chq", r"cheque", r"utr"],
-    "debit": [r"debit", r"withdrawal", r"^dr\b", r"withdrawal amt", r"debit amount"],
-    "credit": [r"credit", r"deposit", r"^cr\b", r"deposit amt", r"credit amount"],
+    "debit": [
+        r"debit",
+        r"withdrawal",
+        r"^dr\b",
+        r"withdrawal amt",
+        r"debit amount",
+        r"money out",
+        r"paid out",
+        r"^withdrawals?",
+    ],
+    "credit": [
+        r"credit",
+        r"deposit",
+        r"^cr\b",
+        r"deposit amt",
+        r"credit amount",
+        r"money in",
+        r"paid in",
+        r"^deposits?",
+    ],
     "amount": [r"^amount", r"txn amount", r"transaction amount"],
     "drcr": [r"dr\s*/\s*cr", r"cr\s*/\s*dr", r"^type$", r"debit/credit"],
     "balance": [r"balance", r"closing bal"],
@@ -126,16 +162,18 @@ def find_header(rows):
 
 
 def _amt(v):
-    v = (v or "").replace("₹", "").replace("INR", "").strip()
+    """'1,234.56' / '₹1,234.56 Dr' / '$12.50' / 'C$ 1,000' / '(45.00)' -> positive minor units."""
+    v = re.sub(r"(?i)\b(cr|dr|inr|cad|usd|gbp|eur|aed|sgd)\b|[₹$£€()]|CA|US|Rs\.?", "", v or "").strip()
+    v = v.replace(" ", "")
     if v in ("", "-", "0", "0.00", "0.0"):
         return 0
-    return abs(to_paise(v.replace("Cr", "").replace("Dr", "").replace("CR", "").replace("DR", "").strip()))
+    return abs(to_paise(v))
 
 
-def parse_tabular(kind: str, data: bytes, source: str) -> ParsedStatement:
+def parse_tabular(kind: str, data: bytes, source: str, liability: bool = False) -> ParsedStatement:
     rows = read_rows(kind, data)
     hi, c = find_header(rows)
-    st = ParsedStatement(source=source)
+    st = ParsedStatement(source=source, liability=liability)
     out = []
     for r in rows[hi + 1 :]:
         if len(r) <= max(c.values()):
@@ -155,17 +193,23 @@ def parse_tabular(kind: str, data: bytes, source: str) -> ParsedStatement:
             raw = r[c["amount"]]
             amount = _amt(raw)
             flag = (r[c["drcr"]] if "drcr" in c else raw).upper()
-            direction = "out" if ("DR" in flag or "D" == flag.strip() or raw.strip().startswith("-")) else "in"
+            negative = raw.strip().startswith(("-", "(")) or "-" in raw.strip()[:3]
+            if "drcr" in c:
+                direction = "out" if ("DR" in flag or "D" == flag.strip() or "DEBIT" in flag) else "in"
+            elif liability:  # card exports: purchases positive, payments negative (or marked Cr)
+                direction = "in" if (negative or "CR" in flag) else "out"
+            else:
+                direction = "out" if ("DR" in flag or negative) else "in"
         if amount == 0:
             continue
         bal = None
         if "balance" in c and r[c["balance"]].strip():
             b = r[c["balance"]].strip()
             try:
-                bal = to_paise(b.replace("Cr", "").replace("CR", "").replace("Dr", "").replace("DR", "").strip())
-                if b.upper().endswith("DR"):
+                bal = _amt(b)
+                if b.upper().endswith("DR") or b.startswith(("-", "(")) or "-" in b[:3]:
                     bal = -bal
-            except ValueError:
+            except (ValueError, ArithmeticError):
                 bal = None
         vd = None
         if "value_date" in c:
@@ -192,11 +236,10 @@ def parse_tabular(kind: str, data: bytes, source: str) -> ParsedStatement:
         st.period_from, st.period_to = out[0].date, out[-1].date
         first = out[0]
         if first.balance_paise is not None:
-            st.opening_paise = first.balance_paise - (
-                first.amount_paise if first.direction == "in" else -first.amount_paise
-            )
+            up = first.direction == ("out" if liability else "in")
+            st.opening_paise = first.balance_paise - (first.amount_paise if up else -first.amount_paise)
             st.closing_paise = out[-1].balance_paise
-        else:
+        elif not liability:
             st.warnings.append("No balance column: opening/closing balances can't be checked for this file.")
     st.validate()
     return st

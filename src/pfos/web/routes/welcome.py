@@ -15,8 +15,11 @@ from pfos import settings_store
 from pfos.db.ledger_tables import EntryRow
 from pfos.db.models import Account, Transaction
 from pfos.db.session import session_scope
+from pfos.domain.money import to_paise
+from pfos.ledger.fx import CURRENCIES
 from pfos.legacy import v0
 from pfos.people import service as people
+from pfos.services import fx as fx_rates
 from pfos.services import onboarding as ob
 from pfos.store import ledger as store
 from pfos.tagging import ai, engine
@@ -71,6 +74,8 @@ def accounts_page(request: Request, msg: str = ""):
             {
                 "picker": ob.picker(s),
                 "kinds": ob.KINDS,
+                "currencies": CURRENCIES,
+                "rates": {c: settings_store.get(f"fx:{c}", "") for c in CURRENCIES},
                 "msg": msg,
                 "n_have": s.scalar(select(func.count()).select_from(Account)) or 0,
             },
@@ -81,7 +86,39 @@ def accounts_page(request: Request, msg: str = ""):
 async def accounts_save(request: Request):
     f = await request.form()
     keys = f.getlist("pick")
-    others = [(str(f.get(f"other_name_{i}", "")), str(f.get(f"other_kind_{i}", ""))) for i in range(3)]
+    others, problems = [], []
+    for i in range(40):
+        name = str(f.get(f"o_name_{i}", "")).strip()
+        if not name:
+            continue
+        typed = f.get(f"o_how_{i}") == "typed"
+        value, as_of = 0, None
+        if typed:
+            try:
+                value = to_paise(str(f.get(f"o_value_{i}", "0")).replace(",", "").strip() or "0")
+                as_of = date.fromisoformat(str(f.get(f"o_date_{i}") or date.today().isoformat()))
+            except (ValueError, ArithmeticError):
+                problems.append(f"{name}: enter the value as a number, like 250000.")
+                continue
+        others.append(
+            ob.Other(
+                name=name,
+                kind=str(f.get(f"o_kind_{i}", "bank")),
+                currency=str(f.get(f"o_cur_{i}", "INR")),
+                typed=typed,
+                value_minor=value,
+                as_of=as_of,
+                institution=str(f.get(f"o_inst_{i}", "")),
+            )
+        )
+    for cur in {o.currency for o in others if o.currency != "INR"}:
+        text = str(f.get(f"rate_{cur}", "")).strip()
+        try:
+            fx_rates.set_rate(cur, text)
+        except ValueError:
+            problems.append(f"Enter how many rupees one {cur} is worth (for example 61.20).")
+    if problems:
+        return _go("/welcome/accounts", " ".join(problems))
     with session_scope() as s:
         n = ob.create_accounts(s, keys, others)
         total = s.scalar(select(func.count()).select_from(Account)) or 0

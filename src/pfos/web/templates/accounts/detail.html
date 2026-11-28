@@ -20,15 +20,14 @@
   {% if a.linked_account %}<div class="card stat"><div class="label">Backed by</div><div class="value small-value"><a href="/accounts/{{ a.linked_account.id }}">{{ a.linked_account.name }}</a></div></div>{% endif %}
 </section>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
-{% if a.kind in ('investment', 'crypto') %}
+{% if a.kind in ('investment', 'crypto') or a.source_parser == 'manual' %}
 <section class="card">
-  <h2>Match platform value</h2>
-  <p class="muted small">Type the <strong>invested</strong> amount your app shows (INDmoney / CoinDCX — not current value). One adjustment
-    for the difference is added on that date, labelled, so the account matches. Don't use Edit › opening balance for this.</p>
+  <h2>{{ 'Update the value' if a.source_parser == 'manual' else 'Match platform value' }}</h2>
+  <p class="muted small">{% if a.source_parser == 'manual' %}Type what this account holds now{% if a.currency != 'INR' %} in {{ a.currency }}{% endif %}. One entry for the difference is added on that date{% if a.kind not in ('investment', 'crypto', 'fd') %}, and the Inbox asks what it was{% endif %}.{% else %}Type the <strong>invested</strong> amount your app shows (not current value). One adjustment for the difference is added on that date, labelled, so the account matches.{% endif %}</p>
   <form method="post" action="/accounts/{{ a.id }}/reconcile" class="inline">
-    <label>Invested (₹) <input name="amount" inputmode="decimal" required placeholder="e.g. 583134.71"></label>
+    <label>{{ 'Value now' if a.source_parser == 'manual' else 'Invested' }} ({{ a.currency or 'INR' }}) <input name="amount" inputmode="decimal" required placeholder="e.g. 583134.71"></label>
     <label>On <input type="date" name="on" value="{{ today }}"></label>
-    <button type="submit">Match</button>
+    <button type="submit">{{ 'Update' if a.source_parser == 'manual' else 'Match' }}</button>
   </form>
 </section>
 {% endif %}

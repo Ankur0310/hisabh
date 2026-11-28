@@ -16,14 +16,33 @@ def test_new_person_walks_the_whole_journey(client):
 
     page = client.get("/welcome/accounts")
     assert page.status_code == 200 and "Where is your money?" in page.text
-    assert "reads PDF" in page.text and "CSV or Excel export" in page.text
-    r = client.post(
-        "/welcome/accounts", data={"pick": ["sbi", "mf"], "other_name_0": "Yes Bank savings", "other_kind_0": "bank"}
+    assert (
+        "reads its PDF" in page.text and "PDF, CSV or Excel" in page.text and "Any other account, anywhere" in page.text
     )
-    assert r.status_code == 200 and "Add your statements" in r.text and "Added 3 accounts" in r.text
+    r = client.post(
+        "/welcome/accounts",
+        data={
+            "pick": ["sbi", "mf"],
+            "o_name_0": "UCO savings",
+            "o_kind_0": "bank",
+            "o_cur_0": "INR",
+            "o_how_0": "statements",
+            "o_name_1": "TD chequing",
+            "o_kind_1": "bank",
+            "o_cur_1": "CAD",
+            "o_how_1": "typed",
+            "o_value_1": "2,500.00",
+            "o_date_1": "2026-11-01",
+            "rate_CAD": "61.20",
+        },
+    )
+    assert r.status_code == 200 and "Add your statements" in r.text and "Added 4 accounts" in r.text
     with session_scope() as s:
         accts = {a.name: a for a in s.scalars(select(Account))}
-        assert set(accts) == {"SBI savings", "Mutual funds", "Yes Bank savings"}
+        assert set(accts) == {"SBI savings", "Mutual funds", "UCO savings", "TD chequing"}
+        assert accts["UCO savings"].source_parser == "generic_bank"  # any bank: the general reader
+        td = accts["TD chequing"]
+        assert (td.currency, td.source_parser, td.opening_balance_paise) == ("CAD", "manual", 2500_00)
         assert accts["SBI savings"].source_parser == "sbi_bank" and accts["Mutual funds"].asset_class == "mutual_funds"
         sbi = accts["SBI savings"].id
         bid = svc.open_batch(s, "initial").id
@@ -50,7 +69,8 @@ def test_new_person_walks_the_whole_journey(client):
 
     r = client.post("/welcome/people", data={"then": "next"})
     assert r.url.path == "/welcome/done" and "Your statement" in r.text
-    assert "3 of 3" in r.text  # every account balance matches its statement
+    assert "4 of 4" in r.text  # every account balance matches its statement, the Canadian one in dollars
+    assert "C$2,500.00" in r.text
     assert "Account balances match your statements" in r.text and "Family" in r.text
     r = client.post("/welcome/finish")
     assert r.url.path == "/" and "You have" in r.text and "Hello, Neha Sharma" in r.text

@@ -6,6 +6,7 @@ as done, so existing data is never pushed back through it.
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -15,6 +16,7 @@ from pfos import settings_store
 from pfos.db.ledger_tables import RelationRow, RoutingRuleRow
 from pfos.db.models import Account, Category, Rule, Transaction
 from pfos.importers import registry
+from pfos.ledger.fx import CURRENCIES
 from pfos.tagging import learned
 
 STEPS = [
@@ -70,19 +72,19 @@ PRESETS = [
         "hdfc",
         "Bank accounts",
         "HDFC Bank",
-        dict(name="HDFC savings", kind="bank", institution="HDFC Bank", source_parser=""),
+        dict(name="HDFC savings", kind="bank", institution="HDFC Bank", source_parser="generic_bank"),
     ),
     (
         "icici",
         "Bank accounts",
         "ICICI Bank",
-        dict(name="ICICI savings", kind="bank", institution="ICICI Bank", source_parser=""),
+        dict(name="ICICI savings", kind="bank", institution="ICICI Bank", source_parser="generic_bank"),
     ),
     (
         "axis",
         "Bank accounts",
         "Axis Bank",
-        dict(name="Axis savings", kind="bank", institution="Axis Bank", source_parser=""),
+        dict(name="Axis savings", kind="bank", institution="Axis Bank", source_parser="generic_bank"),
     ),
     (
         "sbicard",
@@ -106,19 +108,19 @@ PRESETS = [
         "hdfccard",
         "Credit cards",
         "HDFC credit card",
-        dict(name="HDFC credit card", kind="credit_card", institution="HDFC Bank", source_parser=""),
+        dict(name="HDFC credit card", kind="credit_card", institution="HDFC Bank", source_parser="generic_card"),
     ),
     (
         "icicicard",
         "Credit cards",
         "ICICI credit card",
-        dict(name="ICICI credit card", kind="credit_card", institution="ICICI Bank", source_parser=""),
+        dict(name="ICICI credit card", kind="credit_card", institution="ICICI Bank", source_parser="generic_card"),
     ),
     (
         "axiscard",
         "Credit cards",
         "Axis credit card",
-        dict(name="Axis credit card", kind="credit_card", institution="Axis Bank", source_parser=""),
+        dict(name="Axis credit card", kind="credit_card", institution="Axis Bank", source_parser="generic_card"),
     ),
     (
         "indstocks",
@@ -149,14 +151,20 @@ PRESETS = [
         "Stocks",
         "Zerodha",
         dict(
-            name="Zerodha stocks", kind="investment", institution="Zerodha", source_parser="", asset_class="in_stocks"
+            name="Zerodha stocks",
+            kind="investment",
+            institution="Zerodha",
+            source_parser="manual",
+            asset_class="in_stocks",
         ),
     ),
     (
         "groww",
         "Stocks",
         "Groww",
-        dict(name="Groww stocks", kind="investment", institution="Groww", source_parser="", asset_class="in_stocks"),
+        dict(
+            name="Groww stocks", kind="investment", institution="Groww", source_parser="manual", asset_class="in_stocks"
+        ),
     ),
     (
         "mf",
@@ -180,18 +188,18 @@ PRESETS = [
         "bonds",
         "Bonds and fixed deposits",
         "Bonds (value typed in by you)",
-        dict(name="Bonds", kind="investment", institution="", source_parser="", asset_class="bonds"),
+        dict(name="Bonds", kind="investment", institution="", source_parser="manual", asset_class="bonds"),
     ),
     (
         "fd",
         "Bonds and fixed deposits",
         "Fixed deposit",
-        dict(name="Fixed deposit", kind="fd", institution="", source_parser=""),
+        dict(name="Fixed deposit", kind="fd", institution="", source_parser="manual"),
     ),
-    ("cash", "Cash", "Cash I spend", dict(name="Cash", kind="cash", institution="", source_parser="")),
+    ("cash", "Cash", "Cash I spend", dict(name="Cash", kind="cash", institution="", source_parser="manual")),
 ]
 GROUPS = list(dict.fromkeys(g for _, g, _, _ in PRESETS))
-KINDS = {
+KINDS = {  # what a typed-in account can be
     "bank": "Bank account",
     "credit_card": "Credit card",
     "investment": "Investment",
@@ -201,36 +209,63 @@ KINDS = {
 }
 
 
-def reads_pdf(fields: dict) -> bool:
-    return bool(fields.get("source_parser")) and registry.is_supported(fields["source_parser"])
+def how(fields: dict) -> str:
+    """How this account's data comes in, in plain words."""
+    src = fields.get("source_parser") or ""
+    if src == registry.MANUAL or not src:
+        return "you type the value"
+    if src in registry.GENERIC:
+        return "PDF, CSV or Excel"
+    return "reads its PDF"
 
 
 def picker(s) -> list:
-    """[(group, [(key, label, fields, reads_pdf, already_added)])] for the accounts step."""
+    """[(group, [(key, label, fields, how, already_added)])] for the accounts step."""
     have = {a.name for a in s.scalars(select(Account))}
     out = []
     for g in GROUPS:
-        out.append((g, [(k, lab, f, reads_pdf(f), f["name"] in have) for k, gg, lab, f in PRESETS if gg == g]))
+        out.append((g, [(k, lab, f, how(f), f["name"] in have) for k, gg, lab, f in PRESETS if gg == g]))
     return out
 
 
-def create_accounts(s, keys, others=(), start: date | None = None) -> int:
-    """Create the picked accounts (skips names that exist). others = [(name, kind)]. Returns how many."""
+@dataclass
+class Other:
+    """An account typed in by hand: any bank, card or investment, in any currency."""
+
+    name: str
+    kind: str
+    currency: str = "INR"
+    typed: bool = False  # True: no statements, the owner types the balance or value
+    value_minor: int = 0
+    as_of: date | None = None
+    institution: str = ""
+
+
+def create_accounts(s, keys, others: list[Other] | None = None, start: date | None = None) -> int:
+    """Create the picked accounts (skips names that exist). Returns how many."""
     start = start or date(date.today().year - 1, 4, 1)  # opening balances come from the first statement
     have = {a.name for a in s.scalars(select(Account))}
     top = s.scalar(select(func.max(Account.sort_order))) or 0
     n = 0
-    specs = [f for k, _, _, f in PRESETS if k in set(keys)]
-    specs += [
-        dict(name=name.strip()[:100], kind=kind, institution="", source_parser="")
-        for name, kind in others
-        if name.strip() and kind in KINDS
-    ]
-    for f in specs:
+    specs = [(dict(f), start) for k, _, _, f in PRESETS if k in set(keys)]
+    for o in others or []:
+        if not o.name.strip() or o.kind not in KINDS:
+            continue
+        f: dict = dict(
+            name=o.name.strip()[:100],
+            kind=o.kind,
+            institution=o.institution.strip()[:100],
+            currency=o.currency if o.currency in CURRENCIES else "INR",
+            source_parser=registry.MANUAL if o.typed else registry.default_source(o.kind),
+        )
+        if o.typed:
+            f["opening_balance_paise"] = o.value_minor
+        specs.append((f, (o.as_of or date.today()) if o.typed else start))
+    for f, opened in specs:
         if f["name"] in have:
             continue
         top += 1
-        s.add(Account(opening_date=start, sort_order=top, **f))
+        s.add(Account(opening_date=opened, sort_order=top, **f))
         have.add(f["name"])
         n += 1
     s.flush()

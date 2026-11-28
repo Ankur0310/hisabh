@@ -26,10 +26,12 @@ from sqlalchemy.orm import Session
 from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
 from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.domain.calculations import account_balance
+from pfos.ledger import fx
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
 from pfos.match import funding, shares, waiting
 from pfos.people import service as people
+from pfos.services import fx as fx_rates
 from pfos.store import ledger as store
 from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
 from pfos.tagging.counterparty import extract
@@ -136,10 +138,36 @@ def _owner_check(s: Session):
     return lambda payee: bool(aliases) and is_owner_payee(payee, aliases)
 
 
-def _posting(code: str, t: Transaction, line_id: int | None) -> Posting:
+Money = tuple[str, int]  # (currency, rupees per unit x 1,000,000)
+INR: Money = ("INR", fx.MICRO)
+
+
+def _account_money(a: Account) -> Money:
+    """An account's currency and the owner's rate for it (1 for rupees; 1 when no rate is set yet)."""
+    cur = getattr(a, "currency", "INR") or "INR"
+    if cur == "INR":
+        return INR
+    return cur, fx_rates.rate_micro(cur) or fx.MICRO
+
+
+def _money_posting(
+    code: str,
+    minor: int,
+    money: Money,
+    status: PostingStatus = PostingStatus.CONFIRMED,
+    statement_line_id: int | None = None,
+    memo: str = "",
+) -> Posting:
+    cur, rate = money
+    if cur == "INR":
+        return Posting(code, minor, status, statement_line_id, memo=memo)
+    return Posting(code, fx.to_inr(minor, rate), status, statement_line_id, cur, minor, rate, memo=memo)
+
+
+def _posting(code: str, t: Transaction, line_id: int | None, money: Money = INR) -> Posting:
     amount = t.amount_paise if t.direction == "in" else -t.amount_paise
     status = PostingStatus.EXPECTED if t.tag_source in MIRRORS else PostingStatus.CONFIRMED
-    return Posting(code, amount, status, line_id, memo=f"v0:{t.id}")
+    return _money_posting(code, amount, money, status=status, statement_line_id=line_id, memo=f"v0:{t.id}")
 
 
 def convert(s: Session) -> Report:
@@ -169,15 +197,17 @@ def convert(s: Session) -> Report:
         cat_codes[c.id] = code
 
     # Opening balances (V0 stores cards as amount owed, so flip to debit-positive).
+    money = {a.id: _account_money(a) for a in accounts.values()}
     for a in accounts.values():
         if a.opening_balance_paise:
             raw = -a.opening_balance_paise if a.kind == "credit_card" else a.opening_balance_paise
+            main_p = _money_posting(codes[a.id], raw, money[a.id])
             store.save_entry(
                 s,
                 Entry(
                     a.opening_date or date(1970, 1, 1),
                     f"Opening balance: {a.name}",
-                    (Posting(codes[a.id], raw), Posting("Equity:Opening", -raw)),
+                    (main_p, Posting("Equity:Opening", -main_p.amount_paise)),
                     source="system",
                 ),
             )
@@ -220,7 +250,7 @@ def convert(s: Session) -> Report:
         rep.by_type[t.txn_type] += 1
         pair = groups.get(t.transfer_group_id or "", [])
         if len(pair) == 2 and all(x.id not in done for x in pair):
-            p1, p2 = (_posting(codes[x.account_id], x, line_of.get(x.id)) for x in pair)
+            p1, p2 = (_posting(codes[x.account_id], x, line_of.get(x.id), money[x.account_id]) for x in pair)
             if p1.amount_paise + p2.amount_paise == 0 and pair[0].account_id != pair[1].account_id:
                 e = Entry(min(x.date for x in pair), (pair[0].raw_narration or "Transfer")[:200], (p1, p2), "statement")
                 store.save_entry(s, e)
@@ -229,7 +259,7 @@ def convert(s: Session) -> Report:
                 rep.transfer_pairs += 1
                 rep.expected_postings += sum(p.status is PostingStatus.EXPECTED for p in (p1, p2))
                 continue
-        main = _posting(codes[t.account_id], t, line_of.get(t.id))
+        main = _posting(codes[t.account_id], t, line_of.get(t.id), money[t.account_id])
         other = counter_account(t, cat_codes)
         memo = f"v0:{t.id} {t.txn_type}"
         if t.txn_type in people.LENDING and (
@@ -306,9 +336,19 @@ def parity(s: Session) -> list[Parity]:
     """V0 balance vs ledger balance for every V0 account, both as V0 shows them."""
     txns = list(s.scalars(select(Transaction)))
     bal = store.account_balances(s)
+    foreign = dict(
+        s.execute(
+            select(LedgerAccountRow.code, func.sum(PostingRow.foreign_amount_minor))
+            .join(PostingRow, PostingRow.account_id == LedgerAccountRow.id)
+            .where(PostingRow.currency != "INR")
+            .group_by(LedgerAccountRow.code)
+        )
+        .tuples()
+        .all()
+    )
     out = []
     for a in s.scalars(select(Account)):
-        raw = bal.get(account_code(a), 0)
+        raw = bal.get(account_code(a), 0) if (a.currency or "INR") == "INR" else int(foreign.get(account_code(a)) or 0)
         shown = -raw if a.kind == "credit_card" else raw
         out.append(Parity(a.name, account_balance(a, txns), shown))
     return out
@@ -328,11 +368,12 @@ def legacy_rows_converted(s: Session) -> tuple[int, int]:
 def category_parity(s: Session) -> tuple[int, int]:
     """(category x month cells, cells where V0 and the ledger agree) for income, expense, fee, refund."""
     v0: dict[tuple[int, str], int] = defaultdict(int)
+    money = {a.id: _account_money(a) for a in s.scalars(select(Account))}
     for t in s.scalars(select(Transaction).where(Transaction.txn_type.in_(("income", "expense", "fee", "refund")))):
         if t.category_id is not None:
-            v0[(t.category_id, t.date.strftime("%Y-%m"))] += (
-                -t.amount_paise if t.txn_type == "refund" else t.amount_paise
-            )
+            cur, rate = money.get(t.account_id, INR)
+            amt = t.amount_paise if cur == "INR" else fx.to_inr(t.amount_paise, rate)
+            v0[(t.category_id, t.date.strftime("%Y-%m"))] += -amt if t.txn_type == "refund" else amt
     led: dict[tuple[int, str], int] = defaultdict(int)
     q = (
         select(

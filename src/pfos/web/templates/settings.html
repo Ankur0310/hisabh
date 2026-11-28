@@ -18,6 +18,16 @@
   </dl>
 </section>
 <section class="card">
+  <h2>Exchange rates</h2>
+  <p class="muted small">For accounts in other currencies. Their amounts stay in their own currency; totals show in rupees at these rates.</p>
+  <form method="post" action="/settings/rates" class="stack">
+    <div class="form-grid">
+      {% for c, v in rates.items() %}<label>Rupees for 1 {{ c }}<input name="rate_{{ c }}" value="{{ v }}" inputmode="decimal" placeholder="not used"></label>{% endfor %}
+    </div>
+    <div><button type="submit">Save rates</button></div>
+  </form>
+</section>
+<section class="card">
   <h2>Saved statement passwords</h2>
   <p class="muted">Stored encrypted with a key made from your PIN; usable only while the app is unlocked.</p>
   {% if pw_counts %}

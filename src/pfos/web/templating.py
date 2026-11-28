@@ -14,6 +14,19 @@ templates.env.filters["inr0"] = lambda paise: format_inr(
 )
 templates.env.globals["BRAND"] = config.BRAND
 
+
+def _money(minor: int, currency: str = "INR") -> str:
+    """An amount in its own currency: rupees with Indian grouping, others like C$1,234.56."""
+    from pfos.ledger.fx import fmt
+
+    if not currency or currency == "INR":
+        return templates.env.filters["inr0"](minor)
+    return fmt(minor, currency)
+
+
+templates.env.filters["money"] = _money
+templates.env.globals["BRAND"] = config.BRAND
+
 STATIC = Path(__file__).resolve().parent / "static"
 
 

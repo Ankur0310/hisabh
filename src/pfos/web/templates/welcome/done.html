@@ -37,7 +37,7 @@
   <section class="card">
     <h2>Your accounts now</h2>
     {% set quiet = st.accounts|selectattr('as_of', 'none')|selectattr('balance_paise', 'equalto', 0)|map(attribute='name')|list %}
-    <ul class="lines">{% for a in st.accounts if a.name not in quiet %}<li><span>{{ a.name }}</span><span class="amt {{ 'neg' if a.is_liability and a.balance_paise > 0 }}">{{ a.balance_paise|inr0 }}{% if a.is_liability and a.balance_paise > 0 %} due{% endif %}</span></li>{% endfor %}
+    <ul class="lines">{% for a in st.accounts if a.name not in quiet %}<li><span>{{ a.name }}{% if a.currency != 'INR' %}<span class="sub">about {{ a.balance_paise|inr0 }} at your rate</span>{% endif %}</span><span class="amt {{ 'neg' if a.is_liability and a.balance_paise > 0 }}">{{ a.own_minor|money(a.currency) }}{% if a.is_liability and a.balance_paise > 0 %} due{% endif %}</span></li>{% endfor %}
       {% if st.owed %}<li><span>Friends owe you</span><span class="amt pos">{{ st.owed|inr0 }}</span></li>{% endif %}
       {% if st.owe %}<li><span>You owe friends</span><span class="amt neg">{{ st.owe|inr0 }}</span></li>{% endif %}
     </ul>

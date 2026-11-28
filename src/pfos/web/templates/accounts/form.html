@@ -11,7 +11,13 @@
     </select></label>
   <label>Institution <input name="institution" value="{{ v.institution or '' }}" placeholder="SBI, Kotak, INDmoney…"></label>
   <label>Last 4 digits <input placeholder="optional, never the full number" name="last4" value="{{ v.last4 or '' }}" maxlength="4" inputmode="numeric"></label>
-  <label><span id="opening-label">Opening balance (₹)</span><input name="opening_balance" value="{{ v.opening_balance or '0' }}" inputmode="decimal"></label>
+  <label>Currency
+    <select name="currency">{% for c in currencies %}<option value="{{ c }}" {% if (v.currency or 'INR') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label>Statements come as
+    <select name="source_parser">
+      {% for k, label in readers %}<option value="{{ k }}" {% if v.source_parser == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label><span id="opening-label">Opening balance</span><input name="opening_balance" value="{{ v.opening_balance or '0' }}" inputmode="decimal"></label>
   <label>As on date <input type="date" name="opening_date" value="{{ v.opening_date or today }}" required></label>
 
   <fieldset class="only-card full">

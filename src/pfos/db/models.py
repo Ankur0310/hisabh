@@ -43,6 +43,7 @@ class Account(Timestamps, Base):
     due_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     linked_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
     asset_class: Mapped[str] = mapped_column(String(30), default="")
+    currency: Mapped[str] = mapped_column(String(3), default="INR")  # amounts are in this currency's minor units
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 

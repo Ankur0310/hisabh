@@ -13,9 +13,11 @@ from pfos.db.models import Category, ImportBatch, SavedPassword, Transaction
 from pfos.db.session import session_scope
 from pfos.domain import calculations as calc
 from pfos.domain.types import LIABILITY_KINDS
+from pfos.ledger import fx
 from pfos.people import service as people
 from pfos.services import accounts as acct_svc
 from pfos.services import backup as backup_svc
+from pfos.services import fx as fx_rates
 from pfos.services import imports as import_svc
 from pfos.services import vault
 from pfos.views import ledger_view as lv
@@ -37,11 +39,15 @@ def _v0_today(s, start, end):
     lines = []
     for a in accts:
         liab = a.kind in LIABILITY_KINDS
+        cur = a.currency or "INR"
+        rate = fx_rates.rate_micro(cur) or fx.MICRO
         lines.append(
             dict(
                 name=a.name,
                 group=V0_GROUP.get(a.kind, "Investments"),
-                balance=bal[a.id],
+                currency=cur,
+                own=bal[a.id],
+                balance=bal[a.id] if cur == "INR" else fx.to_inr(bal[a.id], rate),
                 is_liability=liab,
                 as_of=(cov.get(a.id) or {}).get("to"),
                 href=f"/accounts/{a.id}",
@@ -88,6 +94,8 @@ def _ledger_today(s, start, end):
                 balance=a.balance_paise,
                 is_liability=a.is_liability,
                 as_of=a.as_of,
+                currency=a.currency,
+                own=a.own_minor,
                 href="/money?acct=" + quote(a.code),
             )
             for a in accts
@@ -186,6 +194,7 @@ def settings_page(request: Request, msg: str = "", error: str = ""):
                 "pw_counts": counts,
                 "n_txn": s.scalar(select(func.count()).select_from(Transaction)),
                 "backups": [p.name for p in backup_svc.list_backups()][:30],
+                "rates": {c: settings_store.get(f"fx:{c}", "") for c in fx.CURRENCIES if c != "INR"},
             },
         )
 
@@ -231,3 +240,19 @@ def change_pin(request: Request, current: str = Form(...), pin: str = Form(...),
         vault.rekey(current, pin, list(s.scalars(select(SavedPassword))))
     settings_store.set("pin_hash", security.hash_pin(pin))
     return RedirectResponse("/settings?msg=PIN+changed.", status_code=303)
+
+
+@router.post("/settings/rates")
+async def save_rates(request: Request):
+    f = await request.form()
+    bad = []
+    for c in fx.CURRENCIES:
+        text = str(f.get(f"rate_{c}", "")).strip()
+        if c == "INR" or not text:
+            continue
+        try:
+            fx_rates.set_rate(c, text)
+        except ValueError:
+            bad.append(c)
+    msg = f"Check the rate for {', '.join(bad)}." if bad else "Exchange rates saved. They apply to totals from now on."
+    return RedirectResponse("/settings?" + ("error=" if bad else "msg=") + msg.replace(" ", "+"), status_code=303)

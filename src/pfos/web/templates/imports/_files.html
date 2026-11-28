@@ -5,11 +5,18 @@
   <div class="bucket">
     <div class="row-between">
       <div><strong>{{ a.name }}</strong>
-        {% if supported[a.id] %}<span class="badge ok">reads PDF</span>{% else %}<span class="badge">CSV or Excel export</span>{% endif %}</div>
+        {% if a.source_parser == 'manual' %}<span class="badge">value typed by you</span>
+        {% elif a.source_parser in ('generic_bank', 'generic_card', '') %}<span class="badge ok">general reader: PDF, CSV or Excel</span>
+        {% elif supported[a.id] %}<span class="badge ok">reads its PDF</span>{% else %}<span class="badge">CSV or Excel export</span>{% endif %}
+        {% if a.currency and a.currency != 'INR' %}<span class="badge">{{ a.currency }}</span>{% endif %}</div>
+      {% if a.source_parser == 'manual' %}
+      <span class="muted small">No statements needed. Update its value any time on the account's page.</span>
+      {% else %}
       <form method="post" action="/import/batch/{{ b.id }}/upload/{{ a.id }}" enctype="multipart/form-data" class="inline upload">
-        <input type="file" name="files" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,.html" required>
+        <label><span class="sr">Statement files for {{ a.name }}</span><input type="file" name="files" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,.html" required></label>
         <button type="submit">Add files</button>
       </form>
+      {% endif %}
     </div>
     {% if files.get(a.id) %}
     <table class="table compact files">

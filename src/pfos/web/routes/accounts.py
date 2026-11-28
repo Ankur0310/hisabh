@@ -12,9 +12,18 @@ from pfos.db.models import Account, ImportFile, Transaction
 from pfos.db.session import session_scope
 from pfos.domain.money import format_inr, to_paise
 from pfos.domain.types import ACCOUNT_KINDS, ASSET_CLASSES, LIABILITY_KINDS, signed_effect
+from pfos.importers import registry
+from pfos.ledger.fx import CURRENCIES
 from pfos.services import accounts as svc
 from pfos.web import forms
 from pfos.web.templating import templates
+
+READERS = [
+    "generic_bank",
+    "generic_card",
+    *sorted(set(registry.LABELS) - {"generic_bank", "generic_card", "manual"}),
+    "manual",
+]
 
 router = APIRouter(prefix="/accounts")
 
@@ -77,6 +86,8 @@ def _form_ctx(request, account, error=None, values=None):
             "asset_classes": ASSET_CLASSES,
             "fds": fds,
             "today": history_start().isoformat(),
+            "currencies": list(CURRENCIES),
+            "readers": [(k, registry.LABELS[k]) for k in READERS],
         },
         status_code=400 if error else 200,
     )
@@ -95,6 +106,8 @@ def _values_from_account(a: Account) -> dict:
         due_day=a.due_day or "",
         linked_account_id=a.linked_account_id or "",
         asset_class=a.asset_class,
+        currency=a.currency or "INR",
+        source_parser=a.source_parser or registry.default_source(a.kind),
     )
 
 
@@ -122,6 +135,10 @@ def _apply(s, a: Account, f) -> None:
     a.due_day = forms.day_of_month(f.get("due_day", ""), "Due day") if is_card else None
     a.linked_account_id = forms.optional_int(f.get("linked_account_id", "")) if is_card else None
     a.asset_class = f.get("asset_class", "") if kind in ("investment", "crypto") else ""
+    cur = f.get("currency") or "INR"
+    a.currency = cur if cur in CURRENCIES else "INR"
+    src = f.get("source_parser") or ""
+    a.source_parser = src if src in registry.LABELS else registry.default_source(kind)
 
 
 @router.get("/new")
@@ -188,8 +205,9 @@ async def reconcile(request: Request, account_id: int):
         return RedirectResponse(f"/accounts/{account_id}?msg=Enter+a+valid+amount+and+date", status_code=303)
     with session_scope() as s:
         a = s.get(Account, account_id)
-        if not a or a.kind not in ("investment", "crypto"):
+        if not a or (a.kind not in ("investment", "crypto") and a.source_parser != "manual"):
             return RedirectResponse("/accounts", status_code=303)
+        invest = a.kind in ("investment", "crypto", "fd")
         txns = list(s.scalars(select(Transaction).where(Transaction.account_id == a.id, Transaction.date <= on)))
         bal = a.opening_balance_paise + sum(signed_effect(a.kind, t.direction, t.amount_paise) for t in txns)
         diff = target - bal
@@ -200,15 +218,25 @@ async def reconcile(request: Request, account_id: int):
                     date=on,
                     amount_paise=abs(diff),
                     direction="in" if diff > 0 else "out",
-                    txn_type="investment" if diff > 0 else "investment_withdrawal",
-                    raw_narration=f"Matched to platform invested value {format_inr(target)} on {on:%d %b %Y}",
+                    txn_type=("investment" if diff > 0 else "investment_withdrawal") if invest else "unclassified",
+                    raw_narration=f"Value set to {target / 100:,.2f} {a.currency or 'INR'} on {on:%d %b %Y}"
+                    if a.source_parser == "manual"
+                    else f"Matched to platform invested value {format_inr(target)} on {on:%d %b %Y}",
                     description="",
                     tag_source="reconcile",
                     review_status="reviewed",
                     note="Adjustment: profit already booked on sales, shares not in your reports, charges",
                 )
             )
-        msg = f"Matched: adjustment of {format_inr(diff)} added." if diff else "Already matches."
+        msg = (
+            (
+                f"Updated: a change of {diff / 100:,.2f} {a.currency or 'INR'} added."
+                if a.source_parser == "manual"
+                else f"Matched: adjustment of {format_inr(diff)} added."
+            )
+            if diff
+            else "Already matches."
+        )
     return RedirectResponse(f"/accounts/{account_id}?msg={quote(msg)}", status_code=303)
 
 

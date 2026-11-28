@@ -12,7 +12,7 @@
       <div class="pickable">
         {% for a in accs %}
         <a class="pick{% if cur and a.code == cur.code %} on{% endif %}" href="/money?acct={{ a.code|urlencode }}"{% if cur and a.code == cur.code %} aria-current="true"{% endif %}>
-          <span>{{ a.name }}</span><span class="amt {{ 'neg' if a.is_liability and a.balance_paise > 0 }}">{{ a.balance_paise|inr0 }}{% if a.is_liability and a.balance_paise > 0 %} due{% endif %}</span>
+          <span>{{ a.name }}</span><span class="amt {{ 'neg' if a.is_liability and a.balance_paise > 0 }}"{% if a.currency != 'INR' %} title="{{ a.balance_paise|inr0 }} at your rate"{% endif %}>{{ a.own_minor|money(a.currency) }}{% if a.is_liability and a.balance_paise > 0 %} due{% endif %}</span>
         </a>
         {% endfor %}
       </div>
@@ -27,8 +27,8 @@
     <div class="pad row-between" style="align-items: flex-end; margin-bottom: 16px">
       <div><h2 style="font-size: 1.8rem; font-stretch: 88%; margin: 0">{{ cur.name }}</h2>
         <div class="muted">{% if cur.as_of %}Statement till {{ cur.as_of.strftime('%d %b %Y') }}{% else %}{{ cur.group }}{% endif %}</div></div>
-      <div style="text-align: right"><div class="amt {{ 'neg' if cur.is_liability and cur.balance_paise > 0 }}" style="font-size: 2.2rem; line-height: 1.1">{{ cur.balance_paise|inr }}</div>
-        <div class="muted small">{{ 'to pay' if cur.is_liability and cur.balance_paise > 0 else 'balance in the ledger' }}</div></div>
+      <div style="text-align: right"><div class="amt {{ 'neg' if cur.is_liability and cur.balance_paise > 0 }}" style="font-size: 2.2rem; line-height: 1.1">{{ cur.own_minor|money(cur.currency) if cur.currency != 'INR' else cur.balance_paise|inr }}</div>
+        <div class="muted small">{{ 'to pay' if cur.is_liability and cur.balance_paise > 0 else 'balance in the ledger' }}{% if cur.currency != 'INR' %}, about {{ cur.balance_paise|inr0 }} at your rate{% endif %}</div></div>
     </div>
     <nav class="pad filter-pills" aria-label="Show" style="margin-bottom: 12px">
       {% for label, key in filters %}<a href="/money?acct={{ cur.code|urlencode }}{% if key %}&f={{ key }}{% endif %}"{% if f == key %} class="on" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
@@ -42,8 +42,8 @@
             <td class="nowrap">{{ x.date.strftime('%d %b %Y') }}</td>
             <td>{{ x.title }}<span class="sub mono">{{ x.text }}</span></td>
             <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}</td>
-            <td class="num"><span class="amt {{ 'pos' if x.amount_paise > 0 and x.kind == 'in' else ('neg' if x.amount_paise < 0 and x.kind == 'out' else '') }}">{{ '+' if x.amount_paise > 0 else '−' }}{{ (x.amount_paise|abs)|inr }}</span></td>
-            <td class="num">{{ x.balance_paise|inr }}</td>
+            <td class="num"><span class="amt {{ 'pos' if x.amount_paise > 0 and x.kind == 'in' else ('neg' if x.amount_paise < 0 and x.kind == 'out' else '') }}">{{ '+' if x.amount_paise > 0 else '−' }}{{ (x.amount_paise|abs)|inr if cur.currency == 'INR' else (x.amount_paise|abs)|money(cur.currency) }}</span></td>
+            <td class="num">{{ x.balance_paise|inr if cur.currency == 'INR' else x.balance_paise|money(cur.currency) }}</td>
           </tr>
         {% else %}
           <tr><td colspan="5" class="muted">No lines{% if f %} of this kind{% endif %}.</td></tr>

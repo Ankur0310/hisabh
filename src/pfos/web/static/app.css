@@ -355,3 +355,5 @@ fieldset.card { padding-top: 14px; }
 .people-q .seg { margin: 0; border: 0; padding: 0; }
 .people-q .seg-item span { padding: 6px 11px; font-size: .85rem; }
 @media (max-width: 700px) { .wizard-top, .wizard-main { padding-left: 16px; padding-right: 16px; } .stepper .lbl { display: none; } .stepper li.on .lbl { display: inline; } }
+.other-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.other-row label:first-child { grid-column: span 2; }

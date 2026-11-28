@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
-from pfos.db.models import Transaction
+from pfos.db.models import Account, Transaction
 from pfos.store import ledger as store
 
 GROUPS = [  # code prefix -> heading, in screen order
@@ -39,6 +39,8 @@ class AccountLine:
     balance_paise: int  # natural sign: what you have (assets) or what you owe (cards)
     is_liability: bool
     as_of: date | None  # last statement line on the account
+    currency: str = "INR"
+    own_minor: int = 0  # the balance in the account's own currency (same as balance_paise for rupees)
 
 
 def _group(code: str) -> str | None:
@@ -66,13 +68,27 @@ def my_accounts(s: Session) -> list[AccountLine]:
         .where(LedgerAccountRow.legacy_account_id.is_not(None), LedgerAccountRow.is_archived.is_(False))
         .order_by(LedgerAccountRow.code)
     )
+    foreign = dict(
+        s.execute(
+            select(PostingRow.account_id, func.sum(PostingRow.foreign_amount_minor))
+            .where(PostingRow.currency != "INR")
+            .group_by(PostingRow.account_id)
+        )
+        .tuples()
+        .all()
+    )
+    currency = dict(s.execute(select(Account.id, Account.currency)).tuples().all())
     for a in rows:
         g = _group(a.code)
         if g is None:
             continue
         liab = a.type == "liability"
         bal = raw.get(a.code, 0)
-        out.append(AccountLine(a.code, a.name, g, -bal if liab else bal, liab, last.get(a.id)))
+        cur = (currency.get(a.legacy_account_id) if a.legacy_account_id else None) or "INR"
+        own = int(foreign.get(a.id) or 0) if cur != "INR" else bal
+        out.append(
+            AccountLine(a.code, a.name, g, -bal if liab else bal, liab, last.get(a.id), cur, -own if liab else own)
+        )
     order = {label: i for i, (_, label) in enumerate(GROUPS)}
     return sorted(out, key=lambda x: (order[x.group], x.code))
 
@@ -198,7 +214,8 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
     for p, e in s.execute(q).tuples():
         if e.id not in live:
             continue
-        amt = -p.amount_paise if liab else p.amount_paise
+        own = p.foreign_amount_minor if p.currency != "INR" and p.foreign_amount_minor is not None else p.amount_paise
+        amt = -own if liab else own
         running += amt
         others = [o for o in e.postings if o.id != p.id]
         main = max(others, key=lambda o: abs(o.amount_paise), default=None)
