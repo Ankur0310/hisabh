@@ -115,11 +115,17 @@ def mine(use_ai: bool, show: bool) -> None:
     if not st["ok"]:
         sys.exit(f"Local AI not ready: {st['error']}")
     pool = [(engine._words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
-    aok, answered, sure_ok, sure, aw = 0, 0, 0, 0, collections.Counter()
+    # one question per payee and direction, as the app asks (the latest row stands for the group)
+    groups: dict[tuple, list] = collections.defaultdict(list)
+    for t in left:
+        groups[(t.counterparty_key or t.raw_narration[:40], t.direction)].append(t)
+    reps = [max(g, key=lambda t: t.date) for g in groups.values()]
     limit = engine.threshold()
-    print(f"Asking {ai.model()} about {len(left)} rows, {engine.BATCH} at a time (starter examples only)…")
-    for i in range(0, len(left), engine.BATCH):
-        chunk = left[i : i + engine.BATCH]
+    tally = collections.Counter()
+    aw: collections.Counter = collections.Counter()
+    print(f"Asking {ai.model()} about {len(reps)} payees ({len(left)} rows), {engine.BATCH} at a time…")
+    for i in range(0, len(reps), engine.BATCH):
+        chunk = reps[i : i + engine.BATCH]
         items = [
             dict(
                 id=j,
@@ -128,35 +134,39 @@ def mine(use_ai: bool, show: bool) -> None:
                 text=t.raw_narration[:160],
                 account=kinds.get(t.account_id, "bank"),
                 payee_kind=t.counterparty_kind or "unknown",
-                count=1,
+                count=len(groups[(t.counterparty_key or t.raw_narration[:40], t.direction)]),
             )
             for j, t in enumerate(chunk)
         ]
-        res = {
-            int(r.get("id", -1)): r
-            for r in ai.classify(items, exp, inc, engine._pick_examples(pool, items))
-            if str(r.get("id", "")).lstrip("-").isdigit()
-        }
-        for j, t in enumerate(chunk):
-            v = engine._valid(res.get(j, {}), t.direction, by_name, items[j]["payee_kind"])
+        found = ai.classify(items, exp, inc, engine._pick_examples(pool, items))
+        res = {int(r["id"]): r for r in found if str(r.get("id", "")).isdigit()}
+        for j, rep in enumerate(chunk):
+            v = engine._valid(res.get(j, {}), rep.direction, by_name, items[j]["payee_kind"])
             if not v:
                 continue
-            answered += 1
-            good = (v[0], v[1]) == (t.txn_type, t.category_id)
-            aok += good
-            if v[2] >= limit:
-                sure += 1
-                sure_ok += good
-            if not good:
-                aw[(truth(t)[1] or truth(t)[0], names.get(v[1]) or v[0])] += 1
-                if show:
-                    print(f"  ai: {t.raw_narration[:70]}  →  {names.get(v[1]) or v[0]}")
-        print(f"  {min(i + engine.BATCH, len(left))}/{len(left)}", end="\r", flush=True)
-    print(f"AI answered:                   {answered} of {len(left)}, right: {pct(aok, answered)}")
-    print(f"AI sure (≥ {limit:.0%}):              {sure}, right: {pct(sure_ok, sure)}")
+            sure = v[2] >= limit
+            tally["payees"] += 1
+            tally["sure"] += sure
+            for t in groups[(rep.counterparty_key or rep.raw_narration[:40], rep.direction)]:
+                good = (v[0], v[1]) == (t.txn_type, t.category_id)
+                tally["rows"] += 1
+                tally["ok"] += good
+                tally["sure_rows"] += sure
+                tally["sure_ok"] += good and sure
+                if not good:
+                    aw[(truth(t)[1] or truth(t)[0], names.get(v[1]) or v[0])] += 1
+            if show and (v[0], v[1]) != (rep.txn_type, rep.category_id):
+                print(f"  ai: {rep.raw_narration[:70]}  →  {names.get(v[1]) or v[0]}")
+        print(f"  {min(i + engine.BATCH, len(reps))}/{len(reps)} payees", end="\r", flush=True)
+    print(
+        f"AI answered:                   {tally['payees']} of {len(reps)} payees, rows right: {pct(tally['ok'], tally['rows'])}"
+    )
+    print(
+        f"AI sure (≥ {limit:.0%}):              {tally['sure']} payees, rows right: {pct(tally['sure_ok'], tally['sure_rows'])}"
+    )
     if aw:
-        print("AI's most common misses (your answer → AI's answer):")
-        for (a, b), n in aw.most_common(8):
+        print("AI's most common misses, in rows (your answer → AI's answer):")
+        for (a, b), n in aw.most_common(10):
             print(f"  {n:4d}  {a} → {b}")
 
 

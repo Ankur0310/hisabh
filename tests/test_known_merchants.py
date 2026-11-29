@@ -162,3 +162,43 @@ def test_eval_tool_scores_my_rows_without_writing(env, capsys):  # noqa: F811
     assert "right: 1/1 = 100%" in out
     assert "Left for the AI or for you:    1" in out
     assert config.DB_PATH.stat().st_mtime_ns == before
+
+
+def test_eval_tool_asks_the_ai_once_per_payee(env, capsys, monkeypatch):  # noqa: F811
+    import importlib.util
+
+    from pfos.tagging import ai
+
+    c, ids, cats = env
+    with session_scope() as s:
+        for n in range(3):
+            s.add(
+                Transaction(
+                    account_id=ids["SBI savings"],
+                    date=date(2026, 8, 7 + n),
+                    amount_paise=90000,
+                    direction="out",
+                    txn_type="expense",
+                    category_id=cats["Restaurants"],
+                    raw_narration=f"UPI/DR/{n}/MOONLIGHT DINER/YESB/q55512345{n}@ybl/UPI",
+                    counterparty_key="MOONLIGHTDINER",
+                    tag_source="owner",
+                    review_status="reviewed",
+                    import_id=1,
+                )
+            )
+    asked = []
+
+    def fake(items, exp, inc, examples):
+        asked.extend(items)
+        return [dict(id=i["id"], type="expense", category="Food & Dining › Restaurants", confidence=0.9) for i in items]
+
+    monkeypatch.setattr(ai, "status", lambda: {"ok": True, "error": ""})
+    monkeypatch.setattr(ai, "classify", fake)
+    spec = importlib.util.spec_from_file_location("ai_eval", Path(__file__).parents[1] / "tools/dev/ai_eval.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.mine(use_ai=True, show=False)
+    out = capsys.readouterr().out
+    assert len(asked) == 1 and asked[0]["count"] == 3
+    assert "1 of 1 payees, rows right: 3/3 = 100%" in out
