@@ -44,6 +44,11 @@
       {% endfor %}
     </div>
   </fieldset>
+  <fieldset class="card stack" style="gap: 14px">
+    <legend class="group-title">A loan you are repaying</legend>
+    <p class="muted small" style="margin: 0">An education, home, car or personal loan. Its EMIs, paid from any of your accounts, are found by the loan number's last digits and split into interest and principal. Leave this empty if you have none; more loans can be added later from Money.</p>
+    {% with p='l_', sfx='_0', req=false %}{% include "loans/_fields.html" %}{% endwith %}
+  </fieldset>
   <script>
   (function () {
     var box = document.getElementById('others'), n = box.children.length;

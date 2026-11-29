@@ -23,8 +23,11 @@ GROUPS = [  # code prefix -> heading, in screen order
     ("Assets:FD", "Fixed deposits"),
     ("Liabilities:Card", "Cards"),
     ("Assets:Invest", "Investments"),
+    ("Liabilities:Loan", "Loans"),
 ]
 MONEY_MOVES = ("Assets:Bank", "Assets:Cash", "Assets:FD", "Liabilities:Card")
+LOANS = "Liabilities:Loan:"
+LOAN_INTEREST = "Expenses:Loan interest:"
 
 
 def has_ledger(s: Session) -> bool:
@@ -110,6 +113,7 @@ class Month:
     income_paise: int
     spend: list[tuple[str, int]]  # (top-level category, paise), biggest first
     invested_paise: int  # net money moved from bank/card into investments
+    repaid_paise: int = 0  # loan principal paid from bank/card (the interest is in spend)
 
     @property
     def spent_paise(self) -> int:
@@ -117,7 +121,7 @@ class Month:
 
     @property
     def kept_paise(self) -> int:
-        return self.income_paise - self.spent_paise - self.invested_paise
+        return self.income_paise - self.spent_paise - self.invested_paise - self.repaid_paise
 
 
 def month(s: Session, start: date, end: date) -> Month:
@@ -140,12 +144,30 @@ def month(s: Session, start: date, end: date) -> Month:
             parts = code.split(":")
             spend[_plain(parts[1]) if len(parts) > 1 else "Other"] += amt
         by_entry[eid].append((code, amt))
-    invested = 0
+    invested = repaid = 0
     for posts in by_entry.values():
         if any(c.startswith(MONEY_MOVES) for c, _ in posts):
             invested += sum(a for c, a in posts if c.startswith("Assets:Invest"))
+            repaid += sum(a for c, a in posts if c.startswith(LOANS))
     top = sorted(((k, v) for k, v in spend.items() if v), key=lambda kv: -kv[1])
-    return Month(income, top, invested)
+    return Month(income, top, invested, repaid)
+
+
+def month_bounds(day: date) -> tuple[date, date]:
+    start = date(day.year, day.month, 1)
+    nxt = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    return start, date.fromordinal(nxt.toordinal() - 1)
+
+
+def trend(s: Session, last: date, n: int = 6) -> list[tuple[date, Month]]:
+    """The n months ending with the month of `last`, oldest first."""
+    out = []
+    y, m = last.year, last.month
+    for _ in range(n):
+        start, end = month_bounds(date(y, m, 1))
+        out.append((start, month(s, start, end)))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    return list(reversed(out))
 
 
 def _plain(segment: str) -> str:
@@ -173,6 +195,7 @@ class Line:
     kind: str  # in | out | move | ask
     amount_paise: int  # + money into this account (a card payment), - money out (a purchase)
     balance_paise: int  # natural balance after this line
+    interest_paise: int = 0  # the interest part of a loan payment (shown beside it)
 
 
 def _other_side(code: str, name: str) -> tuple[str, str]:
@@ -192,6 +215,8 @@ def _other_side(code: str, name: str) -> tuple[str, str]:
         return "On the way to " + code.rsplit(":", 1)[1], "move"
     if code.startswith("Assets:Invest:Wallet:"):
         return code.rsplit(":", 1)[1] + " wallet", "move"
+    if code.startswith(LOANS):
+        return "EMI, " + name, "move"
     return "Transfer, " + name, "move"
 
 
@@ -222,6 +247,12 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
         words, kind = ("", "move") if main is None else _other_side(codes[main.account_id], names[main.account_id])
         if kind in ("cat", "person"):
             kind = "in" if amt > 0 else "out"
+        interest = sum(o.amount_paise for o in others if codes[o.account_id].startswith(LOAN_INTEREST))
+        loan = next((o for o in others if codes[o.account_id].startswith(LOANS)), None)
+        if code.startswith(LOANS) and main is not None and kind == "move" and words.startswith("Transfer, "):
+            words = "Paid from " + names[main.account_id]
+        elif loan is not None and not code.startswith(LOANS):  # an EMI seen from the paying account
+            words, kind = "EMI, " + names[loan.account_id], "move"
         text, title = e.description, ""
         if p.statement_line_id is not None:
             sl = s.get(StatementLineRow, p.statement_line_id)
@@ -230,5 +261,5 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
                 if sl.legacy_transaction_id is not None:
                     t = s.get(Transaction, sl.legacy_transaction_id)
                     title = (t.counterparty_name if t else "") or ""
-        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, running))
+        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, running, interest))
     return list(reversed(lines))[:limit]

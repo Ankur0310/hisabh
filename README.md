@@ -83,6 +83,7 @@ from Indian banknotes, and chart colours are checked for colour-blind separation
 | Any bank, anywhere (UCO, HDFC, a Canadian bank…) | General reader: PDF with a date per row and a running balance (every row checked against it), or a CSV / Excel export |
 | Any credit card | General card reader: PDF rows ending in an amount ("Cr" = payment), totals checked when printed; or CSV / Excel |
 | Anything without statements (PPF, bonds, a foreign account) | Value typed in by you, updated any time |
+| A loan you are repaying (education, home, car) | Amount owed, rate and EMI typed once; EMIs from any account are found by the loan number's last digits and split into interest and principal |
 
 Accounts can be in any currency (CAD, USD, GBP, EUR, AED, SGD, AUD). Amounts stay in their own currency;
 totals show in rupees at the rate you set in Settings.

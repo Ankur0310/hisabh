@@ -26,7 +26,7 @@ from pfos.web.templating import templates
 router = APIRouter()
 
 
-V0_GROUP = {"bank": "Bank accounts", "cash": "Cash", "fd": "Fixed deposits", "credit_card": "Cards"}
+V0_GROUP = {"bank": "Bank accounts", "cash": "Cash", "fd": "Fixed deposits", "credit_card": "Cards", "loan": "Loans"}
 
 
 def _v0_today(s, start, end):
@@ -80,6 +80,13 @@ def _v0_today(s, start, end):
     )
 
 
+def _from_first(months):
+    """Drop the months before the first one with any money in or out (before the statements start)."""
+    while months and not (months[0][1].income_paise or months[0][1].spent_paise or months[0][1].invested_paise):
+        months = months[1:]
+    return months
+
+
 def _ledger_today(s, start, end):
     accts = lv.my_accounts(s)
     m = lv.month(s, start, end)
@@ -104,6 +111,18 @@ def _ledger_today(s, start, end):
         income=m.income_paise,
         spend=lv.fold(m.spend),
         invested=m.invested_paise,
+        repaid=m.repaid_paise,
+        trend=[
+            dict(
+                label=day.strftime("%b %Y"),
+                short=day.strftime("%b"),
+                income=x.income_paise,
+                spent=x.spent_paise,
+                invested=x.invested_paise,
+                repaid=x.repaid_paise,
+            )
+            for day, x in _from_first(lv.trend(s, start))
+        ],
         owed=owed,
         owe=owe,
         people=[
@@ -133,6 +152,8 @@ def today(request: Request, month: str = ""):
         end = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
         ledger = lv.has_ledger(s)
         d = _ledger_today(s, start, end) if ledger else _v0_today(s, start, end)
+        d.setdefault("repaid", 0)
+        d.setdefault("trend", [])
         items = queue(s) if ledger else []
         cov = import_svc.coverage(s)
         cov_dates = [c["to"] for c in cov.values()]
@@ -140,7 +161,7 @@ def today(request: Request, month: str = ""):
             s.scalar(select(func.count()).select_from(Transaction).where(Transaction.txn_type == "unclassified")) or 0
         )
         spent = sum(v for _, v in d["spend"])
-        kept = d["income"] - spent - d["invested"]
+        kept = d["income"] - spent - d["invested"] - d.get("repaid", 0)
         return templates.TemplateResponse(
             request,
             "today.html",

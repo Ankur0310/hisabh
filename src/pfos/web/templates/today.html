@@ -21,7 +21,7 @@
   {% if owner %}<p class="muted" style="margin: 0">Hello, {{ owner }}</p>{% endif %}
   {% set n_acc = d.accounts|length %}
   <p class="lead">
-    {% if n_acc %}You have <span class="amt">{{ d.total|inr0 }}</span> across {{ n_acc }} account{{ 's' if n_acc != 1 }}.{% else %}No accounts yet.{% endif %}
+    {% set loan_accts = d.accounts|selectattr('group', 'equalto', 'Loans')|list %}{% set owe_loans = loan_accts|sum(attribute='balance') %}{% set n_own = n_acc - loan_accts|length %}{% if n_own %}You have <span class="amt">{{ (d.total + owe_loans)|inr0 }}</span> across {{ n_own }} account{{ 's' if n_own != 1 }}{% if owe_loans %} and owe <span class="amt">{{ owe_loans|inr0 }}</span> on {{ 'loans' if loan_accts|length > 1 else 'a loan' }}{% endif %}.{% elif n_acc %}You owe <span class="amt">{{ owe_loans|inr0 }}</span> on {{ 'loans' if loan_accts|length > 1 else 'a loan' }}.{% else %}No accounts yet.{% endif %}
     {% if d.owed %} {% if n_people > 1 %}{{ n_people }} people owe{% elif n_people == 1 %}{{ d.people[0].name }} owes{% else %}Friends owe{% endif %} you <span class="amt">{{ d.owed|inr0 }}</span>{% if n_items %},{% else %}.{% endif %}{% endif %}
     {% if n_items %}{% if d.owed %} and{% endif %} {{ n_items }} question{{ 's' if n_items != 1 }} {{ 'are' if n_items != 1 else 'is' }} waiting for your answer.{% endif %}
   </p>
@@ -43,16 +43,67 @@
   <div class="mixbar" role="img" aria-label="Spent {{ spent|inr0 }}, invested {{ d.invested|inr0 }}, kept {{ kept|inr0 }}">
     {% for name, v in d.spend %}<span class="{{ colours[loop.index0] if loop.index0 < 5 and name != 'Everything else' else 'c-other' }}" style="flex: {{ v }} 0 0" title="{{ name }}: {{ v|inr0 }}"></span>{% endfor %}
     {% if d.invested > 0 %}<span class="c-in" style="flex: {{ d.invested }} 0 0" title="Invested: {{ d.invested|inr0 }}"></span>{% endif %}
+    {% if d.repaid > 0 %}<span class="c-loan" style="flex: {{ d.repaid }} 0 0" title="Loan repaid: {{ d.repaid|inr0 }}"></span>{% endif %}
     {% if kept > 0 %}<span class="kept" style="flex: {{ kept }} 0 0" title="Kept: {{ kept|inr0 }}"></span>{% endif %}
   </div>
   <div class="legend">
     {% for name, v in d.spend %}<div><span class="k"><span class="swatch {{ colours[loop.index0] if loop.index0 < 5 and name != 'Everything else' else 'c-other' }}"></span>{{ name }}</span><span class="amt">{{ v|inr0 }}</span></div>{% endfor %}
     {% if d.invested %}<div><span class="k"><span class="swatch c-in"></span>Invested</span><span class="amt">{{ d.invested|inr0 }}</span></div>{% endif %}
+    {% if d.repaid %}<div><span class="k"><span class="swatch c-loan"></span>Loan repaid</span><span class="amt">{{ d.repaid|inr0 }}</span></div>{% endif %}
     <div><span class="k"><span class="swatch kept" style="background: var(--accent-soft)"></span>{{ 'Kept' if kept >= 0 else 'Spent more than came in' }}</span><span class="amt">{{ kept|inr0 }}</span></div>
   </div>
   <p class="muted small" style="margin: 14px 0 0">Spent {{ spent|inr0 }} in all{% if d.income > 0 %}, {{ pct(spent) }}% of income{% endif %}.</p>
   {% else %}<p class="empty">Nothing recorded for {{ month_label }} yet. <a href="/import">Import a statement</a>.</p>{% endif %}
 </section>
+
+{% if ledger and d.trend and d.trend|selectattr('income')|list|length + d.trend|selectattr('spent')|list|length > 1 %}
+{% set has_inv = d.trend|selectattr('invested')|list|length > 0 %}{% set has_loan = d.trend|selectattr('repaid')|list|length > 0 %}
+<section class="card viz-root" aria-labelledby="trend-h">
+  <div class="row-between" style="margin-bottom: 10px">
+    <h2 id="trend-h">Six months up to {{ sel.strftime('%B') }}</h2>
+    <span class="muted small">Is this month normal?</span>
+  </div>
+  <div class="chart-box" style="position: relative; height: 260px"><canvas id="trend" role="img" aria-label="Money in, spent{% if has_inv %}, invested{% endif %}{% if has_loan %} and loan repaid{% endif %} for each of the six months; the numbers are in the table below"></canvas></div>
+  <details class="numbers"><summary>See the numbers</summary>
+    <div class="table-scroll"><table class="table">
+      <thead><tr><th>Month</th><th class="num">Money in</th><th class="num">Spent</th>{% if has_inv %}<th class="num">Invested</th>{% endif %}{% if has_loan %}<th class="num">Loan repaid</th>{% endif %}</tr></thead>
+      <tbody>{% for m in d.trend %}<tr><td>{{ m.label }}</td><td class="num">{{ m.income|inr0 }}</td><td class="num">{{ m.spent|inr0 }}</td>{% if has_inv %}<td class="num">{{ m.invested|inr0 }}</td>{% endif %}{% if has_loan %}<td class="num">{{ m.repaid|inr0 }}</td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</section>
+<script src="{{ asset('vendor/chart.umd.js') }}"></script>
+<script>
+(function () {
+  var rows = {{ d.trend|tojson }}, el = document.getElementById('trend');
+  var css = getComputedStyle(el.closest('.viz-root')), v = function (n) { return css.getPropertyValue(n).trim(); };
+  var sets = [['Money in', 'income', '--series-1'], ['Spent', 'spent', '--series-2']];
+  {% if has_inv %}sets.push(['Invested', 'invested', '--series-3']);{% endif %}
+  {% if has_loan %}sets.push(['Loan repaid', 'repaid', '--series-4']);{% endif %}
+  var rupees = function (p) { return '₹' + Math.round(p / 100).toLocaleString('en-IN'); };
+  new Chart(el, {
+    type: 'bar',
+    data: { labels: rows.map(function (r) { return r.short; }), datasets: sets.map(function (s) {
+      return { label: s[0], data: rows.map(function (r) { return r[s[1]]; }), backgroundColor: v(s[2]),
+               borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 48,
+               borderColor: v('--surface') || '#fff', borderWidth: { left: 1, right: 1 } };
+    }) },
+    options: {
+      maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      datasets: { bar: { categoryPercentage: 0.55, barPercentage: 0.94 } },
+      plugins: {
+        legend: { position: 'top', align: 'start', labels: { color: v('--text-2'), boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 2, font: { family: v('--font') } } },
+        tooltip: { callbacks: { title: function (it) { return rows[it[0].dataIndex].label; }, label: function (c) { return c.dataset.label + ': ' + rupees(c.raw); } } }
+      },
+      scales: {
+        x: { grid: { display: false }, border: { color: v('--line') }, ticks: { color: v('--muted'), font: { family: v('--font') } } },
+        y: { beginAtZero: true, grid: { color: v('--line-soft') }, border: { display: false }, ticks: { color: v('--muted'), maxTicksLimit: 5, callback: function (x) { return rupees(x); }, font: { family: v('--font') } } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
 
 <div class="two-col">
   <section class="card" aria-labelledby="acc-h">

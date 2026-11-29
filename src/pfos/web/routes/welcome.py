@@ -20,12 +20,13 @@ from pfos.ledger.fx import CURRENCIES
 from pfos.legacy import v0
 from pfos.people import service as people
 from pfos.services import fx as fx_rates
+from pfos.services import loans, tour
 from pfos.services import onboarding as ob
-from pfos.services import tour
 from pfos.store import ledger as store
 from pfos.tagging import ai, engine
 from pfos.views import ledger_view as lv
 from pfos.web.routes.imports import batch_context
+from pfos.web.routes.loans import read_new
 from pfos.web.templating import templates
 
 router = APIRouter(prefix="/welcome")
@@ -144,10 +145,18 @@ async def accounts_save(request: Request):
             fx_rates.set_rate(cur, text)
         except ValueError:
             problems.append(f"Enter how many rupees one {cur} is worth (for example 61.20).")
+    loan = None
+    try:
+        loan = read_new(f, "l_", "_0")
+    except ValueError as e:
+        problems.append(f"Loan: {e}")
     if problems:
         return _go("/welcome/accounts", " ".join(problems))
     with session_scope() as s:
         n = ob.create_accounts(s, keys, others)
+        if loan and not s.scalar(select(Account.id).where(Account.name == loan["name"][:100])):
+            loans.create(s, **loan)
+            n += 1
         total = s.scalar(select(func.count()).select_from(Account)) or 0
     if not total:
         return _go("/welcome/accounts", "Pick at least one account.")

@@ -3,7 +3,10 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from pfos.db.ledger_tables import LedgerAccountRow
 from pfos.db.session import session_scope
+from pfos.services import loans
+from pfos.store import ledger as store
 from pfos.views import ledger_view as lv
 from pfos.web.templating import templates
 
@@ -19,7 +22,7 @@ FILTERS = [
 
 
 @router.get("/money")
-def money_page(request: Request, acct: str = "", f: str = ""):
+def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
     with session_scope() as s:
         if not lv.has_ledger(s):
             return RedirectResponse("/accounts", status_code=303)
@@ -33,6 +36,12 @@ def money_page(request: Request, acct: str = "", f: str = ""):
                 groups.append((a.group, []))
             groups[-1][1].append(a)
         owed, owe = lv.people_totals(s)
+        loan = None
+        if cur and cur.code.startswith(loans.LOAN_PREFIX):
+            row: LedgerAccountRow | None = store.get_account(s, cur.code)
+            if row is not None and row.legacy_account_id is not None:
+                loan = loans.summary(s, row.legacy_account_id)
+        points = [(x.date.isoformat(), x.balance_paise) for x in reversed(lines)]
         return templates.TemplateResponse(
             request,
             "money.html",
@@ -47,5 +56,8 @@ def money_page(request: Request, acct: str = "", f: str = ""):
                 "total": lv.total_paise(accts),
                 "owed": owed,
                 "owe": owe,
+                "loan": loan,
+                "points": points,
+                "msg": msg,
             },
         )

@@ -26,12 +26,14 @@ from sqlalchemy.orm import Session
 from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
 from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.domain.calculations import account_balance
+from pfos.domain.types import LIABILITY_KINDS
 from pfos.ledger import fx
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.journal import Entry, Posting, PostingStatus
 from pfos.match import funding, shares, waiting
 from pfos.people import service as people
 from pfos.services import fx as fx_rates
+from pfos.services import loans
 from pfos.store import ledger as store
 from pfos.tagging.builtin_rules import is_owner_payee, owner_aliases
 from pfos.tagging.counterparty import extract
@@ -58,6 +60,8 @@ def account_code(a: Account) -> str:
         return f"Assets:Cash:{_seg(a.name)}"
     if kind == "fd":
         return f"Assets:FD:{_seg(a.name)}"
+    if kind == "loan":
+        return f"Liabilities:Loan:{_seg(a.name)}"
     return f"Assets:Invest:{_seg(a.name)}"  # investment, crypto
 
 
@@ -91,6 +95,7 @@ class Report:
     obligations: dict[str, int] = field(default_factory=dict)
     share_answers_replayed: int = 0
     waiting_answers_replayed: int = 0
+    loan_payments_split: int = 0
     category_check: tuple[int, int] = (0, 0)  # (cells, matching V0), measured before share answers are applied
 
 
@@ -201,7 +206,7 @@ def convert(s: Session) -> Report:
     money = {a.id: _account_money(a) for a in accounts.values()}
     for a in accounts.values():
         if a.opening_balance_paise:
-            raw = -a.opening_balance_paise if a.kind == "credit_card" else a.opening_balance_paise
+            raw = -a.opening_balance_paise if a.kind in LIABILITY_KINDS else a.opening_balance_paise
             main_p = _money_posting(codes[a.id], raw, money[a.id])
             store.save_entry(
                 s,
@@ -216,6 +221,7 @@ def convert(s: Session) -> Report:
 
     hist = history(s)
     is_owner = _owner_check(s)
+    loan_refs = loans.index(s)
     rep.people = people.sync(s)
     txns = list(s.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)))
     line_of: dict[int, int] = {}
@@ -263,7 +269,11 @@ def convert(s: Session) -> Report:
         main = _posting(codes[t.account_id], t, line_of.get(t.id), money[t.account_id])
         other = counter_account(t, cat_codes)
         memo = f"v0:{t.id} {t.txn_type}"
-        if t.txn_type in people.LENDING and (
+        loan_code = loans.match(t, accounts[t.account_id].kind, loan_refs)
+        if loan_code:  # an EMI or payment towards one of my loans (its number is in the text)
+            other, memo = loan_code, f"{memo} | loan payment"
+            rep.by_route["loan payment"] += 1
+        elif t.txn_type in people.LENDING and (
             who := people.resolve(s, t.counterparty_key or "", extract(t.raw_narration or "").vpa)
         ):
             other = people.person_account(s, who, owes_me=t.txn_type in ("lent", "lent_repayment"))
@@ -319,6 +329,7 @@ def convert(s: Session) -> Report:
     rep.waiting_answers_replayed = waiting.replay(s)
     rep.category_check = category_parity(s)
     rep.share_answers_replayed = shares.replay(s)
+    rep.loan_payments_split = loans.split_payments(s)
     rep.obligations = people.rebuild_obligations(s)
     return rep
 
@@ -349,9 +360,9 @@ def parity(s: Session) -> list[Parity]:
         .all()
     )
     out = []
-    for a in s.scalars(select(Account)):
+    for a in s.scalars(select(Account).where(Account.kind != "loan")):  # a loan has no statements to match
         raw = bal.get(account_code(a), 0) if (a.currency or "INR") == "INR" else int(foreign.get(account_code(a)) or 0)
-        shown = -raw if a.kind == "credit_card" else raw
+        shown = -raw if a.kind in LIABILITY_KINDS else raw
         out.append(Parity(a.name, account_balance(a, txns), shown))
     return out
 
@@ -391,8 +402,8 @@ def category_parity(s: Session) -> tuple[int, int]:
     )
     for cat, typ, day, amt, memo in s.execute(q).tuples():
         assert cat is not None
-        if "your rule" in memo or "answered" in memo:
-            continue  # routed by the owner (V0 had no category for these rows)
+        if "your rule" in memo or "answered" in memo or "loan" in memo:
+            continue  # routed by the owner or to a loan (V0 had no category for these rows, or a different one)
         led[(cat, day.strftime("%Y-%m"))] += amt if typ == "expense" else -amt
     keys = set(v0) | set(led)
     return len(keys), sum(1 for k in keys if v0[k] == led[k])

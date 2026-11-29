@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Add a loan · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head">
+  <h1>Add a loan you are repaying</h1>
+  <p class="muted" style="margin: 0; max-width: 60ch">An education, home, car or personal loan. EMIs paid from any of your accounts are found by the loan number's last digits and split into interest and principal.</p>
+</header>
+{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<form method="post" action="/loans/new" class="card stack" style="max-width: 720px">
+  {% include "loans/_fields.html" %}
+  <div><button type="submit" class="primary">Add the loan</button></div>
+</form>
+{% endblock %}

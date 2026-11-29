@@ -189,6 +189,31 @@ class WaitingAnswerRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class LoanRow(Base):
+    """Terms of a loan the owner is repaying. The loan itself is an Account of kind "loan" whose opening
+    balance is the amount owed on its opening date."""
+
+    __tablename__ = "loans"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, unique=True)
+    ref_digits: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    rate_bp: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    emi_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LoanEventRow(Base):
+    """A new interest rate from a date, or the outstanding amount the lender showed on a date."""
+
+    __tablename__ = "loan_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True)
+    on_date: Mapped[date] = mapped_column(Date, nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    value: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RelationRow(Base):
     """Who a payee is to the owner, answered once during onboarding (or later on People)."""
 

@@ -3,8 +3,9 @@
 {% block content %}
 <header class="page-head row-between">
   <h1>Money</h1>
-  <div class="row-gap"><a class="button" href="/transactions/new">Add a cash payment</a><a class="button primary" href="/import">Import statement</a></div>
+  <div class="row-gap"><a class="button" href="/loans/new">Add a loan</a><a class="button" href="/transactions/new">Add a cash payment</a><a class="button primary" href="/import">Import statement</a></div>
 </header>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
 <div class="split">
   <section class="list" aria-label="Accounts">
     {% for g, accs in groups %}
@@ -30,6 +31,38 @@
       <div style="text-align: right"><div class="amt {{ 'neg' if cur.is_liability and cur.balance_paise > 0 }}" style="font-size: 2.2rem; line-height: 1.1">{{ cur.own_minor|money(cur.currency) if cur.currency != 'INR' else cur.balance_paise|inr }}</div>
         <div class="muted small">{{ 'to pay' if cur.is_liability and cur.balance_paise > 0 else 'balance in the ledger' }}{% if cur.currency != 'INR' %}, about {{ cur.balance_paise|inr0 }} at your rate{% endif %}</div></div>
     </div>
+    {% if loan %}{% include "loans/_panel.html" %}{% endif %}
+    {% if points|length > 2 %}
+    <div class="pad viz-root" style="margin-bottom: 14px">
+      <div class="chart-box" style="position: relative; height: 150px"><canvas id="balance" role="img" aria-label="{{ 'Amount owed' if loan else 'Balance' }} over time, from {{ points[0][0] }} to {{ points[-1][0] }}"></canvas></div>
+    </div>
+    <script src="{{ asset('vendor/chart.umd.js') }}"></script>
+    <script>
+    (function () {
+      var pts = {{ points|tojson }}, el = document.getElementById('balance');
+      var css = getComputedStyle(el.closest('.viz-root')), v = function (n) { return css.getPropertyValue(n).trim(); };
+      var cur = {{ (cur.currency if cur.currency != 'INR' else '₹')|tojson }};
+      var fmt = function (p) { return (cur === '₹' ? '₹' : cur + ' ') + Math.round(p / 100).toLocaleString('en-IN'); };
+      var when = function (iso) { var d = new Date(iso + 'T00:00:00'); return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); };
+      new Chart(el, {
+        type: 'line',
+        data: { labels: pts.map(function (p) { return p[0]; }), datasets: [{
+          label: {{ ('Owed' if loan else ('To pay' if cur.is_liability else 'Balance'))|tojson }}, data: pts.map(function (p) { return p[1]; }),
+          borderColor: v('--series-1'), backgroundColor: v('--series-1-wash'), fill: true, borderWidth: 2, stepped: 'before',
+          pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 12 }] },
+        options: {
+          maintainAspectRatio: false, animation: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { title: function (it) { return when(it[0].label); }, label: function (c) { return c.dataset.label + ': ' + fmt(c.raw); } } } },
+          scales: {
+            x: { grid: { display: false }, border: { color: v('--line') }, ticks: { color: v('--muted'), maxTicksLimit: 6, maxRotation: 0, callback: function (val) { var d = new Date(this.getLabelForValue(val) + 'T00:00:00'); return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); } } },
+            y: { grid: { color: v('--line-soft') }, border: { display: false }, ticks: { color: v('--muted'), maxTicksLimit: 4, callback: function (x) { return fmt(x); } } }
+          }
+        }
+      });
+    })();
+    </script>
+    {% endif %}
     <nav class="pad filter-pills" aria-label="Show" style="margin-bottom: 12px">
       {% for label, key in filters %}<a href="/money?acct={{ cur.code|urlencode }}{% if key %}&f={{ key }}{% endif %}"{% if f == key %} class="on" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
@@ -41,7 +74,7 @@
           <tr>
             <td class="nowrap">{{ x.date.strftime('%d %b %Y') }}</td>
             <td>{{ x.title }}<span class="sub mono">{{ x.text }}</span></td>
-            <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}</td>
+            <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}{% if x.interest_paise %}<span class="sub">plus {{ x.interest_paise|inr }} interest</span>{% endif %}</td>
             <td class="num"><span class="amt {{ 'pos' if x.amount_paise > 0 and x.kind == 'in' else ('neg' if x.amount_paise < 0 and x.kind == 'out' else '') }}">{{ '+' if x.amount_paise > 0 else '−' }}{{ (x.amount_paise|abs)|inr if cur.currency == 'INR' else (x.amount_paise|abs)|money(cur.currency) }}</span></td>
             <td class="num">{{ x.balance_paise|inr if cur.currency == 'INR' else x.balance_paise|money(cur.currency) }}</td>
           </tr>

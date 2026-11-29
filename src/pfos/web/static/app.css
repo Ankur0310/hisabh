@@ -389,3 +389,17 @@ fieldset.card { padding-top: 14px; }
 .feedback-preview { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 14px 16px; }
 .feedback-preview pre { white-space: pre-wrap; font: inherit; margin: 8px 0 0; color: var(--text-2); }
 .wizard-feedback { margin-left: auto; }
+
+/* ---------------------------------------------------------------- charts and loans */
+.c-loan { background: #3A3F4C; }
+@media (prefers-color-scheme: dark) { .c-loan { background: #C9CCD5; } }
+details.numbers { margin-top: 10px; }
+details.numbers summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+details.numbers table { margin-top: 8px; }
+.loan-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 14px; }
+.loan-stats > div { background: var(--surface-2); border-radius: var(--r-md); padding: 12px 14px; }
+.loan-stats .k { display: block; color: var(--muted); font-size: .85rem; }
+.loan-stats .v { display: block; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.loan-stats .s { display: block; color: var(--muted); font-size: .8rem; }
+.loan-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 12px; }
+.loan-forms form { display: flex; flex-direction: column; gap: 8px; }

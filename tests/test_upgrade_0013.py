@@ -38,7 +38,7 @@ def test_upgrade_keeps_data_backs_up_and_unblocks_deletes(tmp_path, monkeypatch)
 
     migrate.upgrade_to_latest()
 
-    assert list((tmp_path / "backups").glob("finance-*-before-upgrade-0012-to-0013.db"))
+    assert list((tmp_path / "backups").glob("finance-*-before-upgrade-0012-to-*.db"))
     con = sqlite3.connect(config.DB_PATH)
     con.execute("PRAGMA foreign_keys=ON")
     assert con.execute("SELECT legacy_transaction_id FROM statement_lines").fetchone() == (7,)

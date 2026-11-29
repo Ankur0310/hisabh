@@ -9,8 +9,9 @@ ACCOUNT_KINDS = {
     "fd": "Fixed deposit",
     "investment": "Investment",
     "crypto": "Crypto",
+    "loan": "Loan I am repaying",
 }
-LIABILITY_KINDS = {"credit_card"}
+LIABILITY_KINDS = {"credit_card", "loan"}
 ASSET_CLASSES = {
     "": "—",
     "in_stocks": "Indian stocks & ETFs",

@@ -22,6 +22,8 @@ from sqlalchemy.orm import Session
 
 from pfos.db.ledger_tables import (
     EntryRow,
+    LoanEventRow,
+    LoanRow,
     ObligationRow,
     PostingRow,
     RoutingRuleRow,
@@ -29,6 +31,7 @@ from pfos.db.ledger_tables import (
     SplitRow,
     SplitShareRow,
     StatementLineRow,
+    WaitingAnswerRow,
 )
 from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
 from pfos.legacy import v0
@@ -73,6 +76,11 @@ _INPUTS = (
     select(RoutingRuleRow.counterparty_key, RoutingRuleRow.direction, RoutingRuleRow.target_code).order_by(
         RoutingRuleRow.counterparty_key, RoutingRuleRow.direction
     ),
+    select(WaitingAnswerRow.line_fp, WaitingAnswerRow.target_code).order_by(WaitingAnswerRow.line_fp),
+    select(LoanRow.account_id, LoanRow.ref_digits, LoanRow.rate_bp, LoanRow.emi_paise).order_by(LoanRow.account_id),
+    select(
+        LoanEventRow.id, LoanEventRow.account_id, LoanEventRow.on_date, LoanEventRow.kind, LoanEventRow.value
+    ).order_by(LoanEventRow.id),
 )
 
 

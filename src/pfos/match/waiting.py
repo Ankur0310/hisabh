@@ -140,6 +140,10 @@ def options(s: Session, g: Group) -> list[Option]:
     for a in mine:
         if a.name in g.accounts:
             continue
+        if a.code.startswith("Liabilities:Loan:"):
+            if out_:  # interest and principal are worked out when the ledger is built
+                opts.append(Option(a.code, f"EMI or payment for my {a.name}", "Loans"))
+            continue
         opts.append(
             Option(
                 TRANSFER + a.code,

@@ -22,6 +22,7 @@ from pfos.web.routes import (
     imports,
     inbox,
     ledger,
+    loans,
     money,
     pages,
     people,
@@ -142,6 +143,7 @@ def create_app() -> FastAPI:
     app.include_router(money.router)
     app.include_router(welcome.router)
     app.include_router(feedback.router)
+    app.include_router(loans.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(
