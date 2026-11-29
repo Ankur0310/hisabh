@@ -9,7 +9,7 @@
     <div class="table-scroll"><table class="table">
       <thead><tr>
         <th style="width: 40px"><input type="checkbox" id="tick-all" aria-label="Tick every answer"{% if proposals|selectattr('sure')|list|length == proposals|length %} checked{% endif %}></th>
-        <th>Payee</th><th class="num">Lines</th><th class="num">Amount</th><th>The AI's answer</th><th class="num">Sure</th>
+        <th>Payee</th><th class="num">Lines</th><th class="num">Amount</th><th>Category (change it if the AI is wrong)</th><th class="num">Sure</th>
       </tr></thead>
       <tbody>
       {% for p in proposals %}
@@ -18,13 +18,21 @@
           <td>{{ p.name }}<span class="sub mono">{{ p.text }}</span></td>
           <td class="num">{{ p.count }}</td>
           <td class="num"><span class="amt {{ 'pos' if p.dir == 'in' }}">{{ '+' if p.dir == 'in' else '' }}{{ p.total|inr0 }}</span></td>
-          <td>{{ p.label }}{% if p.why %}<span class="sub">{{ p.why }}</span>{% endif %}</td>
+          <td>
+            {% set cur = p.txn_type ~ '|' ~ (p.cat_id if p.cat_id else '') %}
+            <label><span class="sr">Category for {{ p.name }}</span>
+            <select name="c_{{ p.gid }}" class="pick" data-ai="{{ cur }}">
+              <optgroup label="The AI's answer"><option value="{{ cur }}" selected>{{ p.label }}</option></optgroup>
+              {% for gname, opts in setas[p.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts if v != cur %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+            </select></label>
+            <span class="sub ai-said">{% if p.why %}{{ p.why }}{% endif %}</span>
+          </td>
           <td class="num">{{ (p.conf * 100)|round|int }}%</td>
         </tr>
       {% endfor %}
       </tbody>
     </table></div>
-    <p class="muted small" style="margin: 0">Ticked answers become the category of those lines. Unticked ones are kept as the AI's best guess, and the Inbox asks you about them. Answers you never save are dropped if the app stops.</p>
+    <p class="muted small" style="margin: 0">Ticked rows are saved with the category shown, and each becomes a rule for that payee, so its future lines are sorted the same way without asking. Change a category first if the AI got it wrong; that row is ticked for you. Unticked rows keep the AI's answer as a best guess, and the Inbox asks you about them. Answers you never save are dropped if the app stops.</p>
     <div class="row-gap">
       <button type="submit" class="primary">Save the ticked answers</button>
       <button type="submit" formaction="/ai/discard">Drop them all</button>
@@ -35,5 +43,14 @@
 (function () {
   var all = document.getElementById('tick-all'), boxes = document.querySelectorAll('#ai-review .tick');
   if (all) all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
+  document.querySelectorAll('#ai-review select.pick').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var row = sel.closest('tr'), changed = sel.value !== sel.dataset.ai;
+      row.querySelector('.tick').checked = true;
+      row.classList.toggle('mine', changed);
+      var note = row.querySelector('.ai-said'), ai = sel.querySelector('option[value="' + sel.dataset.ai + '"]');
+      note.textContent = changed ? 'Your answer (the AI said ' + (ai ? ai.textContent : 'something else') + ')' : '';
+    });
+  });
 })();
 </script>

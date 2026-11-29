@@ -334,32 +334,52 @@ def start_background(recheck: bool = False) -> bool:
     return True
 
 
-def save(ticked: set[int] | None = None) -> tuple[int, int]:
-    """Write the run's answers in one go. Ticked groups get the AI's category; the rest keep it as a best
-    guess for the Inbox. None = the ones that looked sure. Lines the owner has decided since are left
-    alone. Returns (lines given a category, lines given a best guess)."""
+def save(ticked: set[int] | None = None, choices: dict[int, tuple[str, int | None]] | None = None) -> dict:
+    """Write the run's answers in one go.
+
+    Ticked groups get their answer, or the owner's correction from `choices` (gid -> (type, category)),
+    and each becomes a rule for that payee, so later statements are sorted the same way without asking.
+    The rest keep the AI's answer as a best guess for the Inbox. None = the ones that looked sure.
+    Lines the owner has decided since are left alone."""
+    from pfos.tagging import learned
+
     if ticked is None:
         ticked = {p["gid"] for p in PROPOSALS if p["sure"]}
-    applied = suggested = 0
+    choices = choices or {}
+    out = {"applied": 0, "suggested": 0, "rules": 0, "changed": 0, "similar": 0}
     with session_scope() as s:
         for p in PROPOSALS:
+            pick = choices.get(p["gid"])
+            changed = pick is not None and pick != (p["txn_type"], p["cat_id"])
+            txn_type, cat_id = pick if pick is not None else (p["txn_type"], p["cat_id"])
+            first = None
             for tid in p["ids"]:
                 t = s.get(Transaction, tid)
                 if not t or t.tag_source in PROTECTED + ("learned_rule",) or t.review_status == "reviewed":
                     continue
                 if p["gid"] in ticked:
-                    t.txn_type, t.category_id = p["txn_type"], p["cat_id"]
-                    t.tag_source, t.tag_confidence, t.review_status = "ai", p["conf"], "auto_ok"
-                    t.ai_suggestion, t.note = "", f"AI ({p['conf']:.0%})"
-                    applied += 1
+                    t.txn_type, t.category_id, t.ai_suggestion, t.splits = txn_type, cat_id, "", []
+                    if changed:  # the owner's own answer
+                        t.tag_source, t.tag_confidence, t.review_status = "owner", 1.0, "reviewed"
+                        t.note = "Your answer (the AI suggested otherwise)"
+                    else:  # the AI's answer, approved by the owner: a rule from now on
+                        t.tag_source, t.tag_confidence, t.review_status = "learned_rule", p["conf"], "auto_ok"
+                        t.note = f"AI ({p['conf']:.0%}), approved by you"
+                    out["applied"] += 1
+                    first = first or t
                 else:
                     t.ai_suggestion = f"{p['txn_type']}|{p['cat_id'] or ''}|{p['conf']:.2f}"
                     if t.review_status != "auto_ok":  # small UPI payments stay filed; no new review work
                         t.review_status = "needs_review"
-                    suggested += 1
+                    out["suggested"] += 1
+            if first is not None:
+                s.flush()
+                out["similar"] += learned.learn(s, first)
+                out["rules"] += 1 if first.counterparty_key else 0
+                out["changed"] += 1 if changed else 0
     PROPOSALS.clear()
-    STATUS.update(state="done", applied=applied, suggested=suggested)
-    return applied, suggested
+    STATUS.update(state="done", applied=out["applied"], suggested=out["suggested"])
+    return out
 
 
 def discard() -> None:

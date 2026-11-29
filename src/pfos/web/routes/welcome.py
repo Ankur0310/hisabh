@@ -174,6 +174,13 @@ def statements_page(request: Request, msg: str = "", error: str = ""):
         return _render(request, "welcome/statements.html", "statements", {"msg": msg, "error": error, **ctx})
 
 
+def _setas():
+    from pfos.web.routes.transactions import setas_options
+
+    with session_scope() as s:
+        return setas_options(s)
+
+
 # ---------------------------------------------------------------- 5. reading
 @router.get("/read")
 def read_page(request: Request, msg: str = ""):
@@ -196,6 +203,7 @@ def read_page(request: Request, msg: str = ""):
             "test": None,
             "back": "/welcome/read",
             "proposals": engine.PROPOSALS,
+            "setas": _setas() if engine.PROPOSALS else None,
         },
     )
 

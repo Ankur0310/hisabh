@@ -195,7 +195,9 @@ def test_ai_job_one_question_per_payee_and_threshold(env, monkeypatch):
     assert engine.STATUS["state"] == "done" and not engine.PROPOSALS
     with session_scope() as s:
         leaf = list(s.scalars(select(Transaction).where(Transaction.counterparty_key == "LEAFNLOV")))
-        assert all(t.tag_source == "ai" and t.category_id == cats["Cafés & Snacks"] for t in leaf)
+        assert all(
+            t.tag_source == "learned_rule" and t.category_id == cats["Cafés & Snacks"] for t in leaf
+        )  # approved: a rule
         sal = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH"))
         assert sal.txn_type == "income" and sal.category_id == cats["Salary"]
         big = s.scalar(select(Transaction).where(Transaction.amount_paise == 600000))

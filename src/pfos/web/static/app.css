@@ -440,3 +440,6 @@ details.numbers table { margin-top: 8px; }
 .ai-choice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .ai-choice.rec { border-color: var(--accent); background: var(--accent-wash); }
 .ai-test { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; background: var(--surface-2); }
+.ai-review select.pick { max-width: 320px; }
+.ai-review tr.mine td { background: var(--accent-wash); }
+.ai-review tr.mine .ai-said { color: var(--accent-strong); }

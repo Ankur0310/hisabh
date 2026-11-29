@@ -5,8 +5,11 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from pfos.db.models import Category
 from pfos.db.session import session_scope
+from pfos.domain.types import TXN_TYPES
 from pfos.tagging import engine, local_ai
+from pfos.web.routes.transactions import IN_TYPES, OUT_TYPES, setas_options
 from pfos.web.templating import templates
 
 router = APIRouter()
@@ -21,7 +24,41 @@ def _back(nxt: str, msg: str = "") -> RedirectResponse:
 def panel_context(test: dict | None = None) -> dict:
     setup = local_ai.state()
     pending = engine.pending_groups() if setup.ready else 0
-    return {"setup": setup, "pending": pending, "run": dict(engine.STATUS), "test": test, "proposals": engine.PROPOSALS}
+    setas = None
+    if engine.PROPOSALS:
+        with session_scope() as s:
+            setas = setas_options(s)
+    return {
+        "setup": setup,
+        "pending": pending,
+        "run": dict(engine.STATUS),
+        "test": test,
+        "proposals": engine.PROPOSALS,
+        "setas": setas,
+    }
+
+
+def parse_choice(s, value: str, direction: str) -> tuple[str, int | None] | None:
+    """A 'type|category' from the review table's dropdown, checked like the Transactions page does."""
+    if "|" not in value:
+        return None
+    txn_type, cat = value.split("|", 1)
+    allowed = (
+        {"expense", "fee", *(k for k, _ in OUT_TYPES)}
+        if direction == "out"
+        else {
+            "income",
+            "refund",
+            *(k for k, _ in IN_TYPES),
+        }
+    )
+    if txn_type not in allowed or txn_type not in TXN_TYPES:
+        return None
+    kind = TXN_TYPES[txn_type].category_kind
+    if not kind:
+        return txn_type, None
+    c = s.get(Category, int(cat)) if cat.isdigit() else None
+    return (txn_type, c.id) if c is not None and c.kind == kind else None
 
 
 @router.get("/ai")
@@ -75,9 +112,23 @@ async def ai_save(request: Request):
     """Save the run's answers in one go: the ticked ones as categories, the rest as best guesses."""
     f = await request.form()
     ticked = {int(str(x)) for x in f.getlist("g") if str(x).isdigit()}
-    applied, suggested = engine.save(ticked)
-    msg = f"Saved: {applied} line{'s' if applied != 1 else ''} given the AI's category"
-    msg += f", {suggested} kept as its best guess for the Inbox." if suggested else "."
+    by_gid = {p["gid"]: p for p in engine.PROPOSALS}
+    choices = {}
+    with session_scope() as s:
+        for gid in ticked:
+            p = by_gid.get(gid)
+            pick = parse_choice(s, str(f.get(f"c_{gid}", "")), p["dir"]) if p else None
+            if pick is not None:
+                choices[gid] = pick
+    r = engine.save(ticked, choices)
+    msg = f"Saved {r['applied']} line{'s' if r['applied'] != 1 else ''}"
+    if r["rules"]:
+        msg += f" and {r['rules']} payee rule{'s' if r['rules'] != 1 else ''} for next time"
+    if r["changed"]:
+        msg += f" ({r['changed']} with your own answer)"
+    if r["similar"]:
+        msg += f"; the rules also sorted {r['similar']} older line{'s' if r['similar'] != 1 else ''}"
+    msg += f". {r['suggested']} kept as the AI's best guess for the Inbox." if r["suggested"] else "."
     return _back(str(f.get("next", "/ai")), msg)
 
 

@@ -6,16 +6,18 @@ from datetime import date
 from sqlalchemy import select
 from tests.test_local_ai import ollama, tags  # noqa: F401
 
-from pfos.db.models import Account, Category, Transaction
+from pfos.db.models import Account, Category, Rule, Transaction
 from pfos.db.session import session_scope
 from pfos.tagging import engine
 
 
 def _proposals(monkeypatch):
     with session_scope() as s:
-        a = Account(name="Test savings", kind="bank", source_parser="generic_bank", opening_date=date(2026, 1, 1))
-        s.add(a)
-        s.flush()
+        a = s.scalar(select(Account).where(Account.name == "Test savings"))
+        if a is None:
+            a = Account(name="Test savings", kind="bank", source_parser="generic_bank", opening_date=date(2026, 1, 1))
+            s.add(a)
+            s.flush()
         rows = [
             Transaction(
                 account_id=a.id,
@@ -79,13 +81,35 @@ def test_answers_wait_then_ticked_ones_are_saved(logged_in, ollama, monkeypatch)
     assert "waiting for your OK" in page and "Nothing is saved yet" in page and "Not sure enough" in page
     assert page.count('class="tick" checked') == 1
     assert "See and save them" in logged_in.get("/inbox").text
-    r = logged_in.post("/ai/save", data={"g": ["0"], "next": "/ai"})
-    assert "Saved: 2 lines given the AI&#39;s category, 1 kept as its best guess" in r.text
+    r = logged_in.post("/ai/save", data={"g": ["0"], "c_0": f"expense|{shop}", "next": "/ai"})
+    assert "Saved 2 lines and 1 payee rule for next time" in r.text and "1 kept as the AI" in r.text
     with session_scope() as s:
         a, b, c = (s.get(Transaction, i) for i in ids)
-        assert a.category_id == b.category_id == shop and a.tag_source == "ai"
-        assert c.tag_source != "ai" and c.ai_suggestion.startswith("expense|")
+        assert a.category_id == b.category_id == shop and a.tag_source == "learned_rule"
+        assert c.tag_source != "learned_rule" and c.ai_suggestion.startswith("expense|")
+        rule = s.scalar(select(Rule).where(Rule.counterparty_key == a.counterparty_key))
+        assert rule is not None and rule.category_id == shop and rule.direction == "out"
     assert engine.STATUS["state"] == "done" and engine.PROPOSALS == []
+
+
+def test_a_corrected_answer_is_saved_as_yours_and_remembered(logged_in, ollama, monkeypatch):  # noqa: F811
+    ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
+    ids, shop = _proposals(monkeypatch)
+    page = logged_in.get("/ai").text
+    assert 'name="c_1"' in page and "The AI's answer" in page
+    with session_scope() as s:
+        food = s.scalar(select(Category.id).where(Category.name == "Food & Dining"))
+    r = logged_in.post("/ai/save", data={"g": ["1"], "c_1": f"expense|{food}", "next": "/ai"})
+    assert "with your own answer" in r.text
+    with session_scope() as s:
+        m = s.get(Transaction, ids[2])
+        assert m.category_id == food and m.tag_source == "owner" and m.review_status == "reviewed"
+        rule = s.scalar(select(Rule).where(Rule.counterparty_key == m.counterparty_key))
+        assert rule is not None and rule.category_id == food
+        # a nonsense choice is ignored: the AI's own answer is used
+    _proposals(monkeypatch)
+    r = logged_in.post("/ai/save", data={"g": ["0"], "c_0": "salary|999999", "next": "/ai"})
+    assert "with your own answer" not in r.text
 
 
 def test_dropping_changes_nothing(logged_in, ollama, monkeypatch):  # noqa: F811
