@@ -59,7 +59,7 @@ def mine(use_ai: bool, show: bool) -> None:
 
     from pfos import config
     from pfos.db.models import Account, Category, Transaction
-    from pfos.tagging import ai, engine, starter
+    from pfos.tagging import ai, engine, learned, similar, starter
     from pfos.tagging.builtin_rules import SMALL, classify, owner_aliases
 
     if not config.DB_PATH.exists():
@@ -119,23 +119,92 @@ def mine(use_ai: bool, show: bool) -> None:
         print("Rules' most common misses (your answer → rule's answer):")
         for (a, b), n in wrong.most_common(8):
             print(f"  {n:4d}  {a} → {b}")
-    if not use_ai or not left:
+    people = [t for t in left if t.counterparty_kind == "person"]
+    shops = [t for t in left if t.counterparty_kind != "person"]
+    print(f"  people (the app asks you):   {len(people)} rows; not sent to the AI")
+    print(f"  shops and others:            {len(shops)} rows")
+    if not shops:
+        return
+    groups: dict[tuple, list] = collections.defaultdict(list)
+    for t in shops:
+        groups[(t.counterparty_key or t.raw_narration[:40], t.direction)].append(t)
+
+    # your past answers, one per payee, as the app keeps them (each is scored against the OTHER payees)
+    past, seen = [], set()
+    for t in sorted(rows, key=lambda t: t.date, reverse=True):
+        k = (t.counterparty_key or t.raw_narration[:40], t.direction)
+        if k in seen:
+            continue
+        seen.add(k)
+        if t.counterparty_kind == "person" or t.txn_type in similar.NO_SUGGEST or t.splits:
+            continue
+        if t.category_id in cats and cats[t.category_id].name == "UPI Payment":
+            continue
+        past.append(
+            similar.Answer(
+                k[0], t.counterparty_name or k[0], t.raw_narration or "", t.direction, t.txn_type, t.category_id
+            )
+        )
+
+    def score(hits: dict) -> tuple[int, int]:
+        ok_rows = sum(sum((t.txn_type, t.category_id) == ans for t in groups[g]) for g, ans in hits.items())
+        return ok_rows, sum(len(groups[g]) for g in hits)
+
+    # 1. fuzzy alias: your rule for a shop with a near-identical name
+    fuzzy = {}
+    for g in groups:
+        a = next((a for a in past if a.direction == g[1] and learned.similar_key(g[0], a.key)), None)
+        if a:
+            fuzzy[g] = (a.txn_type, a.cat_id)
+    r_ok, r_all = score(fuzzy)
+    print(f"Near-identical shop names:     {len(fuzzy)} payees, rows right: {pct(r_ok, r_all)}")
+
+    # 2. like your past answers, at several limits, to choose them from your data
+    rest = [g for g in groups if g not in fuzzy]
+    index = similar.Index(past, similar.embed_model())
+    print(f"Like your past answers ({index.model or 'letters only; download nomic-embed-text for meaning'}):")
+    grid = (0.7, 0.75, 0.8, 0.85, 0.9) if index.kind == "embed" else (0.5, 0.6, 0.7, 0.75, 0.8)
+    current = similar.LIMITS[index.kind]
+    chosen: dict = {}
+    for best in grid:
+        lim = (best, best - 0.1, current[2])
+        hits = {}
+        for g in rest:
+            rep = max(groups[g], key=lambda t: t.date)
+            sug = index.suggest(rep.raw_narration, g[1], g[0], lim)
+            if sug:
+                hits[g] = (sug.txn_type, sug.cat_id)
+        h_ok, h_all = score(hits)
+        mark = "  ← now" if abs(best - current[0]) < 1e-9 else ""
+        print(f"  best match ≥ {best:.2f}: {len(hits):4d} payees, rows right: {pct(h_ok, h_all)}{mark}")
+        if mark:
+            chosen = hits
+    if not chosen:
+        chosen = {
+            g: (sug.txn_type, sug.cat_id)
+            for g in rest
+            if (sug := index.suggest(max(groups[g], key=lambda t: t.date).raw_narration, g[1], g[0]))
+        }
+    if show:
+        for g, ans in chosen.items():
+            t = groups[g][0]
+            if (t.txn_type, t.category_id) != ans:
+                print(f"  like: {t.raw_narration[:70]}  →  {names.get(ans[1]) or ans[0]}")
+    ask = [g for g in rest if g not in chosen]
+    print(f"Left for the AI:               {len(ask)} payees ({sum(len(groups[g]) for g in ask)} rows)")
+    if not use_ai or not ask:
         return
     st = ai.status()
     if not st["ok"]:
         sys.exit(f"Local AI not ready: {st['error']}")
     pool = [(engine._words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
-    # one question per payee and direction, as the app asks (the latest row stands for the group)
-    groups: dict[tuple, list] = collections.defaultdict(list)
-    for t in left:
-        groups[(t.counterparty_key or t.raw_narration[:40], t.direction)].append(t)
-    reps = [max(g, key=lambda t: t.date) for g in groups.values()]
     limit = engine.threshold()
-    tally = collections.Counter()
-    aw: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
-    print(f"Asking {ai.model()} about {len(reps)} payees ({len(left)} rows), {engine.BATCH} at a time…")
-    for i in range(0, len(reps), engine.BATCH):
-        chunk = reps[i : i + engine.BATCH]
+    tally: collections.Counter = collections.Counter()
+    aw: collections.Counter = collections.Counter()
+    print(f"Asking {ai.model()} about {len(ask)} payees, {engine.BATCH} at a time (starter examples only)…")
+    for i in range(0, len(ask), engine.BATCH):
+        chunk = ask[i : i + engine.BATCH]
+        reps = [max(groups[g], key=lambda t: t.date) for g in chunk]
         items = [
             dict(
                 id=j,
@@ -144,41 +213,35 @@ def mine(use_ai: bool, show: bool) -> None:
                 text=t.raw_narration[:160],
                 account=kinds.get(t.account_id, "bank"),
                 payee_kind=t.counterparty_kind or "unknown",
-                count=len(groups[(t.counterparty_key or t.raw_narration[:40], t.direction)]),
+                count=len(groups[g]),
             )
-            for j, t in enumerate(chunk)
+            for j, (g, t) in enumerate(zip(chunk, reps))
         ]
         found = ai.classify(items, exp, inc, engine._pick_examples(pool, items))
         res = {int(r["id"]): r for r in found if str(r.get("id", "")).isdigit()}
-        for j, rep in enumerate(chunk):
+        for j, (g, rep) in enumerate(zip(chunk, reps)):
             v = engine._valid(res.get(j, {}), rep.direction, by_name, items[j]["payee_kind"])
             if not v:
                 continue
             sure = v[2] >= limit
-            side = "people" if rep.counterparty_kind == "person" else "shops"
-            tally[side, "payees"] += 1
-            tally[side, "sure"] += sure
-            for t in groups[(rep.counterparty_key or rep.raw_narration[:40], rep.direction)]:
+            tally["payees"] += 1
+            tally["sure"] += sure
+            for t in groups[g]:
                 good = (v[0], v[1]) == (t.txn_type, t.category_id)
-                tally[side, "rows"] += 1
-                tally[side, "ok"] += good
-                tally[side, "sure_rows"] += sure
-                tally[side, "sure_ok"] += good and sure
+                tally["rows"] += 1
+                tally["ok"] += good
+                tally["sure_rows"] += sure
+                tally["sure_ok"] += good and sure
                 if not good:
-                    aw[side][(truth(t), label(v[0], names.get(v[1]) if v[1] else None))] += 1
+                    aw[(truth(t), label(v[0], names.get(v[1]) if v[1] else None))] += 1
             if show and (v[0], v[1]) != (rep.txn_type, rep.category_id):
                 print(f"  ai: {rep.raw_narration[:70]}  →  {names.get(v[1]) or v[0]}")
-        print(f"  {min(i + engine.BATCH, len(reps))}/{len(reps)} payees", end="\r", flush=True)
-    answered = tally["shops", "payees"] + tally["people", "payees"]
-    print(f"AI answered {answered} of {len(reps)} payees" + " " * 20)
-    for side, title in (("shops", "Shops and other payees"), ("people", "People (the app asks you about these)")):
-        if not tally[side, "payees"]:
-            continue
-        print(f"{title}: {tally[side, 'payees']} payees")
-        print(f"  rows right:                  {pct(tally[side, 'ok'], tally[side, 'rows'])}")
-        print(f"  when sure (≥ {limit:.0%}), right:     {pct(tally[side, 'sure_ok'], tally[side, 'sure_rows'])}")
-        for (a, b), n in aw[side].most_common(8):
-            print(f"  {n:4d}  {a} → {b}")
+        print(f"  {min(i + engine.BATCH, len(ask))}/{len(ask)} payees", end="\r", flush=True)
+    print(f"AI answered {tally['payees']} of {len(ask)} payees" + " " * 20)
+    print(f"  rows right:                  {pct(tally['ok'], tally['rows'])}")
+    print(f"  when sure (≥ {limit:.0%}), right:     {pct(tally['sure_ok'], tally['sure_rows'])}")
+    for (a, b), n in aw.most_common(8):
+        print(f"  {n:4d}  {a} → {b}")
 
 
 def select_settings():

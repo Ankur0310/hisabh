@@ -22,7 +22,7 @@
             {% set cur = p.txn_type ~ '|' ~ (p.cat_id if p.cat_id else '') %}
             <label><span class="sr">Category for {{ p.name }}</span>
             <select name="c_{{ p.gid }}" class="pick" data-ai="{{ cur }}">
-              <optgroup label="The AI's answer"><option value="{{ cur }}" selected>{{ p.label }}</option></optgroup>
+              <optgroup label="{{ 'Like your past answers' if p.source == 'similar' else "The AI's answer" }}"><option value="{{ cur }}" selected>{{ p.label }}</option></optgroup>
               {% for gname, opts in setas[p.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts if v != cur %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
             </select></label>
             <span class="sub ai-said">{% if p.why %}{{ p.why }}{% endif %}</span>

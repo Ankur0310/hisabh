@@ -55,6 +55,7 @@ class Setup:
     memory_gb: float | None = None
     pull: dict = field(default_factory=dict)
     note: str = ""  # what was decided for the owner, e.g. a model chosen automatically
+    embed: str = ""  # an embedding model for "like your past answers", if one is downloaded
     error: str = ""
 
     @property
@@ -118,6 +119,9 @@ def state(auto: bool = True) -> Setup:
         out.state, out.error = ("stopped" if installed() else "missing"), str(e)
         return out
     out.models, out.others = _usable(raw)
+    from pfos.tagging.similar import EMBED_MODELS
+
+    out.embed = next((n for want in EMBED_MODELS for n in out.others if n == want or n.split(":", 1)[0] == want), "")
     out.best = best_of(out.models)
     if not out.models:
         out.state = "empty"
@@ -138,17 +142,18 @@ def choose(name: str) -> None:
 
 
 # ---------------------------------------------------------------- downloading a model
-def start_pull(name: str) -> bool:
-    """Download a model in the background; progress is in PULL. False if one is already running."""
+def start_pull(name: str, chat: bool = True) -> bool:
+    """Download a model in the background; progress is in PULL. False if one is already running.
+    chat=False for the embedding model: it is not the one that sorts, so the choice stays as it is."""
     with _pull_lock:
         if PULL["state"] == "running":
             return False
         PULL.update(state="running", model=name, done=0, total=0, status="Starting", error="", started=time.time())
-    threading.Thread(target=_pull, args=(name,), daemon=True).start()
+    threading.Thread(target=_pull, args=(name, chat), daemon=True).start()
     return True
 
 
-def _pull(name: str) -> None:
+def _pull(name: str, chat: bool = True) -> None:
     url = ai.HOST + "/api/pull"
     try:
         ai._assert_local(url)
@@ -165,7 +170,8 @@ def _pull(name: str) -> None:
                 PULL["status"] = msg.get("status", "")
                 if msg.get("total"):
                     PULL["total"], PULL["done"] = msg["total"], msg.get("completed", 0)
-        choose(name)
+        if chat:
+            choose(name)
         PULL.update(state="done", status="Downloaded")
     except Exception as e:  # noqa: BLE001 — shown on the page, never lost
         PULL.update(state="error", error=f"The download stopped: {e}")

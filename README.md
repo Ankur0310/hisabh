@@ -130,6 +130,11 @@ anything from you:
   shops; `ramesh44` is a person). The app after the @ (`@ybl`, `@paytm`) is used by both, so it decides nothing.
 - `tagging/starter.py`: worked examples shown to the local AI, including small local shops (chai stall,
   chemist, kirana) that no list can know.
+- Payments to people skip the AI: a statement line can't show a loan from family money, so the app asks you.
+- Your rule for a shop also covers a near-identical name (`NEW BALAJI MEDICAL` / `...MEDICALS`), using
+  rapidfuzz; never for people.
+- Before the AI, a payee that reads like ones you already answered gets your answer. With nomic-embed-text in
+  Ollama this compares meaning; without it, only near-identical spellings count.
 - `tools/dev/ai_eval.py --mine --ai` scores all of this on the rows you reviewed, read-only and on your laptop.
 
 ### Roadmap

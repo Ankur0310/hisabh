@@ -112,9 +112,11 @@ async def ai_pull(request: Request):
     f = await request.form()
     name = str(f.get("model", "")).strip()
     nxt = str(f.get("next", "/ai"))
-    if name not in (local_ai.BIG[0], local_ai.SMALL[0]):
+    from pfos.tagging.similar import DOWNLOAD
+
+    if name not in (local_ai.BIG[0], local_ai.SMALL[0], DOWNLOAD[0]):
         return _back(nxt, "Pick one of the suggested models.")
-    started = local_ai.start_pull(name)
+    started = local_ai.start_pull(name, chat=name != DOWNLOAD[0])
     return _back(nxt, f"Downloading {name}." if started else "A download is already running.")
 
 

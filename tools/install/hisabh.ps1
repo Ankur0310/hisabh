@@ -50,6 +50,8 @@ switch ($Command) {
         }
         Write-Host "Downloading the local AI model $Model (about 5 GB, once)..."
         ollama pull $Model
+        Write-Host 'Downloading nomic-embed-text (270 MB, once): it finds payees like ones you already answered...'
+        ollama pull nomic-embed-text
     }
     'uninstall' {
         if ((Read-Host 'Remove the hisabh app? Your data in hisabh-data stays. [y/N]') -notin 'y', 'yes') { 'Nothing removed.'; return }

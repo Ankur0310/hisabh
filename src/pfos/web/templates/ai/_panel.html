@@ -43,6 +43,13 @@
 
   {% elif st.ready %}
   <p style="margin: 0">Using <strong>{{ st.chosen }}</strong>, on this computer only.{% if st.note %} <span class="muted">{{ st.note }}</span>{% endif %}</p>
+  {% if st.embed %}
+  <p class="muted small" style="margin: 0">Before asking it, the app looks for payees like ones you already answered, compared with {{ st.embed }}.</p>
+  {% else %}
+  <form method="post" action="/ai/pull" class="row-gap"><input type="hidden" name="model" value="nomic-embed-text"><input type="hidden" name="next" value="{{ back }}">
+    <span class="muted small">Before asking the AI, the app looks for payees like ones you already answered. Right now it only spots the same name spelled a little differently; with nomic-embed-text (270 MB) it also sees that "MEDICOS" and "PHARMACY" are alike.</span>
+    <button type="submit">Download nomic-embed-text</button></form>
+  {% endif %}
   {% if run.state == 'running' %}
   {% include "ai/_run.html" %}
   {% elif run.state == 'review' and proposals %}

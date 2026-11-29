@@ -16,7 +16,7 @@ from pfos import settings_store
 from pfos.db.models import Account, Category, Transaction
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
-from pfos.tagging import ai, starter
+from pfos.tagging import ai, similar, starter
 from pfos.tagging.learned import LENDING, PERSON_REVIEW_PAISE, PROTECTED, fill_counterparty
 
 BATCH = 15
@@ -44,6 +44,8 @@ STATUS = {
     "finished": None,
     "model": "",
     "people": 0,  # payee groups that are people: left for the owner, not asked of the AI
+    "similar": 0,  # payee groups answered from your own past answers, without the AI
+    "matcher": "",  # the embedding model used for that, or "" (letters)
 }
 
 
@@ -224,6 +226,8 @@ def run_job(recheck: bool = False):
             sure=0,
             unsure=0,
             people=0,
+            similar=0,
+            matcher="",
             applied=0,
             suggested=0,
             error="",
@@ -267,13 +271,45 @@ def run_job(recheck: bool = False):
             pool = _examples(s, {c.id: c for c in s.scalars(select(Category))})
             # the starting layer: common examples after the owner's own (their decisions come first)
             pool += [(_words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
+            past = similar.answers(s)
         STATUS["groups"] = len(reps)
         STATUS["examples"] = len(pool)
         limit = threshold()
         labels = {c.id: c.full_name for c in by_name.values()}
         found: list[dict] = []
-        for i in range(0, len(reps), BATCH):
-            chunk = reps[i : i + BATCH]
+        # layer B: a close match among your own past answers, before the AI is asked
+        index = similar.Index(past, similar.embed_model())
+        STATUS["matcher"] = index.model
+        ask = []
+        for c in reps:
+            sug = index.suggest(c["item"]["text"], c["dir"], c["key"])
+            if sug is None:
+                ask.append(c)
+                continue
+            like = ", ".join(sug.like)
+            found.append(
+                dict(
+                    gid=len(found),
+                    name=c["name"],
+                    text=c["item"]["text"],
+                    dir=c["dir"],
+                    ids=c["ids"],
+                    count=len(c["ids"]),
+                    total=c["total"],
+                    txn_type=sug.txn_type,
+                    cat_id=sug.cat_id,
+                    label=labels.get(sug.cat_id) if sug.cat_id else TXN_TYPES[sug.txn_type].label,
+                    conf=sug.conf,
+                    sure=sug.sure and not recheck,
+                    why=f"Like your answer{'s' if len(sug.like) > 1 else ''} for {like}",
+                    source="similar",
+                )
+            )
+            STATUS["similar"] += 1
+            STATUS["sure" if sug.sure and not recheck else "unsure"] += 1
+        STATUS["done"] = len(reps) - len(ask)
+        for i in range(0, len(ask), BATCH):
+            chunk = ask[i : i + BATCH]
             items = [dict(c["item"], id=j) for j, c in enumerate(chunk)]
             try:
                 results = ai.classify(items, exp, inc, _pick_examples(pool, items))
@@ -318,10 +354,11 @@ def run_job(recheck: bool = False):
                         conf=conf,
                         sure=not why,
                         why=why,
+                        source="ai",
                     )
                 )
                 STATUS["sure" if not why else "unsure"] += 1
-            STATUS["done"] = min(len(reps), i + BATCH)
+            STATUS["done"] = len(reps) - len(ask) + min(len(ask), i + BATCH)
         found.sort(key=lambda p: (not p["sure"], -p["total"]))
         PROPOSALS[:] = found
         STATUS.update(state="review" if found else "done", finished=time.time())
@@ -369,7 +406,11 @@ def save(ticked: set[int] | None = None, choices: dict[int, tuple[str, int | Non
                         t.note = "Your answer (the AI suggested otherwise)"
                     else:  # the AI's answer, approved by the owner: a rule from now on
                         t.tag_source, t.tag_confidence, t.review_status = "learned_rule", p["conf"], "auto_ok"
-                        t.note = f"AI ({p['conf']:.0%}), approved by you"
+                        t.note = (
+                            f"Like your past answers ({p['conf']:.0%}), approved by you"
+                            if p.get("source") == "similar"
+                            else f"AI ({p['conf']:.0%}), approved by you"
+                        )
                     out["applied"] += 1
                     first = first or t
                 else:

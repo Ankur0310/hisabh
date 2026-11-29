@@ -96,6 +96,10 @@ ai() {
         echo "Downloading the local AI model $MODEL (about 5 GB, once)..."
         ollama pull "$MODEL" || return 1
     fi
+    if ! ollama list 2>/dev/null | tail -n +2 | grep -iq "embed"; then
+        echo "Downloading nomic-embed-text (270 MB, once): it finds payees like ones you already answered..."
+        ollama pull nomic-embed-text || echo "Skipped; the app still works without it."
+    fi
     echo "Local AI is ready. hisabh uses it on this computer only."
     if running; then open_url "$URL/ai"; fi
 }

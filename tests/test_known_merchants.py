@@ -202,3 +202,35 @@ def test_eval_tool_asks_the_ai_once_per_payee(env, capsys, monkeypatch):  # noqa
     out = capsys.readouterr().out
     assert len(asked) == 1 and asked[0]["count"] == 3
     assert "AI answered 1 of 1 payees" in out and "rows right:                  3/3 = 100%" in out
+
+
+def test_eval_tool_reports_each_layer(env, capsys):  # noqa: F811
+    import importlib.util
+
+    c, ids, cats = env
+    with session_scope() as s:
+        for n, name in enumerate(["NEW BALAJI MEDICAL", "NEW BALAJI MEDICALS"]):
+            s.add(
+                Transaction(
+                    account_id=ids["SBI savings"],
+                    date=date(2026, 8, 7 + n),
+                    amount_paise=90000,
+                    direction="out",
+                    txn_type="expense",
+                    category_id=cats["Health & Fitness"],
+                    raw_narration=f"UPI/DR/{n}/{name}/YESB/q55512345{n}@ybl/UPI",
+                    counterparty_key=name.replace(" ", ""),
+                    counterparty_kind="business",
+                    tag_source="owner",
+                    review_status="reviewed",
+                    import_id=1,
+                )
+            )
+    spec = importlib.util.spec_from_file_location("ai_eval", Path(__file__).parents[1] / "tools/dev/ai_eval.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.mine(use_ai=False, show=False)
+    out = capsys.readouterr().out
+    assert "Near-identical shop names:     2 payees, rows right: 2/2 = 100%" in out
+    assert "Like your past answers (letters only" in out
+    assert "Left for the AI:               0 payees" in out
