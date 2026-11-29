@@ -60,7 +60,7 @@ def mine(use_ai: bool, show: bool) -> None:
     from pfos import config
     from pfos.db.models import Account, Category, Transaction
     from pfos.tagging import ai, engine, starter
-    from pfos.tagging.builtin_rules import classify, owner_aliases
+    from pfos.tagging.builtin_rules import SMALL, classify, owner_aliases
 
     if not config.DB_PATH.exists():
         sys.exit(f"No database at {config.DB_PATH}")
@@ -85,10 +85,16 @@ def mine(use_ai: bool, show: bool) -> None:
     if not rows:
         sys.exit("No rows you tagged or reviewed yet.")
 
-    def truth(t):
-        return t.txn_type, names.get(t.category_id) if t.category_id else None
+    def label(txn_type: str, cat: str | None) -> str:
+        """'Food & Dining › Cafés & Snacks' for spending and income; 'refund: Cabs' or 'lent' otherwise."""
+        if txn_type in ("expense", "income") and cat:
+            return cat
+        return f"{txn_type}: {cat}" if cat else txn_type
 
-    left, ok, wrong = [], 0, collections.Counter()
+    def truth(t):
+        return label(t.txn_type, names.get(t.category_id) if t.category_id else None)
+
+    left, ok, parked, wrong = [], 0, 0, collections.Counter()
     for t in rows:
         r = classify(t.raw_narration, t.direction, t.amount_paise, aliases, kinds.get(t.account_id, "bank"))
         if r.rule in DEFAULT_RULES or r.txn_type == "unclassified":
@@ -97,13 +103,17 @@ def mine(use_ai: bool, show: bool) -> None:
         mine_cat = cats[t.category_id].name if t.category_id in cats else None
         if r.txn_type == t.txn_type and r.category == mine_cat:
             ok += 1
+        elif r.category == SMALL:
+            parked += 1  # the small-UPI bucket: in the app, your rule for that payee runs first
         else:
-            wrong[(truth(t)[1] or truth(t)[0], r.category or r.txn_type)] += 1
+            wrong[(truth(t), label(r.txn_type, r.category))] += 1
             if show:
                 print(f"  rules: {t.raw_narration[:70]}  →  {r.category or r.txn_type}")
     done = len(rows) - len(left)
     print(f"Your reviewed rows:            {len(rows)}")
-    print(f"Sorted by rules + merchants:   {done} ({100 * done / len(rows):.0f}%), right: {pct(ok, done)}")
+    print(f"Sorted by rules + merchants:   {done} ({100 * done / len(rows):.0f}%)")
+    print(f"  parked in {SMALL}:  {parked} (you sorted these further; your payee rules do that in the app)")
+    print(f"  right, of the rest:          {pct(ok, done - parked)}")
     print(f"Left for the AI or for you:    {len(left)}")
     if wrong:
         print("Rules' most common misses (your answer → rule's answer):")
@@ -122,7 +132,7 @@ def mine(use_ai: bool, show: bool) -> None:
     reps = [max(g, key=lambda t: t.date) for g in groups.values()]
     limit = engine.threshold()
     tally = collections.Counter()
-    aw: collections.Counter = collections.Counter()
+    aw: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     print(f"Asking {ai.model()} about {len(reps)} payees ({len(left)} rows), {engine.BATCH} at a time…")
     for i in range(0, len(reps), engine.BATCH):
         chunk = reps[i : i + engine.BATCH]
@@ -145,28 +155,29 @@ def mine(use_ai: bool, show: bool) -> None:
             if not v:
                 continue
             sure = v[2] >= limit
-            tally["payees"] += 1
-            tally["sure"] += sure
+            side = "people" if rep.counterparty_kind == "person" else "shops"
+            tally[side, "payees"] += 1
+            tally[side, "sure"] += sure
             for t in groups[(rep.counterparty_key or rep.raw_narration[:40], rep.direction)]:
                 good = (v[0], v[1]) == (t.txn_type, t.category_id)
-                tally["rows"] += 1
-                tally["ok"] += good
-                tally["sure_rows"] += sure
-                tally["sure_ok"] += good and sure
+                tally[side, "rows"] += 1
+                tally[side, "ok"] += good
+                tally[side, "sure_rows"] += sure
+                tally[side, "sure_ok"] += good and sure
                 if not good:
-                    aw[(truth(t)[1] or truth(t)[0], names.get(v[1]) or v[0])] += 1
+                    aw[side][(truth(t), label(v[0], names.get(v[1]) if v[1] else None))] += 1
             if show and (v[0], v[1]) != (rep.txn_type, rep.category_id):
                 print(f"  ai: {rep.raw_narration[:70]}  →  {names.get(v[1]) or v[0]}")
         print(f"  {min(i + engine.BATCH, len(reps))}/{len(reps)} payees", end="\r", flush=True)
-    print(
-        f"AI answered:                   {tally['payees']} of {len(reps)} payees, rows right: {pct(tally['ok'], tally['rows'])}"
-    )
-    print(
-        f"AI sure (≥ {limit:.0%}):              {tally['sure']} payees, rows right: {pct(tally['sure_ok'], tally['sure_rows'])}"
-    )
-    if aw:
-        print("AI's most common misses, in rows (your answer → AI's answer):")
-        for (a, b), n in aw.most_common(10):
+    answered = tally["shops", "payees"] + tally["people", "payees"]
+    print(f"AI answered {answered} of {len(reps)} payees" + " " * 20)
+    for side, title in (("shops", "Shops and other payees"), ("people", "People (the app asks you about these)")):
+        if not tally[side, "payees"]:
+            continue
+        print(f"{title}: {tally[side, 'payees']} payees")
+        print(f"  rows right:                  {pct(tally[side, 'ok'], tally[side, 'rows'])}")
+        print(f"  when sure (≥ {limit:.0%}), right:     {pct(tally[side, 'sure_ok'], tally[side, 'sure_rows'])}")
+        for (a, b), n in aw[side].most_common(8):
             print(f"  {n:4d}  {a} → {b}")
 
 

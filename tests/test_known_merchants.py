@@ -159,7 +159,7 @@ def test_eval_tool_scores_my_rows_without_writing(env, capsys):  # noqa: F811
     tool.mine(use_ai=False, show=False)
     out = capsys.readouterr().out
     assert "Your reviewed rows:            2" in out
-    assert "right: 1/1 = 100%" in out
+    assert "right, of the rest:          1/1 = 100%" in out
     assert "Left for the AI or for you:    1" in out
     assert config.DB_PATH.stat().st_mtime_ns == before
 
@@ -201,4 +201,4 @@ def test_eval_tool_asks_the_ai_once_per_payee(env, capsys, monkeypatch):  # noqa
     tool.mine(use_ai=True, show=False)
     out = capsys.readouterr().out
     assert len(asked) == 1 and asked[0]["count"] == 3
-    assert "1 of 1 payees, rows right: 3/3 = 100%" in out
+    assert "AI answered 1 of 1 payees" in out and "rows right:                  3/3 = 100%" in out
