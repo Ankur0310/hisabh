@@ -21,6 +21,26 @@ def _back(nxt: str, msg: str = "") -> RedirectResponse:
     return RedirectResponse(base + (f"?msg={quote(msg)}" if msg else ""), status_code=303)
 
 
+def knowledge() -> dict:
+    """What the AI starts with on this computer: rules first, then examples (see tagging.starter)."""
+    from sqlalchemy import func, select
+
+    from pfos.db.models import Rule
+    from pfos.tagging import ai, builtin_rules, starter
+
+    with session_scope() as s:
+        _, exp, inc = engine._cat_maps(s)
+        own = len(engine._examples(s, {c.id: c for c in s.scalars(select(Category))}))
+        rules = s.scalar(select(func.count()).select_from(Rule).where(Rule.is_enabled.is_(True))) or 0
+    return {
+        "builtin": len(builtin_rules.RULES) + len(builtin_rules.CARD_RULES),
+        "common": len(starter.examples(set(exp) | set(inc))),
+        "own": own,
+        "rules": rules,
+        "facts": len(ai.facts()),
+    }
+
+
 def panel_context(test: dict | None = None) -> dict:
     setup = local_ai.state()
     pending = engine.pending_groups() if setup.ready else 0
@@ -35,6 +55,7 @@ def panel_context(test: dict | None = None) -> dict:
         "test": test,
         "proposals": engine.PROPOSALS,
         "setas": setas,
+        "knows": knowledge(),
     }
 
 

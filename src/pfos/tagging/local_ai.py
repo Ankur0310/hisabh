@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pfos import settings_store
-from pfos.tagging import ai
+from pfos.tagging import ai, starter
 
 KEY = "ai_model"
 # Families that follow the tagging instructions well, best first. Anything else that chats still works.
@@ -189,7 +189,7 @@ def try_it(expense: list[str], income: list[str]) -> dict:
     """Sort three invented lines with the chosen model. Returns what it said and how long it took."""
     t0 = time.time()
     try:
-        out = ai.classify(SAMPLE, expense, income)
+        out = ai.classify(SAMPLE, expense, income, starter.examples(set(expense) | set(income))[:20])
     except ai.AIUnavailable as e:
         return {"ok": False, "error": str(e), "seconds": round(time.time() - t0, 1)}
     by_id = {str(r.get("id")): r for r in out if isinstance(r, dict)}

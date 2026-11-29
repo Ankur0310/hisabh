@@ -85,6 +85,16 @@
   {% endif %}
 
   {% if st.pull.state == 'error' %}<p class="neg small" style="margin: 0">{{ st.pull.error }}</p>{% endif %}
+  {% if knows %}
+  <div class="ai-knows">
+    <strong>It doesn't start from zero.</strong>
+    <ol>
+      <li><span class="n">{{ knows.builtin }}</span> built-in rules sort well-known merchants, salary, card bills and SIPs before the AI is asked.</li>
+      <li><span class="n">{{ knows.rules }}</span> payee rule{{ 's' if knows.rules != 1 }} from your own answers sort{{ 's' if knows.rules == 1 }} those payees the same way every time.</li>
+      <li>The AI is shown your own <span class="n">{{ knows.own }}</span> past decision{{ 's' if knows.own != 1 }}{% if knows.facts %} and <span class="n">{{ knows.facts }}</span> fact{{ 's' if knows.facts != 1 }} you taught it{% endif %} first, then <span class="n">{{ knows.common }}</span> worked examples of common Indian merchants. Yours win when they differ.</li>
+    </ol>
+  </div>
+  {% endif %}
 </section>
 {% if st.state == 'pulling' or run.state == 'running' %}
 <script>

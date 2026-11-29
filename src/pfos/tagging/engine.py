@@ -16,7 +16,7 @@ from pfos import settings_store
 from pfos.db.models import Account, Category, Transaction
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
-from pfos.tagging import ai
+from pfos.tagging import ai, starter
 from pfos.tagging.learned import LENDING, PERSON_REVIEW_PAISE, PROTECTED, fill_counterparty
 
 BATCH = 15
@@ -262,6 +262,8 @@ def run_job(recheck: bool = False):
                 )
             by_name, exp, inc = _cat_maps(s)
             pool = _examples(s, {c.id: c for c in s.scalars(select(Category))})
+            # the starting layer: common examples after the owner's own (their decisions come first)
+            pool += [(_words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
         STATUS["groups"] = len(reps)
         STATUS["examples"] = len(pool)
         limit = threshold()

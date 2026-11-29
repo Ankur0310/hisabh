@@ -204,6 +204,7 @@ def read_page(request: Request, msg: str = ""):
             "back": "/welcome/read",
             "proposals": engine.PROPOSALS,
             "setas": _setas() if engine.PROPOSALS else None,
+            "knows": None,
         },
     )
 

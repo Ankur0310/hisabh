@@ -73,10 +73,17 @@ def build_prompt(items: list, expense_cats: list, income_cats: list, examples: l
     known = facts()
     if known:
         shots += "Facts the owner told you (always follow them):\n" + "\n".join(f"- {f}" for f in known) + "\n"
-    if examples:
+    own = [e for e in examples or [] if not e.get("common")]
+    common = [{k: v for k, v in e.items() if k != "common"} for e in examples or [] if e.get("common")]
+    if own:
         shots += (
             "How the owner tagged similar transactions before (follow the same patterns; these are their "
-            "own decisions):\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in examples) + "\n"
+            "own decisions):\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in own) + "\n"
+        )
+    if common:
+        shots += (
+            "How common Indian merchants and kinds of money are usually sorted (the owner's own decisions "
+            "above win when they differ):\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in common) + "\n"
         )
     return shots + (
         "Allowed EXPENSE categories (for type expense or fee or refund): " + "; ".join(expense_cats) + "\n"
