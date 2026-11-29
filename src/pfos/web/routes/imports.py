@@ -2,9 +2,10 @@
 
 import json
 from datetime import date, timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from pfos.db.models import Account, ImportBatch, ImportFile
@@ -89,6 +90,7 @@ def read_kept():
 def batch_context(s, mode: str) -> dict:
     accts = acct_svc.list_accounts(s)
     b = svc.open_batch(s, mode)
+    names = {a.id: a.name for a in accts}
     files_by_acct = {}
     for f in b.files:
         files_by_acct.setdefault(f.account_id, []).append(f)
@@ -99,9 +101,39 @@ def batch_context(s, mode: str) -> dict:
         "buckets": _buckets(accts),
         "files": files_by_acct,
         "summary": json.loads(b.summary_json or "{}"),
+        "log": [file_view(f, names) for f in b.files],
+        "to_read": [f.id for f in svc.to_read(b)],
         "supported": {a.id: registry.is_supported(a.source_parser or "generic_bank") for a in accts},
         "labels": registry.LABELS,
         "json": json,
+    }
+
+
+STATUS_WORDS = {
+    "stored": "Waiting to be read",
+    "parsed": "Read",
+    "failed": "Read, with problems",
+    "needs_password": "Needs its password",
+    "unsupported": "Kept, no reader yet",
+    "committed": "Imported",
+    "replaced": "Replaced",
+}
+
+
+def file_view(f: ImportFile, names: dict[int, str]) -> dict:
+    """One line of the reading log beside the files."""
+    ok = f.status in ("parsed", "committed")
+    return {
+        "id": f.id,
+        "name": f.original_name,
+        "format": svc.FORMATS.get(f.kind, (f.kind or "file").upper()),
+        "account": names.get(f.account_id, ""),
+        "status": f.status,
+        "words": STATUS_WORDS.get(f.status, f.status.replace("_", " ")),
+        "ok": ok,
+        "rows": f.n_rows or 0,
+        "period": (f"{f.period_from:%d %b %Y} to {f.period_to:%d %b %Y}" if f.period_from and f.period_to else ""),
+        "error": f.error or "",
     }
 
 
@@ -180,6 +212,33 @@ def process(batch_id: int):
         svc.process_batch(s, b)
         mode = b.mode
     return RedirectResponse(f"{_page(mode)}#summary", status_code=303)
+
+
+@router.post("/batch/{batch_id}/read/{file_id}")
+def read_one(batch_id: int, file_id: int):
+    """Read one file (the page calls this for each file in turn, to show progress)."""
+    with session_scope() as s:
+        f = s.get(ImportFile, file_id)
+        if f is None or f.batch_id != batch_id or f.batch.status not in ("collecting", "processed"):
+            return JSONResponse({"error": "That file is not in this import."}, status_code=404)
+        svc.read_file(s, f)
+        names = {a.id: a.name for a in s.scalars(select(Account))}
+        return JSONResponse(file_view(f, names))
+
+
+@router.post("/batch/{batch_id}/check")
+def check(batch_id: int):
+    """After every file is read: duplicates, gaps and balances across the batch."""
+    with session_scope() as s:
+        b = s.get(ImportBatch, batch_id)
+        if b is None or b.status not in ("collecting", "processed"):
+            return JSONResponse({"error": "This import is closed."}, status_code=404)
+        svc.check_batch(s, b)
+        mode = b.mode
+        read = [f for f in b.files if f.status not in ("stored", "needs_password")]
+        rows = sum(f.n_rows or 0 for f in read)
+    msg = quote(f"Read {len(read)} file{'s' if len(read) != 1 else ''}: {rows} row{'s' if rows != 1 else ''}.")
+    return JSONResponse({"next": f"{_page(mode)}?msg={msg}#summary"})
 
 
 @router.post("/batch/{batch_id}/commit")

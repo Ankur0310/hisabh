@@ -466,52 +466,73 @@ def restore_replaced_history(s) -> int:
     return restored
 
 
+FORMATS = {"pdf": "PDF", "csv": "CSV", "xlsx": "Excel", "xls": "Excel", "html": "HTML", "txt": "Text"}
+
+
+def to_read(batch: ImportBatch) -> list[ImportFile]:
+    """The files Process reads, in the order shown (a locked file waits for its password)."""
+    return [f for f in batch.files if f.status != "needs_password"]
+
+
+def read_file(s, f: ImportFile) -> str:
+    """Read one file of a batch: parse and check it against its own balances. Returns its new status.
+    Nothing is saved to transactions; the batch-wide checks are `check_batch`."""
+    f.rows_json, f.extra_json, f.n_new, f.n_duplicate = "[]", "{}", 0, 0
+    acct = s.get(Account, f.account_id)
+    source = acct.source_parser or "generic_bank"
+    if not registry.is_supported(source):
+        f.status, f.error = "unsupported", f"No reader for {registry.LABELS.get(source, source)} yet. File kept."
+        f.n_rows = 0
+        return f.status
+    try:
+        opened = F.OpenedFile(f.kind, Path(f.stored_path).read_bytes(), False)
+        moved = _route_to_right_account(s, f, opened)
+        if moved:
+            acct = s.get(Account, f.account_id)
+            source = acct.source_parser or "generic_bank"
+        st = registry.parse(source, opened)
+    except ParseError as e:
+        f.status, f.error, f.n_rows = "failed", str(e), 0
+        return f.status
+    except Exception as e:  # noqa: BLE001 — show any parser crash to the owner, never lose the file
+        f.status, f.error, f.n_rows = "failed", f"Couldn't read this file ({type(e).__name__}: {e}).", 0
+        return f.status
+    today = date.today()
+    f.period_from = st.period_from
+    f.period_to = min(st.period_to, today) if st.period_to else None  # report periods can end in the future
+    f.opening_paise, f.closing_paise = st.opening_paise, st.closing_paise
+    f.rows_json = json.dumps([r.to_json() for r in st.rows])
+    f.warnings_json, f.errors_json = json.dumps(st.warnings), json.dumps(st.errors)
+    f.extra_json = json.dumps(
+        {
+            "kind": st.kind,
+            "liability": st.liability,
+            "holdings": st.holdings,
+            "orders": st.orders,
+            "notes": st.notes,
+        }
+    )
+    f.n_rows = len(st.rows) or len(st.holdings) or len(st.orders)
+    f.status = "parsed" if st.ok else "failed"
+    f.error = "" if st.ok else f"{len(st.errors)} check(s) failed — see details."
+    return f.status
+
+
 def process_batch(s, batch: ImportBatch) -> dict:
-    """Parse every file, validate, de-duplicate, classify and compute starting balances. Nothing is saved
-    to transactions yet."""
+    """Read every file, then check the batch. Nothing is saved to transactions yet."""
+    for f in to_read(batch):
+        read_file(s, f)
+    return check_batch(s, batch)
+
+
+def check_batch(s, batch: ImportBatch) -> dict:
+    """After the files are read: de-duplicate, classify, find gaps and compute starting balances."""
     aliases = _aliases()
     rmap = learned.rules_map(s)
     by_account = defaultdict(list)
-    for f in batch.files:
-        if f.status in ("needs_password",):
-            continue
-        acct = s.get(Account, f.account_id)
-        source = acct.source_parser or "generic_bank"
-        if not registry.is_supported(source):
-            f.status, f.error = "unsupported", f"No reader for {registry.LABELS.get(source, source)} yet. File kept."
-            continue
-        try:
-            opened = F.OpenedFile(f.kind, Path(f.stored_path).read_bytes(), False)
-            moved = _route_to_right_account(s, f, opened)
-            if moved:
-                acct = s.get(Account, f.account_id)
-                source = acct.source_parser or "generic_bank"
-            st = registry.parse(source, opened)
-        except ParseError as e:
-            f.status, f.error = "failed", str(e)
-            continue
-        except Exception as e:  # noqa: BLE001 — show any parser crash to the owner, never lose the file
-            f.status, f.error = "failed", f"Couldn't read this file ({type(e).__name__}: {e})."
-            continue
-        today = date.today()
-        f.period_from = st.period_from
-        f.period_to = min(st.period_to, today) if st.period_to else None  # report periods can end in the future
-        f.opening_paise, f.closing_paise = st.opening_paise, st.closing_paise
-        f.rows_json = json.dumps([r.to_json() for r in st.rows])
-        f.warnings_json, f.errors_json = json.dumps(st.warnings), json.dumps(st.errors)
-        f.extra_json = json.dumps(
-            {
-                "kind": st.kind,
-                "liability": st.liability,
-                "holdings": st.holdings,
-                "orders": st.orders,
-                "notes": st.notes,
-            }
-        )
-        f.n_rows = len(st.rows) or len(st.holdings) or len(st.orders)
-        f.status = "parsed" if st.ok else "failed"
-        f.error = "" if st.ok else f"{len(st.errors)} check(s) failed — see details."
-        by_account[f.account_id].append(f)
+    for f in batch.files:  # read, whether or not its own checks passed (a file that could not be read is not)
+        if f.status in ("parsed", "failed") and f.extra_json not in ("", "{}"):
+            by_account[f.account_id].append(f)
 
     summary = {"accounts": {}, "ready": True}
     for acct_id, files in by_account.items():
