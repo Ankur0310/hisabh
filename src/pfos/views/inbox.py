@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from pfos import config
-from pfos.match import shares, waiting
+from pfos.match import failed, shares, waiting
 from pfos.people import service as people
 
 
@@ -38,6 +38,7 @@ GROUPS = {
     "share": "Friends paying their share",
     "person": "People to name or join",
     "category": "Payees to put in a category",
+    "failed": "Payments that failed and came back",
 }
 
 
@@ -51,6 +52,18 @@ def _span(a: date, b: date) -> str:
 
 def collect(s: Session, category_groups: list[dict[str, Any]] | None = None) -> list[Item]:
     items: list[Item] = []
+    for p in failed.questions(s):
+        items.append(
+            Item(
+                id="f" + _h(p.key),
+                kind="failed",
+                group=GROUPS["failed"],
+                title=p.account,
+                amount_paise=p.amount_paise,
+                sub=f"left {p.out_date:%d %b}, back {p.in_date:%d %b %Y}" + (", same reference" if p.sure else ""),
+                data=p,
+            )
+        )
     for g in waiting.waiting_groups(s):
         n = len(g.rows)
         verb = "left" if g.direction == "out" else "came into"

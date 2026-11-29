@@ -12,6 +12,7 @@ from pfos.db.models import Account, ImportBatch, ImportFile
 from pfos.db.session import session_scope
 from pfos.importers import registry
 from pfos.importers.base import ParsedRow
+from pfos.match import failed
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
 from pfos.services import onboarding
@@ -263,6 +264,7 @@ async def commit(request: Request, batch_id: int):
         inv_svc.sync_booked_gains(s)
         inv_svc.sync_us_value(s)
         tr_svc.sync_card_payments(s)
+        failed_n = failed.auto_mark(s)
     from pfos.tagging import engine
 
     started = engine.pending_groups() > 0 and engine.start_background()
@@ -273,6 +275,7 @@ async def commit(request: Request, batch_id: int):
         "/review" if started else "/import",
         f"Imported {r['added']} transactions."
         + (f" Linked {linked} transfer pair(s)." if linked else "")
+        + (f" Set aside {failed_n} failed payment(s) that came back." if failed_n else "")
         + (" The local AI is now tagging the rest." if started else ""),
     )
 

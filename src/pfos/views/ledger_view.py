@@ -207,6 +207,8 @@ def _other_side(code: str, name: str) -> tuple[str, str]:
         return " › ".join(_plain(p) for p in parts), "cat"
     if code.startswith("Assets:Receivable:") or code.startswith("Liabilities:Payable:"):
         return name, "person"
+    if code.startswith("Equity:Failed"):
+        return "Failed payment, money came back", "move"
     if code.startswith("Equity:History"):
         return "From before your statements", "move"
     if code.startswith("Equity:"):

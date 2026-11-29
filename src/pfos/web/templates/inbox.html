@@ -93,6 +93,22 @@
         </fieldset>
       </form>
 
+    {% elif it.kind == 'failed' %}{% set p = it.data %}
+      <div><span class="kind">Failed payment?</span>
+        <h2>{{ p.amount_paise|inr }} left {{ p.account }} on {{ p.out_date.strftime('%d %b') }} and came back on {{ p.in_date.strftime('%d %b %Y') }}. Did the payment fail?</h2></div>
+      <div class="boxed"><table class="table small">
+        <thead><tr><th>Date</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          <tr><td class="nowrap">{{ p.out_date.strftime('%d %b %Y') }}</td><td class="mono">{{ p.out_text }}</td><td class="num">{{ amount(-p.amount_paise) }}</td></tr>
+          <tr><td class="nowrap">{{ p.in_date.strftime('%d %b %Y') }}</td><td class="mono">{{ p.in_text }}</td><td class="num">{{ amount(p.amount_paise) }}</td></tr>
+        </tbody></table></div>
+      <p class="muted small" style="margin: 0">{% if p.sure %}Both lines carry the same reference number. {% endif %}If it failed, neither line counts as spending or income; the balance stays as the statement shows it.{% if p.owner_tagged %} You had tagged one of these lines yourself, so nothing changes unless you say yes.{% endif %}</p>
+      <form method="post" action="/failed/answer" class="row-gap" id="answer">
+        <input type="hidden" name="next" value="/inbox"><input type="hidden" name="out_id" value="{{ p.out_id }}"><input type="hidden" name="in_id" value="{{ p.in_id }}">
+        <button type="submit" name="answer" value="yes" class="primary" id="yes">Yes, it failed: count neither</button>
+        <button type="submit" name="answer" value="no">No, these are two real payments</button>
+      </form>
+
     {% elif it.kind == 'person' %}{% set q = it.data %}
       <div><span class="kind">{{ 'Same person?' if q.kind == 'same?' else 'Who is who?' }}</span><h2>{{ q.why }}</h2></div>
       {% if q.kind == 'same?' %}

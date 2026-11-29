@@ -41,6 +41,7 @@ from pfos.tagging.counterparty import extract
 MIRRORS = {"card_mirror", "us_mirror", "ipo_mirror", "bond_mirror"}  # stand-ins for a statement not yet seen
 SYSTEM = {"booked_gain", "us_value", "reconcile"}  # values the app computes, not money movements
 CLEARING = funding.CLEARING
+FAILED = "Equity:Failed payments"
 UNCLASSIFIED = funding.UNCLASSIFIED
 CARD_ISSUER_OF_PARSER = {"sbm_zet_card": "SBM", "sbm_novio_card": "SBM", "sbi_card": "SBI Card"}
 
@@ -114,6 +115,8 @@ def counter_account(t: Transaction, cat_codes: dict[int, str]) -> str:
         return "Equity:Adjustments:EMI"
     if tt == "unclassified":
         return UNCLASSIFIED
+    if tt == "failed":  # left and came back: both lines meet here and cancel out
+        return FAILED
     return CLEARING  # transfer / investment / investment_withdrawal with no matching other side
 
 

@@ -142,6 +142,10 @@ async def investments_us(request: Request):
 def lending_page(request: Request, msg: str = ""):
     today = date.today()
     with session_scope() as s:
+        from pfos.views import ledger_view as lv
+
+        if lv.has_ledger(s):  # the old lending view is replaced by People
+            return RedirectResponse("/people", status_code=303)
         ppl = lend_svc.people(s)
         owed = {p["key"] for p in ppl if p["receivable"] > 0}
         repay = lend_svc.possible_repayments(s, owed)

@@ -58,6 +58,7 @@ TXN_TYPES = {
         TxnType("borrowed_repayment", "Repaid a loan (to a person)", "out", False, 0, "", False),
         TxnType("emi_adjustment", "EMI adjustment", "any", False, 0, "", False),
         TxnType("unclassified", "Not yet classified", "any", False, 0, "", False),
+        TxnType("failed", "Failed payment (money came back)", "any", False, 0, "", False),
     ]
 }
 PAIR_TYPES = {k for k, t in TXN_TYPES.items() if t.direction == "pair"}
