@@ -10,6 +10,16 @@
   <span class="muted">{{ items|length }} left</span>
 </header>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+{% if run.state == 'running' %}<div class="card" style="margin-bottom: 16px">{% include "ai/_run.html" %} <a href="/ai" class="small">Open Local AI</a></div>
+<script>
+(function () {
+  var t = setInterval(async function () {
+    try { var s = await (await fetch('/ai/status', { cache: 'no-store' })).json(); window.hisabhRun(s.run);
+      if (s.run.state !== 'running') { clearInterval(t); location.reload(); } } catch (e) {}
+  }, 1500);
+})();
+</script>
+{% elif not ai_setup.ready %}<div class="alert warn">{% if ai_setup.state == 'pulling' %}The local AI model is downloading. Once it's ready, it will answer many of these questions for you.{% else %}The local AI isn't set up yet, so lines the rules can't sort all come here. <a href="/ai">Set it up first</a>; it answers most of them for you.{% endif %}</div>{% endif %}
 
 {% if not cur %}
 <div class="card"><h2>Nothing to answer</h2><p class="muted">Every line has both sides, every friend's payment is explained and every payee has a category. New questions appear here after the next import.</p><a class="button primary" href="/import">Import statements</a></div>

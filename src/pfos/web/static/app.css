@@ -429,3 +429,14 @@ details.numbers table { margin-top: 8px; }
   .import-layout { grid-template-columns: minmax(0, 1fr); }
   .import-side { position: static; max-height: none; }
 }
+
+/* ---------------------------------------------------------------- local AI setup */
+.ai-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); }
+.ai-steps li::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; border: 1.5px solid var(--control); vertical-align: 1px; }
+.ai-steps li.done { color: var(--in); } .ai-steps li.done::before { background: var(--in); border-color: var(--in); }
+.ai-steps li.on { color: var(--text); font-weight: 600; } .ai-steps li.on::before { border-color: var(--accent); background: var(--accent-soft); }
+.plain-steps { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.ai-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ai-choice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.ai-choice.rec { border-color: var(--accent); background: var(--accent-wash); }
+.ai-test { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; background: var(--surface-2); }

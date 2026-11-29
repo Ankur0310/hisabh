@@ -1,0 +1,100 @@
+{% set st = setup %}
+<section class="card stack ai-setup" aria-labelledby="ai-h" id="ai-setup" data-state="{{ st.state }}">
+  <div class="row-between">
+    <h2 id="ai-h" style="margin: 0">{% if st.ready %}Ready{% elif st.state == 'pulling' %}Downloading a model{% else %}Set up the local AI{% endif %}</h2>
+    <ol class="ai-steps" aria-label="Setup steps">
+      <li class="{{ 'done' if st.state not in ('missing',) else 'on' }}">Ollama installed</li>
+      <li class="{{ 'done' if st.state not in ('missing', 'stopped') else ('on' if st.state == 'stopped' else '') }}">Running</li>
+      <li class="{{ 'done' if st.ready else ('on' if st.state in ('empty', 'choose', 'pulling') else '') }}">A model</li>
+    </ol>
+  </div>
+
+  {% if st.state == 'missing' %}
+  <p style="margin: 0">Ollama, the free app that runs AI models on your own computer, isn't installed yet.</p>
+  <ol class="plain-steps">
+    <li><a href="https://ollama.com/download" target="_blank" rel="noopener">Download Ollama</a> and open it once.</li>
+    <li>Come back here and press Check again. The app then finds or downloads a model for you.</li>
+  </ol>
+  <p class="muted small" style="margin: 0">Without it everything still works: lines the rules can't sort become questions in your Inbox.</p>
+  <div><a class="button primary" href="{{ back }}">Check again</a></div>
+
+  {% elif st.state == 'stopped' %}
+  <p style="margin: 0">Ollama is installed but not running. Open the Ollama app (on a Mac it sits in the menu bar; on Linux run <code>ollama serve</code>), then check again.</p>
+  <div><a class="button primary" href="{{ back }}">Check again</a></div>
+
+  {% elif st.state == 'pulling' %}
+  {% set p = st.pull %}
+  <p style="margin: 0">Downloading <strong>{{ p.model }}</strong>, once. You can keep using the app; this updates by itself.</p>
+  <div class="meter big" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (100 * p.done / p.total)|round(0) if p.total else 0 }}" id="pull-meter"><span id="pull-bar" style="width: {{ (100 * p.done / p.total)|round(0) if p.total else 0 }}%"></span></div>
+  <p class="muted small" style="margin: 0" id="pull-text">{{ p.status }}{% if p.total %}: {{ '%.1f'|format(p.done / 1e9) }} of {{ '%.1f'|format(p.total / 1e9) }} GB{% endif %}</p>
+
+  {% elif st.state == 'empty' %}
+  <p style="margin: 0">Ollama is running, but it has no model that can sort transactions{% if st.others %} ({{ st.others|join(', ') }} {{ 'is' if st.others|length == 1 else 'are' }} for other jobs){% endif %}. Download one; it takes a few minutes, once.</p>
+  {% if st.memory_gb %}<p class="muted small" style="margin: 0">This computer has {{ st.memory_gb|round(0)|int }} GB of memory.</p>{% endif %}
+  <div class="ai-choices">
+    {% for m in [st.recommended, st.alternative] %}
+    <form method="post" action="/ai/pull" class="ai-choice{% if loop.first %} rec{% endif %}">
+      <input type="hidden" name="model" value="{{ m[0] }}"><input type="hidden" name="next" value="{{ back }}">
+      <div><strong>{{ m[0] }}</strong>{% if loop.first %} <span class="badge ok">suggested</span>{% endif %}<div class="muted small">{{ m[1] }}, {{ m[2] }}</div></div>
+      <button type="submit" class="{{ 'primary' if loop.first }}">Download</button>
+    </form>
+    {% endfor %}
+  </div>
+
+  {% elif st.ready %}
+  <p style="margin: 0">Using <strong>{{ st.chosen }}</strong>, on this computer only.{% if st.note %} <span class="muted">{{ st.note }}</span>{% endif %}</p>
+  {% if run.state == 'running' %}
+  {% include "ai/_run.html" %}
+  {% elif pending %}
+  <form method="post" action="/ai/run" class="row-gap"><input type="hidden" name="next" value="{{ back }}">
+    <span>{{ pending }} payee group{{ 's' if pending != 1 }} waiting for the AI.</span><button type="submit" class="primary">Sort them now</button></form>
+  {% endif %}
+  {% if run.state == 'done' and run.finished %}
+  <p class="muted small" style="margin: 0">Last run: {{ run.applied }} line{{ 's' if run.applied != 1 }} sorted by the AI, {{ run.suggested }} suggested for you to check{% if run.suggested %} in <a href="/review">All to review</a>{% endif %}.</p>
+  {% elif run.state == 'error' %}<p class="neg small" style="margin: 0">The last run stopped: {{ run.error }}</p>{% endif %}
+  <div class="row-gap">
+    <form method="post" action="/ai/test"><button type="submit">Test it on three sample lines</button></form>
+  </div>
+  {% if test %}
+  <div class="ai-test" role="status">
+    {% if test.ok %}
+    <p style="margin: 0 0 6px"><strong>It works.</strong> {{ test.model }} answered in {{ test.seconds }} seconds:</p>
+    <ul class="lines">{% for r in test.rows %}<li><span class="mono small">{{ r.text }}</span><span>{{ r.answer }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="neg" style="margin: 0">It didn't answer: {{ test.error or 'no usable reply' }}</p>{% endif %}
+  </div>
+  {% endif %}
+  {% if st.models|length > 1 or st.recommended[0] not in st.models|map(attribute='name') %}
+  <details>
+    <summary>Use a different model</summary>
+    {% if st.models|length > 1 %}
+    <form method="post" action="/ai/model" class="stack" style="gap: 8px; margin-top: 10px"><input type="hidden" name="next" value="{{ back }}">
+      {% for m in st.models %}<label class="checkbox action"><input type="radio" name="model" value="{{ m.name }}"{% if m.name == st.chosen %} checked{% endif %}> {{ m.label }}{% if m.name == st.best %} <span class="badge ok">best fit</span>{% endif %}</label>{% endfor %}
+      <div><button type="submit">Use this model</button></div>
+    </form>
+    {% endif %}
+    {% for m in [st.recommended, st.alternative] if m[0] not in st.models|map(attribute='name') %}
+    <form method="post" action="/ai/pull" class="row-gap" style="margin-top: 10px"><input type="hidden" name="model" value="{{ m[0] }}"><input type="hidden" name="next" value="{{ back }}">
+      <span>Download <strong>{{ m[0] }}</strong> <span class="muted small">({{ m[1] }}, {{ m[2] }})</span></span><button type="submit" class="small-btn">Download</button></form>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% endif %}
+
+  {% if st.pull.state == 'error' %}<p class="neg small" style="margin: 0">{{ st.pull.error }}</p>{% endif %}
+</section>
+{% if st.state == 'pulling' or run.state == 'running' %}
+<script>
+(function () {
+  var bar = document.getElementById('pull-bar'), text = document.getElementById('pull-text');
+  var t = setInterval(async function () {
+    try {
+      var s = await (await fetch('/ai/status', { cache: 'no-store' })).json(), p = s.pull;
+      if (bar && p.total) { var pct = Math.round(100 * p.done / p.total); bar.style.width = pct + '%'; bar.parentNode.setAttribute('aria-valuenow', pct);
+        text.textContent = p.status + ': ' + (p.done / 1e9).toFixed(1) + ' of ' + (p.total / 1e9).toFixed(1) + ' GB'; }
+      if (window.hisabhRun) window.hisabhRun(s.run);
+      if (p.state !== 'running' && s.run.state !== 'running') { clearInterval(t); location.reload(); }
+    } catch (e) { /* try again next tick */ }
+  }, 1000);
+})();
+</script>
+{% endif %}

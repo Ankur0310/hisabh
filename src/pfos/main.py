@@ -16,6 +16,7 @@ from pfos.db.migrate import upgrade_to_latest
 from pfos.services import vault
 from pfos.web.routes import (
     accounts,
+    ai_setup,
     auth,
     categories,
     feedback,
@@ -144,6 +145,7 @@ def create_app() -> FastAPI:
     app.include_router(welcome.router)
     app.include_router(feedback.router)
     app.include_router(loans.router)
+    app.include_router(ai_setup.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(

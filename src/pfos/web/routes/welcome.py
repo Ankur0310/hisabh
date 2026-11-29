@@ -23,7 +23,7 @@ from pfos.services import fx as fx_rates
 from pfos.services import loans, tour
 from pfos.services import onboarding as ob
 from pfos.store import ledger as store
-from pfos.tagging import ai, engine
+from pfos.tagging import ai, engine, local_ai
 from pfos.views import ledger_view as lv
 from pfos.web.routes.imports import batch_context
 from pfos.web.routes.loans import read_new
@@ -191,6 +191,10 @@ def read_page(request: Request, msg: str = ""):
             "pending": pending,
             "ai_ok": ai.status().get("ok", False) if st.get("state") != "running" else True,
             "msg": msg,
+            "setup": local_ai.state() if st.get("state") != "running" else None,
+            "run": st,
+            "test": None,
+            "back": "/welcome/read",
         },
     )
 

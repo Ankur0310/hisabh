@@ -90,8 +90,14 @@ ai() {
         (ollama serve >/dev/null 2>&1 &)
         sleep 3
     fi
-    echo "Downloading the local AI model $MODEL (about 5 GB, once)..."
-    ollama pull "$MODEL" && echo "Local AI is ready. hisabh uses it on this computer only."
+    if ollama list 2>/dev/null | tail -n +2 | grep -viq "embed"; then
+        echo "Ollama already has a model hisabh can use. Pick or change it in the app: Inbox, Local AI."
+    else
+        echo "Downloading the local AI model $MODEL (about 5 GB, once)..."
+        ollama pull "$MODEL" || return 1
+    fi
+    echo "Local AI is ready. hisabh uses it on this computer only."
+    if running; then open_url "$URL/ai"; fi
 }
 
 samples() {

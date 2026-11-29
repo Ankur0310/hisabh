@@ -8,7 +8,7 @@ from fastapi import APIRouter, Request
 
 from pfos.db.session import session_scope
 from pfos.people import service as people
-from pfos.tagging import train
+from pfos.tagging import engine, local_ai, train
 from pfos.views import inbox
 from pfos.web.routes.transactions import setas_options
 from pfos.web.templating import templates
@@ -48,5 +48,7 @@ def inbox_page(request: Request, q: str = "", msg: str = ""):
                 if cur is not None and cur.kind == "person"
                 else {},
                 "msg": msg,
+                "ai_setup": local_ai.state(),
+                "run": dict(engine.STATUS),
             },
         )

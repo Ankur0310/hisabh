@@ -45,7 +45,7 @@ templates.env.globals["asset"] = asset
 # (label, path, paths that belong to it)
 NAV: list[tuple[str, str, tuple[str, ...]]] = [
     ("Today", "/", ("/",)),
-    ("Inbox", "/inbox", ("/inbox", "/review", "/train", "/ledger/waiting", "/people/shares")),
+    ("Inbox", "/inbox", ("/inbox", "/review", "/train", "/ledger/waiting", "/people/shares", "/ai")),
     ("Money", "/money", ("/money", "/accounts", "/transactions", "/transfers")),
     ("People", "/people", ("/people", "/lending")),
     ("Investments", "/investments", ("/investments",)),
@@ -58,7 +58,7 @@ FOOT: list[tuple[str, str, tuple[str, ...]]] = [
     ("Feedback", "/feedback", ("/feedback",)),
 ]
 TABS: dict[str, list[tuple[str, str]]] = {
-    "/inbox": [("Questions", "/inbox"), ("Categories", "/train"), ("All to review", "/review")],
+    "/inbox": [("Local AI", "/ai"), ("Questions", "/inbox"), ("Categories", "/train"), ("All to review", "/review")],
     "/money": [
         ("Overview", "/money"),
         ("All transactions", "/transactions"),
