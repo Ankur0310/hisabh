@@ -69,7 +69,7 @@ RULES = [
     ),
     Rule(
         "Merchant refund (shopping)",
-        r"FLIPKART|AMAZON|MYNTRA|AJIO|MEESHO|NYKAA",
+        r"FLIPKART|AMAZON(?!\s?PRIME)|MYNTRA|AJIO|MEESHO|NYKAA",
         "refund",
         "Online Shopping",
         "in",
@@ -107,7 +107,14 @@ RULES = [
         "Mobile & internet", r"AIRTEL|\bJIO\b|VODAFONE|BSNL|ACT FIBERNET", "expense", "Mobile & Internet", "out", 0.85
     ),
     Rule("Cabs", r"\bUBER\b|\bOLA\b|RAPIDO", "expense", "Cabs", "out", 0.85),
-    Rule("Online shopping", r"AMAZON|FLIPKART|MYNTRA|MEESHO|AJIO|NYKAA", "expense", "Online Shopping", "out", 0.85),
+    Rule(
+        "Online shopping",
+        r"AMAZON(?!\s?PRIME)|FLIPKART|MYNTRA|MEESHO|AJIO|NYKAA",
+        "expense",
+        "Online Shopping",
+        "out",
+        0.85,
+    ),
     Rule("Fuel", r"PETROL|\bFUEL\b|HPCL|BPCL|INDIAN OIL|IOCL|SHELL", "expense", "Fuel", "out", 0.85),
     # D62: well-known Indian merchants (the AI kept filing these as 'UPI Payment')
     Rule(
@@ -289,6 +296,26 @@ def is_owner_payee(payee: str, aliases=()) -> bool:
     return False
 
 
+CAME_BACK = re.compile(r"REFUND|REVERS|RVSL|RETURN", re.I)
+
+
+def _known_merchant(text: str, direction: str) -> Classification | None:
+    """The common merchant list (tagging.merchant_list), after the rules above and before the UPI defaults."""
+    from pfos.tagging.merchants import find
+
+    m = find(text)
+    if not m:
+        return None
+    why = f"Known merchant: {m.name}"
+    if direction == "out":
+        return Classification(m.txn_type, m.category, "auto_ok", 0.85, why)
+    if m.txn_type == "investment":
+        return Classification("investment_withdrawal", None, "auto_ok", 0.85, why)
+    if m.txn_type == "expense" and CAME_BACK.search(text):
+        return Classification("refund", m.category, "auto_ok", 0.85, why)
+    return None
+
+
 SMALL = "Small daily spends"
 SMALL_RULE = "Small spends (UPI under limit)"
 
@@ -324,6 +351,9 @@ def classify(
             continue
         if r.rx.search(text):
             return Classification(r.txn_type, r.category, "auto_ok", r.confidence, r.name)
+    known = _known_merchant(text, direction)
+    if known:
+        return known
     is_upi = up.startswith("UPI") or "/UPI" in up
     if is_upi and aliases:
         from pfos.tagging.counterparty import extract

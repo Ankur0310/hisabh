@@ -7,15 +7,34 @@ kind = person / business / unknown (used for the ₹3,000 rule and to help the A
 import re
 from dataclasses import dataclass
 
+# D-layer: shops and people use the same UPI apps (@ybl, @paytm, @okicici…), so the app after the @ says
+# little. The part before the @ decides: "paytmqr…", "q12345…", "blinkit" are shops; "ramesh44" is a person.
 MERCHANT_VPA = re.compile(
     r"paytm|bharatpe|vyapar|razorpay|\brzp\b|\.rzp|payu|merchant|^q\d{5,}|cashfree|billdesk|"
-    r"phonepe\.|pinelabs|juspay|easebuzz|hdfcbank|icici|axis|yesbank|ybl\.|\.ybl",
+    r"phonepe\.|pinelabs|juspay|easebuzz|\.ybl|ybl\.|\.stores?\b",
     re.I,
 )
+# handles banks give to businesses collecting money (not the personal "ok…" handles)
+MERCHANT_HANDLES = {"hdfcbank", "icici", "axisbank", "yesbank", "yesbankltd", "kotak", "fbpe", "pthdfc"}
+HANDLE = re.compile(r"([A-Za-z0-9.\-_]{2,})@([A-Za-z]{2,})")
+
+
+def _shop_handle(vpa: str) -> bool:
+    from pfos.tagging.merchants import handle_merchant
+
+    m = HANDLE.search(vpa or "")
+    local, app = (m.group(1), m.group(2).lower()) if m else ((vpa or "").strip(), "")
+    if not local:
+        return False
+    local = local.split("-")[-1]
+    return bool(MERCHANT_VPA.search(local) or app in MERCHANT_HANDLES or handle_merchant(local))
+
+
 BUSINESS_WORDS = re.compile(
     r"\b(LTD|LIMITED|PVT|PRIVATE|STORE|STORES|SHOP|MART|ENTERPRISES?|TECH|TECHNOLOG|FOODS?|CAFE|"
     r"RESTAURANT|HOTEL|PHARMA|MEDICAL|SERVICES|SOLUTIONS|TRADERS|AGENCY|INDUSTRIES|BAZAAR|"
-    r"PETROL|FUELS?|MARKET|MARKETPLACE|ONLINE|PAY|INDIA|INTERNET|CLUB|MUTUAL|FUND|BANK|CARD)\b",
+    r"PETROL|FUELS?|MARKET|MARKETPLACE|ONLINE|PAY|INDIA|INTERNET|CLUB|MUTUAL|FUND|BANK|CARD|"
+    r"PHARMACY|CHEMISTS?|MEDICOS?|DRUGS?|KIRANA|GENERAL|DAIRY|BAKERY|SWEETS|TEA|CHAI|STALL|TRADING|CENTRE|CENTER)\b",
     re.I,
 )
 KNOWN_MERCHANTS = re.compile(
@@ -76,10 +95,13 @@ def extract(narration: str) -> Counterparty:
     if not key:
         key = _norm(n)[:24]
         name = name or n[:40]
-    if KNOWN_MERCHANTS.search(name) or BUSINESS_WORDS.search(name) or (vpa and MERCHANT_VPA.search(vpa)):
+    from pfos.tagging.merchants import find
+
+    handle = vpa or next((m.group(0) for m in HANDLE.finditer(n)), "")  # for deciding only; vpa stays as read
+    if KNOWN_MERCHANTS.search(name) or BUSINESS_WORDS.search(name) or _shop_handle(handle) or find(n):
         kind = "business"
     elif u.startswith(("UPI", "IMPS")) and (
-        re.fullmatch(r"\d{10}", vpa or "") or "@ok" in vpa.lower() or len(name.split()) in (1, 2, 3)
+        re.fullmatch(r"\d{10}", vpa or "") or "@ok" in handle.lower() or len(name.split()) in (1, 2, 3)
     ):
         kind = "person"
     else:

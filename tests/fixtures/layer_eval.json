@@ -1,0 +1,3893 @@
+{
+ "source": "finee-dataset test split (Apache-2.0)",
+ "cases": [
+  {
+   "text": "UPI/DR/500000000000/1MG/YESB/1mg@ybl/UPI",
+   "dir": "out",
+   "amount": 2641.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "1mg"
+  },
+  {
+   "text": "UPI-1MG-1mg@ybl-ICIC0DC0099-500000007919-PAYMENT",
+   "dir": "out",
+   "amount": 3051.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "1mg"
+  },
+  {
+   "text": "UPI/1MG/500000015838/UPI",
+   "dir": "out",
+   "amount": 18865.82,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "1mg"
+  },
+  {
+   "text": "UPI/DR/500000023757/1MG/SBIN/1mg@ybl/Pay",
+   "dir": "out",
+   "amount": 6668.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "1mg"
+  },
+  {
+   "text": "UPI/DR/500000031676/5PAISA/YESB/5paisa@icici/UPI",
+   "dir": "out",
+   "amount": 300340.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "5Paisa"
+  },
+  {
+   "text": "UPI-5PAISA-5paisa@icici-ICIC0DC0099-500000039595-PAYMENT",
+   "dir": "out",
+   "amount": 262333.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "5Paisa"
+  },
+  {
+   "text": "UPI/5PAISA/500000047514/UPI",
+   "dir": "out",
+   "amount": 379152.11,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "5Paisa"
+  },
+  {
+   "text": "UPI/DR/500000055433/5PAISA/SBIN/5paisa@icici/Pay",
+   "dir": "out",
+   "amount": 353680.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "5Paisa"
+  },
+  {
+   "text": "UPI/DR/500000063352/ADANI GAS/YESB/adanigas@icici/UPI",
+   "dir": "out",
+   "amount": 6986.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Adani Gas"
+  },
+  {
+   "text": "UPI-ADANI GAS-adanigas@icici-ICIC0DC0099-500000071271-PAYMENT",
+   "dir": "out",
+   "amount": 6148.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Adani Gas"
+  },
+  {
+   "text": "UPI/ADANI GAS/500000079190/UPI",
+   "dir": "out",
+   "amount": 5743.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Adani Gas"
+  },
+  {
+   "text": "UPI/DR/500000087109/ADANIGAS/SBIN/adanigas@icici/Pay",
+   "dir": "out",
+   "amount": 1389.24,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Adani Gas"
+  },
+  {
+   "text": "UPI/DR/500000095028/AIRTEL/YESB/airtel@paytm/UPI",
+   "dir": "out",
+   "amount": 5588.05,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Airtel"
+  },
+  {
+   "text": "UPI-AIRTEL-airtel@paytm-ICIC0DC0099-500000102947-PAYMENT",
+   "dir": "out",
+   "amount": 177.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Airtel"
+  },
+  {
+   "text": "UPI/AIRTEL/500000110866/UPI",
+   "dir": "out",
+   "amount": 9142.83,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Airtel"
+  },
+  {
+   "text": "UPI/DR/500000118785/AIRTEL/SBIN/airtel@paytm/Pay",
+   "dir": "out",
+   "amount": 7376.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Airtel"
+  },
+  {
+   "text": "UPI/DR/500000126704/AJIO/YESB/ajio@icici/UPI",
+   "dir": "out",
+   "amount": 28995.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Ajio"
+  },
+  {
+   "text": "UPI-AJIO-ajio@icici-ICIC0DC0099-500000134623-PAYMENT",
+   "dir": "out",
+   "amount": 14524.17,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Ajio"
+  },
+  {
+   "text": "UPI/AJIO/500000142542/UPI",
+   "dir": "out",
+   "amount": 14406.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Ajio"
+  },
+  {
+   "text": "UPI/DR/500000150461/AJIO/SBIN/ajio@icici/Pay",
+   "dir": "out",
+   "amount": 24981.65,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Ajio"
+  },
+  {
+   "text": "UPI/DR/500000158380/AMAZON/YESB/amazon@apl/UPI",
+   "dir": "out",
+   "amount": 26080.85,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Amazon"
+  },
+  {
+   "text": "UPI-AMAZON-amazon@apl-ICIC0DC0099-500000166299-PAYMENT",
+   "dir": "out",
+   "amount": 36525.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Amazon"
+  },
+  {
+   "text": "UPI/AMAZON/500000174218/UPI",
+   "dir": "out",
+   "amount": 25838.72,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Amazon"
+  },
+  {
+   "text": "UPI/DR/500000182137/AMAZON/SBIN/amazon@apl/Pay",
+   "dir": "out",
+   "amount": 48075.67,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Amazon"
+  },
+  {
+   "text": "UPI/DR/500000190056/AMAZON PRIME/YESB/amazonprime@apl/UPI",
+   "dir": "out",
+   "amount": 1698.96,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Amazon Prime"
+  },
+  {
+   "text": "UPI-AMAZON PRIME-amazonprime@apl-ICIC0DC0099-500000197975-PAYMENT",
+   "dir": "out",
+   "amount": 616.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Amazon Prime"
+  },
+  {
+   "text": "UPI/AMAZON PRIME/500000205894/UPI",
+   "dir": "out",
+   "amount": 222.03,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Amazon Prime"
+  },
+  {
+   "text": "UPI/DR/500000213813/AMAZONPRIME/SBIN/amazonprime@apl/Pay",
+   "dir": "out",
+   "amount": 117.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Amazon Prime"
+  },
+  {
+   "text": "UPI/DR/500000221732/ANGEL ONE/YESB/angelone@ybl/UPI",
+   "dir": "out",
+   "amount": 13983.67,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Angel One"
+  },
+  {
+   "text": "UPI-ANGEL ONE-angelone@ybl-ICIC0DC0099-500000229651-PAYMENT",
+   "dir": "out",
+   "amount": 129784.97,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Angel One"
+  },
+  {
+   "text": "UPI/ANGEL ONE/500000237570/UPI",
+   "dir": "out",
+   "amount": 26273.37,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Angel One"
+  },
+  {
+   "text": "UPI/DR/500000245489/ANGELONE/SBIN/angelone@ybl/Pay",
+   "dir": "out",
+   "amount": 375875.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Angel One"
+  },
+  {
+   "text": "UPI/DR/500000253408/APOLLO/YESB/apollo@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 11497.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Apollo"
+  },
+  {
+   "text": "UPI-APOLLO-apollo@hdfcbank-ICIC0DC0099-500000261327-PAYMENT",
+   "dir": "out",
+   "amount": 12930.65,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Apollo"
+  },
+  {
+   "text": "UPI/APOLLO/500000269246/UPI",
+   "dir": "out",
+   "amount": 7508.48,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Apollo"
+  },
+  {
+   "text": "UPI/DR/500000277165/APOLLO/SBIN/apollo@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 17523.21,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Apollo"
+  },
+  {
+   "text": "UPI/DR/500000285084/BESCOM/YESB/bescom@ybl/UPI",
+   "dir": "out",
+   "amount": 8331.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "BESCOM"
+  },
+  {
+   "text": "UPI-BESCOM-bescom@ybl-ICIC0DC0099-500000293003-PAYMENT",
+   "dir": "out",
+   "amount": 9023.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "BESCOM"
+  },
+  {
+   "text": "UPI/BESCOM/500000300922/UPI",
+   "dir": "out",
+   "amount": 8568.05,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "BESCOM"
+  },
+  {
+   "text": "UPI/DR/500000308841/BESCOM/SBIN/bescom@ybl/Pay",
+   "dir": "out",
+   "amount": 4193.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "BESCOM"
+  },
+  {
+   "text": "UPI/DR/500000316760/BSNL/YESB/bsnl@sbi/UPI",
+   "dir": "out",
+   "amount": 5685.52,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "BSNL"
+  },
+  {
+   "text": "UPI-BSNL-bsnl@sbi-ICIC0DC0099-500000324679-PAYMENT",
+   "dir": "out",
+   "amount": 2587.49,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "BSNL"
+  },
+  {
+   "text": "UPI/BSNL/500000332598/UPI",
+   "dir": "out",
+   "amount": 4626.18,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "BSNL"
+  },
+  {
+   "text": "UPI/DR/500000340517/BSNL/SBIN/bsnl@sbi/Pay",
+   "dir": "out",
+   "amount": 7076.29,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "BSNL"
+  },
+  {
+   "text": "UPI/DR/500000348436/BIGBASKET/YESB/bigbasket@ybl/UPI",
+   "dir": "out",
+   "amount": 2800.85,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "BigBasket"
+  },
+  {
+   "text": "UPI-BIGBASKET-bigbasket@ybl-ICIC0DC0099-500000356355-PAYMENT",
+   "dir": "out",
+   "amount": 2497.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "BigBasket"
+  },
+  {
+   "text": "UPI/BIGBASKET/500000364274/UPI",
+   "dir": "out",
+   "amount": 4716.89,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "BigBasket"
+  },
+  {
+   "text": "UPI/DR/500000372193/BIGBASKET/SBIN/bigbasket@ybl/Pay",
+   "dir": "out",
+   "amount": 4974.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "BigBasket"
+  },
+  {
+   "text": "UPI/DR/500000380112/BLINKIT/YESB/blinkit@paytm/UPI",
+   "dir": "out",
+   "amount": 1517.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Blinkit"
+  },
+  {
+   "text": "UPI-BLINKIT-blinkit@paytm-ICIC0DC0099-500000388031-PAYMENT",
+   "dir": "out",
+   "amount": 2022.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Blinkit"
+  },
+  {
+   "text": "UPI/BLINKIT/500000395950/UPI",
+   "dir": "out",
+   "amount": 2858.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Blinkit"
+  },
+  {
+   "text": "UPI/DR/500000403869/BLINKIT/SBIN/blinkit@paytm/Pay",
+   "dir": "out",
+   "amount": 4876.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Blinkit"
+  },
+  {
+   "text": "UPI/DR/500000411788/BLUSMART/YESB/blusmart@paytm/UPI",
+   "dir": "out",
+   "amount": 434.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "BluSmart"
+  },
+  {
+   "text": "UPI-BLUSMART-blusmart@paytm-ICIC0DC0099-500000419707-PAYMENT",
+   "dir": "out",
+   "amount": 1225.68,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "BluSmart"
+  },
+  {
+   "text": "UPI/BLUSMART/500000427626/UPI",
+   "dir": "out",
+   "amount": 464.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "BluSmart"
+  },
+  {
+   "text": "UPI/DR/500000435545/BLUSMART/SBIN/blusmart@paytm/Pay",
+   "dir": "out",
+   "amount": 219.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "BluSmart"
+  },
+  {
+   "text": "UPI/DR/500000443464/BOOKMYSHOW/YESB/bookmyshow@paytm/UPI",
+   "dir": "out",
+   "amount": 583.92,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "BookMyShow"
+  },
+  {
+   "text": "UPI-BOOKMYSHOW-bookmyshow@paytm-ICIC0DC0099-500000451383-PAYMENT",
+   "dir": "out",
+   "amount": 1286.93,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "BookMyShow"
+  },
+  {
+   "text": "UPI/BOOKMYSHOW/500000459302/UPI",
+   "dir": "out",
+   "amount": 588.85,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "BookMyShow"
+  },
+  {
+   "text": "UPI/DR/500000467221/BOOKMYSHOW/SBIN/bookmyshow@paytm/Pay",
+   "dir": "out",
+   "amount": 261.72,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "BookMyShow"
+  },
+  {
+   "text": "UPI/DR/500000475140/CESC/YESB/cesc@sbi/UPI",
+   "dir": "out",
+   "amount": 4692.18,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "CESC"
+  },
+  {
+   "text": "UPI-CESC-cesc@sbi-ICIC0DC0099-500000483059-PAYMENT",
+   "dir": "out",
+   "amount": 5869.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "CESC"
+  },
+  {
+   "text": "UPI/CESC/500000490978/UPI",
+   "dir": "out",
+   "amount": 515.34,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "CESC"
+  },
+  {
+   "text": "UPI/DR/500000498897/CESC/SBIN/cesc@sbi/Pay",
+   "dir": "out",
+   "amount": 7087.47,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "CESC"
+  },
+  {
+   "text": "UPI/DR/500000506816/CLEARTRIP/YESB/cleartrip@icici/UPI",
+   "dir": "out",
+   "amount": 50697.28,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Cleartrip"
+  },
+  {
+   "text": "UPI-CLEARTRIP-cleartrip@icici-ICIC0DC0099-500000514735-PAYMENT",
+   "dir": "out",
+   "amount": 79648.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Cleartrip"
+  },
+  {
+   "text": "UPI/CLEARTRIP/500000522654/UPI",
+   "dir": "out",
+   "amount": 9361.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Cleartrip"
+  },
+  {
+   "text": "UPI/DR/500000530573/CLEARTRIP/SBIN/cleartrip@icici/Pay",
+   "dir": "out",
+   "amount": 96974.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Cleartrip"
+  },
+  {
+   "text": "UPI/DR/500000538492/CULT.FIT/YESB/cultfit@icici/UPI",
+   "dir": "out",
+   "amount": 8781.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Cult.fit"
+  },
+  {
+   "text": "UPI-CULT.FIT-cultfit@icici-ICIC0DC0099-500000546411-PAYMENT",
+   "dir": "out",
+   "amount": 5707.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Cult.fit"
+  },
+  {
+   "text": "UPI/CULT.FIT/500000554330/UPI",
+   "dir": "out",
+   "amount": 2266.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Cult.fit"
+  },
+  {
+   "text": "UPI/DR/500000562249/CULTFIT/SBIN/cultfit@icici/Pay",
+   "dir": "out",
+   "amount": 4692.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Cult.fit"
+  },
+  {
+   "text": "UPI/DR/500000570168/DMART/YESB/dmart@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 2292.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "DMart"
+  },
+  {
+   "text": "UPI-DMART-dmart@hdfcbank-ICIC0DC0099-500000578087-PAYMENT",
+   "dir": "out",
+   "amount": 2453.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "DMart"
+  },
+  {
+   "text": "UPI/DMART/500000586006/UPI",
+   "dir": "out",
+   "amount": 661.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "DMart"
+  },
+  {
+   "text": "UPI/DR/500000593925/DMART/SBIN/dmart@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 2591.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "DMart"
+  },
+  {
+   "text": "UPI/DR/500000601844/DHAN/YESB/dhan@okaxis/UPI",
+   "dir": "out",
+   "amount": 262875.17,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Dhan"
+  },
+  {
+   "text": "UPI-DHAN-dhan@okaxis-ICIC0DC0099-500000609763-PAYMENT",
+   "dir": "out",
+   "amount": 66705.56,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Dhan"
+  },
+  {
+   "text": "UPI/DHAN/500000617682/UPI",
+   "dir": "out",
+   "amount": 436099.54,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Dhan"
+  },
+  {
+   "text": "UPI/DR/500000625601/DHAN/SBIN/dhan@okaxis/Pay",
+   "dir": "out",
+   "amount": 113846.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Dhan"
+  },
+  {
+   "text": "UPI/DR/500000633520/DUNZO/YESB/dunzo@ybl/UPI",
+   "dir": "out",
+   "amount": 311.86,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Dunzo"
+  },
+  {
+   "text": "UPI-DUNZO-dunzo@ybl-ICIC0DC0099-500000641439-PAYMENT",
+   "dir": "out",
+   "amount": 2096.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Dunzo"
+  },
+  {
+   "text": "UPI/DUNZO/500000649358/UPI",
+   "dir": "out",
+   "amount": 4513.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Dunzo"
+  },
+  {
+   "text": "UPI/DR/500000657277/DUNZO/SBIN/dunzo@ybl/Pay",
+   "dir": "out",
+   "amount": 874.72,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Dunzo"
+  },
+  {
+   "text": "UPI/DR/500000665196/EASEMYTRIP/YESB/easemytrip@ybl/UPI",
+   "dir": "out",
+   "amount": 21207.58,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "EaseMyTrip"
+  },
+  {
+   "text": "UPI-EASEMYTRIP-easemytrip@ybl-ICIC0DC0099-500000673115-PAYMENT",
+   "dir": "out",
+   "amount": 34134.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "EaseMyTrip"
+  },
+  {
+   "text": "UPI/EASEMYTRIP/500000681034/UPI",
+   "dir": "out",
+   "amount": 33247.31,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "EaseMyTrip"
+  },
+  {
+   "text": "UPI/DR/500000688953/EASEMYTRIP/SBIN/easemytrip@ybl/Pay",
+   "dir": "out",
+   "amount": 36619.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "EaseMyTrip"
+  },
+  {
+   "text": "UPI/DR/500000696872/FIRSTCRY/YESB/firstcry@paytm/UPI",
+   "dir": "out",
+   "amount": 45215.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "FirstCry"
+  },
+  {
+   "text": "UPI-FIRSTCRY-firstcry@paytm-ICIC0DC0099-500000704791-PAYMENT",
+   "dir": "out",
+   "amount": 44596.89,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "FirstCry"
+  },
+  {
+   "text": "UPI/FIRSTCRY/500000712710/UPI",
+   "dir": "out",
+   "amount": 31178.36,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "FirstCry"
+  },
+  {
+   "text": "UPI/DR/500000720629/FIRSTCRY/SBIN/firstcry@paytm/Pay",
+   "dir": "out",
+   "amount": 16688.31,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "FirstCry"
+  },
+  {
+   "text": "UPI/DR/500000728548/FLIPKART/YESB/flipkart@ybl/UPI",
+   "dir": "out",
+   "amount": 26183.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Flipkart"
+  },
+  {
+   "text": "UPI-FLIPKART-flipkart@ybl-ICIC0DC0099-500000736467-PAYMENT",
+   "dir": "out",
+   "amount": 24906.53,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Flipkart"
+  },
+  {
+   "text": "UPI/FLIPKART/500000744386/UPI",
+   "dir": "out",
+   "amount": 44257.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Flipkart"
+  },
+  {
+   "text": "UPI/DR/500000752305/FLIPKART/SBIN/flipkart@ybl/Pay",
+   "dir": "out",
+   "amount": 14600.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Flipkart"
+  },
+  {
+   "text": "UPI/DR/500000760224/GOIBIBO/YESB/goibibo@ybl/UPI",
+   "dir": "out",
+   "amount": 21921.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Goibibo"
+  },
+  {
+   "text": "UPI-GOIBIBO-goibibo@ybl-ICIC0DC0099-500000768143-PAYMENT",
+   "dir": "out",
+   "amount": 79292.33,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Goibibo"
+  },
+  {
+   "text": "UPI/GOIBIBO/500000776062/UPI",
+   "dir": "out",
+   "amount": 37978.86,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Goibibo"
+  },
+  {
+   "text": "UPI/DR/500000783981/GOIBIBO/SBIN/goibibo@ybl/Pay",
+   "dir": "out",
+   "amount": 79140.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "Goibibo"
+  },
+  {
+   "text": "UPI/DR/500000791900/GROWW/YESB/groww@axisbank/UPI",
+   "dir": "out",
+   "amount": 426631.7,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Groww"
+  },
+  {
+   "text": "UPI-GROWW-groww@axisbank-ICIC0DC0099-500000799819-PAYMENT",
+   "dir": "out",
+   "amount": 419890.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Groww"
+  },
+  {
+   "text": "UPI/GROWW/500000807738/UPI",
+   "dir": "out",
+   "amount": 138716.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Groww"
+  },
+  {
+   "text": "UPI/DR/500000815657/GROWW/SBIN/groww@axisbank/Pay",
+   "dir": "out",
+   "amount": 450775.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Groww"
+  },
+  {
+   "text": "UPI/DR/500000823576/HDFC SECURITIES/YESB/hdfcsec@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 457650.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "HDFC Securities"
+  },
+  {
+   "text": "UPI-HDFC SECURITIES-hdfcsec@hdfcbank-ICIC0DC0099-500000831495-PAYMENT",
+   "dir": "out",
+   "amount": 358026.85,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "HDFC Securities"
+  },
+  {
+   "text": "UPI/HDFC SECURITIES/500000839414/UPI",
+   "dir": "out",
+   "amount": 33164.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "HDFC Securities"
+  },
+  {
+   "text": "UPI/DR/500000847333/HDFCSEC/SBIN/hdfcsec@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 387847.77,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "HDFC Securities"
+  },
+  {
+   "text": "UPI/DR/500000855252/HOTSTAR/YESB/hotstar@ybl/UPI",
+   "dir": "out",
+   "amount": 1230.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Hotstar"
+  },
+  {
+   "text": "UPI-HOTSTAR-hotstar@ybl-ICIC0DC0099-500000863171-PAYMENT",
+   "dir": "out",
+   "amount": 407.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Hotstar"
+  },
+  {
+   "text": "UPI/HOTSTAR/500000871090/UPI",
+   "dir": "out",
+   "amount": 563.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Hotstar"
+  },
+  {
+   "text": "UPI/DR/500000879009/HOTSTAR/SBIN/hotstar@ybl/Pay",
+   "dir": "out",
+   "amount": 456.34,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Hotstar"
+  },
+  {
+   "text": "UPI/DR/500000886928/ICICI DIRECT/YESB/icicidirect@icici/UPI",
+   "dir": "out",
+   "amount": 73338.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "ICICI Direct"
+  },
+  {
+   "text": "UPI-ICICI DIRECT-icicidirect@icici-ICIC0DC0099-500000894847-PAYMENT",
+   "dir": "out",
+   "amount": 422505.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "ICICI Direct"
+  },
+  {
+   "text": "UPI/ICICI DIRECT/500000902766/UPI",
+   "dir": "out",
+   "amount": 477059.5,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "ICICI Direct"
+  },
+  {
+   "text": "UPI/DR/500000910685/ICICIDIRECT/SBIN/icicidirect@icici/Pay",
+   "dir": "out",
+   "amount": 214083.32,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "ICICI Direct"
+  },
+  {
+   "text": "UPI/DR/500000918604/IGL/YESB/igl@icici/UPI",
+   "dir": "out",
+   "amount": 2456.46,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "IGL"
+  },
+  {
+   "text": "UPI-IGL-igl@icici-ICIC0DC0099-500000926523-PAYMENT",
+   "dir": "out",
+   "amount": 3092.08,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "IGL"
+  },
+  {
+   "text": "UPI/IGL/500000934442/UPI",
+   "dir": "out",
+   "amount": 1776.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "IGL"
+  },
+  {
+   "text": "UPI/DR/500000942361/IGL/SBIN/igl@icici/Pay",
+   "dir": "out",
+   "amount": 5547.02,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "IGL"
+  },
+  {
+   "text": "UPI/DR/500000950280/IRCTC/YESB/irctc@sbi/UPI",
+   "dir": "out",
+   "amount": 69006.66,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "IRCTC"
+  },
+  {
+   "text": "UPI-IRCTC-irctc@sbi-ICIC0DC0099-500000958199-PAYMENT",
+   "dir": "out",
+   "amount": 72412.19,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "IRCTC"
+  },
+  {
+   "text": "UPI/IRCTC/500000966118/UPI",
+   "dir": "out",
+   "amount": 9481.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "IRCTC"
+  },
+  {
+   "text": "UPI/DR/500000974037/IRCTC/SBIN/irctc@sbi/Pay",
+   "dir": "out",
+   "amount": 96623.4,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "IRCTC"
+  },
+  {
+   "text": "UPI/DR/500000981956/INSTAMART/YESB/instamart@ybl/UPI",
+   "dir": "out",
+   "amount": 2322.96,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Instamart"
+  },
+  {
+   "text": "UPI-INSTAMART-instamart@ybl-ICIC0DC0099-500000989875-PAYMENT",
+   "dir": "out",
+   "amount": 415.61,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Instamart"
+  },
+  {
+   "text": "UPI/INSTAMART/500000997794/UPI",
+   "dir": "out",
+   "amount": 524.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Instamart"
+  },
+  {
+   "text": "UPI/DR/500001005713/INSTAMART/SBIN/instamart@ybl/Pay",
+   "dir": "out",
+   "amount": 4449.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Instamart"
+  },
+  {
+   "text": "UPI/DR/500001013632/JIO/YESB/jio@icici/UPI",
+   "dir": "out",
+   "amount": 3433.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Jio"
+  },
+  {
+   "text": "UPI-JIO-jio@icici-ICIC0DC0099-500001021551-PAYMENT",
+   "dir": "out",
+   "amount": 5438.82,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Jio"
+  },
+  {
+   "text": "UPI/JIO/500001029470/UPI",
+   "dir": "out",
+   "amount": 8012.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Jio"
+  },
+  {
+   "text": "UPI/DR/500001037389/JIO/SBIN/jio@icici/Pay",
+   "dir": "out",
+   "amount": 8604.22,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Jio"
+  },
+  {
+   "text": "UPI/DR/500001045308/JIOCINEMA/YESB/jiocinema@icici/UPI",
+   "dir": "out",
+   "amount": 601.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "JioCinema"
+  },
+  {
+   "text": "UPI-JIOCINEMA-jiocinema@icici-ICIC0DC0099-500001053227-PAYMENT",
+   "dir": "out",
+   "amount": 211.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "JioCinema"
+  },
+  {
+   "text": "UPI/JIOCINEMA/500001061146/UPI",
+   "dir": "out",
+   "amount": 866.98,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "JioCinema"
+  },
+  {
+   "text": "UPI/DR/500001069065/JIOCINEMA/SBIN/jiocinema@icici/Pay",
+   "dir": "out",
+   "amount": 397.21,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "JioCinema"
+  },
+  {
+   "text": "UPI/DR/500001076984/JIOMART/YESB/jiomart@icici/UPI",
+   "dir": "out",
+   "amount": 1472.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "JioMart"
+  },
+  {
+   "text": "UPI-JIOMART-jiomart@icici-ICIC0DC0099-500001084903-PAYMENT",
+   "dir": "out",
+   "amount": 508.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "JioMart"
+  },
+  {
+   "text": "UPI/JIOMART/500001092822/UPI",
+   "dir": "out",
+   "amount": 4259.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "JioMart"
+  },
+  {
+   "text": "UPI/DR/500001100741/JIOMART/SBIN/jiomart@icici/Pay",
+   "dir": "out",
+   "amount": 1368.44,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "JioMart"
+  },
+  {
+   "text": "UPI/DR/500001108660/LENSKART/YESB/lenskart@ybl/UPI",
+   "dir": "out",
+   "amount": 4769.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Lenskart"
+  },
+  {
+   "text": "UPI-LENSKART-lenskart@ybl-ICIC0DC0099-500001116579-PAYMENT",
+   "dir": "out",
+   "amount": 11027.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Lenskart"
+  },
+  {
+   "text": "UPI/LENSKART/500001124498/UPI",
+   "dir": "out",
+   "amount": 3646.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Lenskart"
+  },
+  {
+   "text": "UPI/DR/500001132417/LENSKART/SBIN/lenskart@ybl/Pay",
+   "dir": "out",
+   "amount": 15207.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Lenskart"
+  },
+  {
+   "text": "UPI/DR/500001140336/MAHANAGAR GAS/YESB/mgl@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 3380.99,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Mahanagar Gas"
+  },
+  {
+   "text": "UPI-MAHANAGAR GAS-mgl@hdfcbank-ICIC0DC0099-500001148255-PAYMENT",
+   "dir": "out",
+   "amount": 4581.45,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Mahanagar Gas"
+  },
+  {
+   "text": "UPI/MAHANAGAR GAS/500001156174/UPI",
+   "dir": "out",
+   "amount": 8289.91,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Mahanagar Gas"
+  },
+  {
+   "text": "UPI/DR/500001164093/MGL/SBIN/mgl@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 2745.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Bills & Utilities",
+   "merchant": "Mahanagar Gas"
+  },
+  {
+   "text": "UPI/DR/500001172012/MAKEMYTRIP/YESB/makemytrip@icici/UPI",
+   "dir": "out",
+   "amount": 69344.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "MakeMyTrip"
+  },
+  {
+   "text": "UPI-MAKEMYTRIP-makemytrip@icici-ICIC0DC0099-500001179931-PAYMENT",
+   "dir": "out",
+   "amount": 11171.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "MakeMyTrip"
+  },
+  {
+   "text": "UPI/MAKEMYTRIP/500001187850/UPI",
+   "dir": "out",
+   "amount": 79709.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "MakeMyTrip"
+  },
+  {
+   "text": "UPI/DR/500001195769/MAKEMYTRIP/SBIN/makemytrip@icici/Pay",
+   "dir": "out",
+   "amount": 91004.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "MakeMyTrip"
+  },
+  {
+   "text": "UPI/DR/500001203688/MEDPLUS/YESB/medplus@ybl/UPI",
+   "dir": "out",
+   "amount": 17235.13,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Medplus"
+  },
+  {
+   "text": "UPI-MEDPLUS-medplus@ybl-ICIC0DC0099-500001211607-PAYMENT",
+   "dir": "out",
+   "amount": 2422.08,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Medplus"
+  },
+  {
+   "text": "UPI/MEDPLUS/500001219526/UPI",
+   "dir": "out",
+   "amount": 13986.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Medplus"
+  },
+  {
+   "text": "UPI/DR/500001227445/MEDPLUS/SBIN/medplus@ybl/Pay",
+   "dir": "out",
+   "amount": 4981.52,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Medplus"
+  },
+  {
+   "text": "UPI/DR/500001235364/MEESHO/YESB/meesho@paytm/UPI",
+   "dir": "out",
+   "amount": 34655.42,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Meesho"
+  },
+  {
+   "text": "UPI-MEESHO-meesho@paytm-ICIC0DC0099-500001243283-PAYMENT",
+   "dir": "out",
+   "amount": 22206.04,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Meesho"
+  },
+  {
+   "text": "UPI/MEESHO/500001251202/UPI",
+   "dir": "out",
+   "amount": 38988.96,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Meesho"
+  },
+  {
+   "text": "UPI/DR/500001259121/MEESHO/SBIN/meesho@paytm/Pay",
+   "dir": "out",
+   "amount": 32834.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Meesho"
+  },
+  {
+   "text": "UPI/DR/500001267040/MOTILAL OSWAL/YESB/motilal@ybl/UPI",
+   "dir": "out",
+   "amount": 117061.83,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Motilal Oswal"
+  },
+  {
+   "text": "UPI-MOTILAL OSWAL-motilal@ybl-ICIC0DC0099-500001274959-PAYMENT",
+   "dir": "out",
+   "amount": 139998.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Motilal Oswal"
+  },
+  {
+   "text": "UPI/MOTILAL OSWAL/500001282878/UPI",
+   "dir": "out",
+   "amount": 106344.02,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Motilal Oswal"
+  },
+  {
+   "text": "UPI/DR/500001290797/MOTILAL/SBIN/motilal@ybl/Pay",
+   "dir": "out",
+   "amount": 80477.14,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Motilal Oswal"
+  },
+  {
+   "text": "UPI/DR/500001298716/MYNTRA/YESB/myntra@ybl/UPI",
+   "dir": "out",
+   "amount": 12701.6,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Myntra"
+  },
+  {
+   "text": "UPI-MYNTRA-myntra@ybl-ICIC0DC0099-500001306635-PAYMENT",
+   "dir": "out",
+   "amount": 43220.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Myntra"
+  },
+  {
+   "text": "UPI/MYNTRA/500001314554/UPI",
+   "dir": "out",
+   "amount": 33395.57,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Myntra"
+  },
+  {
+   "text": "UPI/DR/500001322473/MYNTRA/SBIN/myntra@ybl/Pay",
+   "dir": "out",
+   "amount": 16870.77,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Myntra"
+  },
+  {
+   "text": "UPI/DR/500001330392/NETFLIX/YESB/netflix@icici/UPI",
+   "dir": "out",
+   "amount": 1771.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Netflix"
+  },
+  {
+   "text": "UPI-NETFLIX-netflix@icici-ICIC0DC0099-500001338311-PAYMENT",
+   "dir": "out",
+   "amount": 1529.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Netflix"
+  },
+  {
+   "text": "UPI/NETFLIX/500001346230/UPI",
+   "dir": "out",
+   "amount": 1104.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Netflix"
+  },
+  {
+   "text": "UPI/DR/500001354149/NETFLIX/SBIN/netflix@icici/Pay",
+   "dir": "out",
+   "amount": 540.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Netflix"
+  },
+  {
+   "text": "UPI/DR/500001362068/NETMEDS/YESB/netmeds@icici/UPI",
+   "dir": "out",
+   "amount": 18602.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Netmeds"
+  },
+  {
+   "text": "UPI-NETMEDS-netmeds@icici-ICIC0DC0099-500001369987-PAYMENT",
+   "dir": "out",
+   "amount": 18718.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Netmeds"
+  },
+  {
+   "text": "UPI/NETMEDS/500001377906/UPI",
+   "dir": "out",
+   "amount": 921.41,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Netmeds"
+  },
+  {
+   "text": "UPI/DR/500001385825/NETMEDS/SBIN/netmeds@icici/Pay",
+   "dir": "out",
+   "amount": 10811.89,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Netmeds"
+  },
+  {
+   "text": "UPI/DR/500001393744/NYKAA/YESB/nykaa@paytm/UPI",
+   "dir": "out",
+   "amount": 41804.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Nykaa"
+  },
+  {
+   "text": "UPI-NYKAA-nykaa@paytm-ICIC0DC0099-500001401663-PAYMENT",
+   "dir": "out",
+   "amount": 7766.23,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Nykaa"
+  },
+  {
+   "text": "UPI/NYKAA/500001409582/UPI",
+   "dir": "out",
+   "amount": 14360.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Nykaa"
+  },
+  {
+   "text": "UPI/DR/500001417501/NYKAA/SBIN/nykaa@paytm/Pay",
+   "dir": "out",
+   "amount": 41117.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Nykaa"
+  },
+  {
+   "text": "UPI/DR/500001425420/OLA/YESB/ola@icici/UPI",
+   "dir": "out",
+   "amount": 1415.9,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Ola"
+  },
+  {
+   "text": "UPI-OLA-ola@icici-ICIC0DC0099-500001433339-PAYMENT",
+   "dir": "out",
+   "amount": 897.98,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Ola"
+  },
+  {
+   "text": "UPI/OLA/500001441258/UPI",
+   "dir": "out",
+   "amount": 562.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Ola"
+  },
+  {
+   "text": "UPI/DR/500001449177/OLA/SBIN/ola@icici/Pay",
+   "dir": "out",
+   "amount": 428.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Ola"
+  },
+  {
+   "text": "UPI/DR/500001457096/PVR/YESB/pvr@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 155.05,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "PVR"
+  },
+  {
+   "text": "UPI-PVR-pvr@hdfcbank-ICIC0DC0099-500001465015-PAYMENT",
+   "dir": "out",
+   "amount": 688.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "PVR"
+  },
+  {
+   "text": "UPI/PVR/500001472934/UPI",
+   "dir": "out",
+   "amount": 371.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "PVR"
+  },
+  {
+   "text": "UPI/DR/500001480853/PVR/SBIN/pvr@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 307.2,
+   "kind": "business",
+   "type": "expense",
+   "category": "Entertainment",
+   "merchant": "PVR"
+  },
+  {
+   "text": "UPI/DR/500001488772/PAYTM MONEY/YESB/paytmmoney@paytm/UPI",
+   "dir": "out",
+   "amount": 34935.58,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Paytm Money"
+  },
+  {
+   "text": "UPI-PAYTM MONEY-paytmmoney@paytm-ICIC0DC0099-500001496691-PAYMENT",
+   "dir": "out",
+   "amount": 419658.7,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Paytm Money"
+  },
+  {
+   "text": "UPI/PAYTM MONEY/500001504610/UPI",
+   "dir": "out",
+   "amount": 216169.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Paytm Money"
+  },
+  {
+   "text": "UPI/DR/500001512529/PAYTMMONEY/SBIN/paytmmoney@paytm/Pay",
+   "dir": "out",
+   "amount": 335573.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Paytm Money"
+  },
+  {
+   "text": "UPI/DR/500001520448/PHARMEASY/YESB/pharmeasy@paytm/UPI",
+   "dir": "out",
+   "amount": 6625.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "PharmEasy"
+  },
+  {
+   "text": "UPI-PHARMEASY-pharmeasy@paytm-ICIC0DC0099-500001528367-PAYMENT",
+   "dir": "out",
+   "amount": 11164.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "PharmEasy"
+  },
+  {
+   "text": "UPI/PHARMEASY/500001536286/UPI",
+   "dir": "out",
+   "amount": 8420.95,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "PharmEasy"
+  },
+  {
+   "text": "UPI/DR/500001544205/PHARMEASY/SBIN/pharmeasy@paytm/Pay",
+   "dir": "out",
+   "amount": 14624.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "PharmEasy"
+  },
+  {
+   "text": "UPI/DR/500001552124/PRACTO/YESB/practo@paytm/UPI",
+   "dir": "out",
+   "amount": 13480.49,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Practo"
+  },
+  {
+   "text": "UPI-PRACTO-practo@paytm-ICIC0DC0099-500001560043-PAYMENT",
+   "dir": "out",
+   "amount": 8112.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Practo"
+  },
+  {
+   "text": "UPI/PRACTO/500001567962/UPI",
+   "dir": "out",
+   "amount": 7689.36,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Practo"
+  },
+  {
+   "text": "UPI/DR/500001575881/PRACTO/SBIN/practo@paytm/Pay",
+   "dir": "out",
+   "amount": 19261.13,
+   "kind": "business",
+   "type": "expense",
+   "category": "Health & Fitness",
+   "merchant": "Practo"
+  },
+  {
+   "text": "UPI/DR/500001583800/RAPIDO/YESB/rapido@ybl/UPI",
+   "dir": "out",
+   "amount": 1340.74,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Rapido"
+  },
+  {
+   "text": "UPI-RAPIDO-rapido@ybl-ICIC0DC0099-500001591719-PAYMENT",
+   "dir": "out",
+   "amount": 1829.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Rapido"
+  },
+  {
+   "text": "UPI/RAPIDO/500001599638/UPI",
+   "dir": "out",
+   "amount": 2153.02,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Rapido"
+  },
+  {
+   "text": "UPI/DR/500001607557/RAPIDO/SBIN/rapido@ybl/Pay",
+   "dir": "out",
+   "amount": 770.76,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Rapido"
+  },
+  {
+   "text": "UPI/DR/500001615476/REDBUS/YESB/redbus@paytm/UPI",
+   "dir": "out",
+   "amount": 29272.55,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "RedBus"
+  },
+  {
+   "text": "UPI-REDBUS-redbus@paytm-ICIC0DC0099-500001623395-PAYMENT",
+   "dir": "out",
+   "amount": 8142.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "RedBus"
+  },
+  {
+   "text": "UPI/REDBUS/500001631314/UPI",
+   "dir": "out",
+   "amount": 26344.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "RedBus"
+  },
+  {
+   "text": "UPI/DR/500001639233/REDBUS/SBIN/redbus@paytm/Pay",
+   "dir": "out",
+   "amount": 97942.89,
+   "kind": "business",
+   "type": "expense",
+   "category": "Travel",
+   "merchant": "RedBus"
+  },
+  {
+   "text": "UPI/DR/500001647152/SHOPSY/YESB/shopsy@ybl/UPI",
+   "dir": "out",
+   "amount": 10513.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Shopsy"
+  },
+  {
+   "text": "UPI-SHOPSY-shopsy@ybl-ICIC0DC0099-500001655071-PAYMENT",
+   "dir": "out",
+   "amount": 282.15,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Shopsy"
+  },
+  {
+   "text": "UPI/SHOPSY/500001662990/UPI",
+   "dir": "out",
+   "amount": 13925.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Shopsy"
+  },
+  {
+   "text": "UPI/DR/500001670909/SHOPSY/SBIN/shopsy@ybl/Pay",
+   "dir": "out",
+   "amount": 38887.07,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Shopsy"
+  },
+  {
+   "text": "UPI/DR/500001678828/SNAPDEAL/YESB/snapdeal@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 11891.07,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Snapdeal"
+  },
+  {
+   "text": "UPI-SNAPDEAL-snapdeal@hdfcbank-ICIC0DC0099-500001686747-PAYMENT",
+   "dir": "out",
+   "amount": 26333.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Snapdeal"
+  },
+  {
+   "text": "UPI/SNAPDEAL/500001694666/UPI",
+   "dir": "out",
+   "amount": 11739.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Snapdeal"
+  },
+  {
+   "text": "UPI/DR/500001702585/SNAPDEAL/SBIN/snapdeal@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 46200.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Snapdeal"
+  },
+  {
+   "text": "UPI/DR/500001710504/SONY LIV/YESB/sonyliv@icici/UPI",
+   "dir": "out",
+   "amount": 323.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Sony LIV"
+  },
+  {
+   "text": "UPI-SONY LIV-sonyliv@icici-ICIC0DC0099-500001718423-PAYMENT",
+   "dir": "out",
+   "amount": 1968.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Sony LIV"
+  },
+  {
+   "text": "UPI/SONY LIV/500001726342/UPI",
+   "dir": "out",
+   "amount": 1706.66,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Sony LIV"
+  },
+  {
+   "text": "UPI/DR/500001734261/SONYLIV/SBIN/sonyliv@icici/Pay",
+   "dir": "out",
+   "amount": 1824.48,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Sony LIV"
+  },
+  {
+   "text": "UPI/DR/500001742180/SPENCER/YESB/spencers@ybl/UPI",
+   "dir": "out",
+   "amount": 3441.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Spencer"
+  },
+  {
+   "text": "UPI-SPENCER-spencers@ybl-ICIC0DC0099-500001750099-PAYMENT",
+   "dir": "out",
+   "amount": 4872.16,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Spencer"
+  },
+  {
+   "text": "UPI/SPENCER/500001758018/UPI",
+   "dir": "out",
+   "amount": 1628.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Spencer"
+  },
+  {
+   "text": "UPI/DR/500001765937/SPENCERS/SBIN/spencers@ybl/Pay",
+   "dir": "out",
+   "amount": 1474.51,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Spencer"
+  },
+  {
+   "text": "UPI/DR/500001773856/SPOTIFY/YESB/spotify@paytm/UPI",
+   "dir": "out",
+   "amount": 1727.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Spotify"
+  },
+  {
+   "text": "UPI-SPOTIFY-spotify@paytm-ICIC0DC0099-500001781775-PAYMENT",
+   "dir": "out",
+   "amount": 674.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Spotify"
+  },
+  {
+   "text": "UPI/SPOTIFY/500001789694/UPI",
+   "dir": "out",
+   "amount": 252.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Spotify"
+  },
+  {
+   "text": "UPI/DR/500001797613/SPOTIFY/SBIN/spotify@paytm/Pay",
+   "dir": "out",
+   "amount": 1102.31,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Spotify"
+  },
+  {
+   "text": "UPI/DR/500001805532/SWIGGY/YESB/swiggy@ybl/UPI",
+   "dir": "out",
+   "amount": 718.85,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Swiggy"
+  },
+  {
+   "text": "UPI-SWIGGY-swiggy@ybl-ICIC0DC0099-500001813451-PAYMENT",
+   "dir": "out",
+   "amount": 1864.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Swiggy"
+  },
+  {
+   "text": "UPI/SWIGGY/500001821370/UPI",
+   "dir": "out",
+   "amount": 933.45,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Swiggy"
+  },
+  {
+   "text": "UPI/DR/500001829289/SWIGGY/SBIN/swiggy@ybl/Pay",
+   "dir": "out",
+   "amount": 111.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Swiggy"
+  },
+  {
+   "text": "UPI/DR/500001837208/TATA CLIQ/YESB/tatacliq@ybl/UPI",
+   "dir": "out",
+   "amount": 39088.14,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Tata Cliq"
+  },
+  {
+   "text": "UPI-TATA CLIQ-tatacliq@ybl-ICIC0DC0099-500001845127-PAYMENT",
+   "dir": "out",
+   "amount": 21759.81,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Tata Cliq"
+  },
+  {
+   "text": "UPI/TATA CLIQ/500001853046/UPI",
+   "dir": "out",
+   "amount": 33590.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Tata Cliq"
+  },
+  {
+   "text": "UPI/DR/500001860965/TATACLIQ/SBIN/tatacliq@ybl/Pay",
+   "dir": "out",
+   "amount": 27087.82,
+   "kind": "business",
+   "type": "expense",
+   "category": "Online Shopping",
+   "merchant": "Tata Cliq"
+  },
+  {
+   "text": "UPI/DR/500001868884/TATA POWER/YESB/tatapower@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 2223.25,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "Tata Power"
+  },
+  {
+   "text": "UPI-TATA POWER-tatapower@hdfcbank-ICIC0DC0099-500001876803-PAYMENT",
+   "dir": "out",
+   "amount": 6457.57,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "Tata Power"
+  },
+  {
+   "text": "UPI/TATA POWER/500001884722/UPI",
+   "dir": "out",
+   "amount": 2872.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "Tata Power"
+  },
+  {
+   "text": "UPI/DR/500001892641/TATAPOWER/SBIN/tatapower@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 7940.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Electricity",
+   "merchant": "Tata Power"
+  },
+  {
+   "text": "UPI/DR/500001900560/UBER/YESB/uber@paytm/UPI",
+   "dir": "out",
+   "amount": 1246.2,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Uber"
+  },
+  {
+   "text": "UPI-UBER-uber@paytm-ICIC0DC0099-500001908479-PAYMENT",
+   "dir": "out",
+   "amount": 2784.02,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Uber"
+  },
+  {
+   "text": "UPI/UBER/500001916398/UPI",
+   "dir": "out",
+   "amount": 2243.5,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Uber"
+  },
+  {
+   "text": "UPI/DR/500001924317/UBER/SBIN/uber@paytm/Pay",
+   "dir": "out",
+   "amount": 429.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Cabs",
+   "merchant": "Uber"
+  },
+  {
+   "text": "UPI/DR/500001932236/UPSTOX/YESB/upstox@icici/UPI",
+   "dir": "out",
+   "amount": 181106.27,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Upstox"
+  },
+  {
+   "text": "UPI-UPSTOX-upstox@icici-ICIC0DC0099-500001940155-PAYMENT",
+   "dir": "out",
+   "amount": 362575.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Upstox"
+  },
+  {
+   "text": "UPI/UPSTOX/500001948074/UPI",
+   "dir": "out",
+   "amount": 448199.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Upstox"
+  },
+  {
+   "text": "UPI/DR/500001955993/UPSTOX/SBIN/upstox@icici/Pay",
+   "dir": "out",
+   "amount": 284703.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Upstox"
+  },
+  {
+   "text": "UPI/DR/500001963912/VI/YESB/vi@ybl/UPI",
+   "dir": "out",
+   "amount": 2825.59,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Vi"
+  },
+  {
+   "text": "UPI-VI-vi@ybl-ICIC0DC0099-500001971831-PAYMENT",
+   "dir": "out",
+   "amount": 670.17,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Vi"
+  },
+  {
+   "text": "UPI/VI/500001979750/UPI",
+   "dir": "out",
+   "amount": 1986.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Vi"
+  },
+  {
+   "text": "UPI/DR/500001987669/VI/SBIN/vi@ybl/Pay",
+   "dir": "out",
+   "amount": 3943.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Mobile & Internet",
+   "merchant": "Vi"
+  },
+  {
+   "text": "UPI/DR/500001995588/YOUTUBE PREMIUM/YESB/youtube@icici/UPI",
+   "dir": "out",
+   "amount": 941.9,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "YouTube Premium"
+  },
+  {
+   "text": "UPI-YOUTUBE PREMIUM-youtube@icici-ICIC0DC0099-500002003507-PAYMENT",
+   "dir": "out",
+   "amount": 988.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "YouTube Premium"
+  },
+  {
+   "text": "UPI/YOUTUBE PREMIUM/500002011426/UPI",
+   "dir": "out",
+   "amount": 1937.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "YouTube Premium"
+  },
+  {
+   "text": "UPI/DR/500002019345/YOUTUBE/SBIN/youtube@icici/Pay",
+   "dir": "out",
+   "amount": 1001.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "YouTube Premium"
+  },
+  {
+   "text": "UPI/DR/500002027264/ZEE5/YESB/zee5@ybl/UPI",
+   "dir": "out",
+   "amount": 1923.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Zee5"
+  },
+  {
+   "text": "UPI-ZEE5-zee5@ybl-ICIC0DC0099-500002035183-PAYMENT",
+   "dir": "out",
+   "amount": 998.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Zee5"
+  },
+  {
+   "text": "UPI/ZEE5/500002043102/UPI",
+   "dir": "out",
+   "amount": 790.54,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Zee5"
+  },
+  {
+   "text": "UPI/DR/500002051021/ZEE5/SBIN/zee5@ybl/Pay",
+   "dir": "out",
+   "amount": 1424.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Subscriptions",
+   "merchant": "Zee5"
+  },
+  {
+   "text": "UPI/DR/500002058940/ZEPTO/YESB/zepto@ybl/UPI",
+   "dir": "out",
+   "amount": 353.54,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Zepto"
+  },
+  {
+   "text": "UPI-ZEPTO-zepto@ybl-ICIC0DC0099-500002066859-PAYMENT",
+   "dir": "out",
+   "amount": 3079.41,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Zepto"
+  },
+  {
+   "text": "UPI/ZEPTO/500002074778/UPI",
+   "dir": "out",
+   "amount": 4753.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Zepto"
+  },
+  {
+   "text": "UPI/DR/500002082697/ZEPTO/SBIN/zepto@ybl/Pay",
+   "dir": "out",
+   "amount": 3024.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Groceries & Quick Commerce",
+   "merchant": "Zepto"
+  },
+  {
+   "text": "UPI/DR/500002090616/ZERODHA/YESB/zerodha@hdfcbank/UPI",
+   "dir": "out",
+   "amount": 85975.92,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Zerodha"
+  },
+  {
+   "text": "UPI-ZERODHA-zerodha@hdfcbank-ICIC0DC0099-500002098535-PAYMENT",
+   "dir": "out",
+   "amount": 462432.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Zerodha"
+  },
+  {
+   "text": "UPI/ZERODHA/500002106454/UPI",
+   "dir": "out",
+   "amount": 383574.0,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Zerodha"
+  },
+  {
+   "text": "UPI/DR/500002114373/ZERODHA/SBIN/zerodha@hdfcbank/Pay",
+   "dir": "out",
+   "amount": 466230.69,
+   "kind": "business",
+   "type": "investment",
+   "category": null,
+   "merchant": "Zerodha"
+  },
+  {
+   "text": "UPI/DR/500002122292/ZOMATO/YESB/zomato@paytm/UPI",
+   "dir": "out",
+   "amount": 1443.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Zomato"
+  },
+  {
+   "text": "UPI-ZOMATO-zomato@paytm-ICIC0DC0099-500002130211-PAYMENT",
+   "dir": "out",
+   "amount": 804.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Zomato"
+  },
+  {
+   "text": "UPI/ZOMATO/500002138130/UPI",
+   "dir": "out",
+   "amount": 942.0,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Zomato"
+  },
+  {
+   "text": "UPI/DR/500002146049/ZOMATO/SBIN/zomato@paytm/Pay",
+   "dir": "out",
+   "amount": 1670.96,
+   "kind": "business",
+   "type": "expense",
+   "category": "Food Delivery",
+   "merchant": "Zomato"
+  },
+  {
+   "text": "UPI/DR/500002153968/SURESH MENON/YESB/suresh46@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 21912.76,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-AMIT KUMAR-amit22@axl-ICIC0DC0099-500002161887-PAYMENT",
+   "dir": "out",
+   "amount": 70758.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SURESH MENON/500002169806/UPI",
+   "dir": "out",
+   "amount": 7018.06,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/POOJA REDDY/500002177725/UPI",
+   "dir": "out",
+   "amount": 94369.85,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002185644/RAHUL SHARMA/YESB/rahul67@axl/UPI",
+   "dir": "out",
+   "amount": 72590.46,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ARUN JOSHI-arun38@okicici-ICIC0DC0099-500002193563-PAYMENT",
+   "dir": "out",
+   "amount": 15575.41,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/NEHA GUPTA/500002201482/UPI",
+   "dir": "out",
+   "amount": 15420.18,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/KIRAN CHOPRA/500002209401/UPI",
+   "dir": "out",
+   "amount": 55515.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002217320/GEETA DEVI/YESB/geeta66@ibl/UPI",
+   "dir": "out",
+   "amount": 29592.94,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-JEETENDRA SINGH-jeetendra4@ibl-ICIC0DC0099-500002225239-PAYMENT",
+   "dir": "out",
+   "amount": 99348.1,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/LILU PRASAD/500002233158/UPI",
+   "dir": "out",
+   "amount": 47244.56,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MANOJ PILLAI/500002241077/UPI",
+   "dir": "out",
+   "amount": 63597.68,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002248996/BALARAM TARAI/YESB/balaram31@ybl/UPI",
+   "dir": "out",
+   "amount": 24953.17,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-MEERA KULKARNI-meera50@okhdfcbank-ICIC0DC0099-500002256915-PAYMENT",
+   "dir": "out",
+   "amount": 50691.52,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/USHA RANI/500002264834/UPI",
+   "dir": "out",
+   "amount": 60755.31,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MUNA BADTYA/500002272753/UPI",
+   "dir": "out",
+   "amount": 74493.59,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002280672/ASHA PATIL/YESB/asha97@paytm/UPI",
+   "dir": "out",
+   "amount": 68109.06,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ASHA PATIL-asha27@okicici-ICIC0DC0099-500002288591-PAYMENT",
+   "dir": "out",
+   "amount": 99095.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/JEETENDRA SINGH/500002296510/UPI",
+   "dir": "out",
+   "amount": 18869.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/VIJAY PATEL/500002304429/UPI",
+   "dir": "out",
+   "amount": 9857.95,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002312348/DEEPAK VERMA/YESB/deepak70@oksbi/UPI",
+   "dir": "out",
+   "amount": 59316.18,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ARUN JOSHI-arun85@oksbi-ICIC0DC0099-500002320267-PAYMENT",
+   "dir": "out",
+   "amount": 2900.49,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ANJALI MEHTA/500002328186/UPI",
+   "dir": "out",
+   "amount": 51563.07,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/NEHA GUPTA/500002336105/UPI",
+   "dir": "out",
+   "amount": 46201.59,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002344024/MANOJ PILLAI/YESB/manoj7@apl/UPI",
+   "dir": "out",
+   "amount": 34830.05,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-JEETENDRA SINGH-jeetendra57@oksbi-ICIC0DC0099-500002351943-PAYMENT",
+   "dir": "out",
+   "amount": 45092.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/GEETA DEVI/500002359862/UPI",
+   "dir": "out",
+   "amount": 73318.54,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/AMIT KUMAR/500002367781/UPI",
+   "dir": "out",
+   "amount": 82556.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002375700/RAHUL SHARMA/YESB/rahul36@oksbi/UPI",
+   "dir": "out",
+   "amount": 88631.99,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-BALARAM TARAI-balaram41@apl-ICIC0DC0099-500002383619-PAYMENT",
+   "dir": "out",
+   "amount": 28230.76,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAJESH NAIR/500002391538/UPI",
+   "dir": "out",
+   "amount": 26349.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MANOJ PILLAI/500002399457/UPI",
+   "dir": "out",
+   "amount": 2706.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002407376/KIRAN CHOPRA/YESB/kiran52@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 87811.3,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-MUNA BADTYA-muna57@okhdfcbank-ICIC0DC0099-500002415295-PAYMENT",
+   "dir": "out",
+   "amount": 19588.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MANOJ PILLAI/500002423214/UPI",
+   "dir": "out",
+   "amount": 33699.28,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SAVITA SINHA/500002431133/UPI",
+   "dir": "out",
+   "amount": 4715.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002439052/POOJA REDDY/YESB/pooja1@okicici/UPI",
+   "dir": "out",
+   "amount": 1090.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-VINOD SAXENA-vinod49@paytm-ICIC0DC0099-500002446971-PAYMENT",
+   "dir": "out",
+   "amount": 62862.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PRIYA SINGH/500002454890/UPI",
+   "dir": "out",
+   "amount": 98608.52,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/JEETENDRA SINGH/500002462809/UPI",
+   "dir": "out",
+   "amount": 45029.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002470728/GANESH RAO/YESB/ganesh68@okicici/UPI",
+   "dir": "out",
+   "amount": 29421.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-GANESH RAO-ganesh13@axl-ICIC0DC0099-500002478647-PAYMENT",
+   "dir": "out",
+   "amount": 69245.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SUNITA IYER/500002486566/UPI",
+   "dir": "out",
+   "amount": 1235.04,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SUBHASHREE BADA/500002494485/UPI",
+   "dir": "out",
+   "amount": 30017.6,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002502404/GANESH RAO/YESB/ganesh60@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 52664.82,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ANJALI MEHTA-anjali45@okhdfcbank-ICIC0DC0099-500002510323-PAYMENT",
+   "dir": "out",
+   "amount": 26493.5,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ARUN JOSHI/500002518242/UPI",
+   "dir": "out",
+   "amount": 22929.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAHUL SHARMA/500002526161/UPI",
+   "dir": "out",
+   "amount": 43907.86,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002534080/LILU PRASAD/YESB/lilu92@okicici/UPI",
+   "dir": "out",
+   "amount": 84543.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-AMIT KUMAR-amit97@ybl-ICIC0DC0099-500002541999-PAYMENT",
+   "dir": "out",
+   "amount": 69437.53,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH KUMAR/500002549918/UPI",
+   "dir": "out",
+   "amount": 19650.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SAVITA SINHA/500002557837/UPI",
+   "dir": "out",
+   "amount": 22173.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002565756/RAMESH KUMAR/YESB/ramesh92@axl/UPI",
+   "dir": "out",
+   "amount": 23317.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-MUNA BADTYA-muna57@oksbi-ICIC0DC0099-500002573675-PAYMENT",
+   "dir": "out",
+   "amount": 14271.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/BISWANATH BADTY/500002581594/UPI",
+   "dir": "out",
+   "amount": 77485.83,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MOHAN LAL/500002589513/UPI",
+   "dir": "out",
+   "amount": 97522.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002597432/ASHOK TIWARI/YESB/ashok9@oksbi/UPI",
+   "dir": "out",
+   "amount": 4694.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-NEHA GUPTA-neha18@oksbi-ICIC0DC0099-500002605351-PAYMENT",
+   "dir": "out",
+   "amount": 50712.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PADMA HEGDE/500002613270/UPI",
+   "dir": "out",
+   "amount": 19348.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH KUMAR/500002621189/UPI",
+   "dir": "out",
+   "amount": 11018.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002629108/SAVITA SINHA/YESB/savita87@ibl/UPI",
+   "dir": "out",
+   "amount": 26931.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-SUNITA IYER-sunita26@ybl-ICIC0DC0099-500002637027-PAYMENT",
+   "dir": "out",
+   "amount": 3542.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PRAKASH SHAH/500002644946/UPI",
+   "dir": "out",
+   "amount": 9121.21,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MUNA BADTYA/500002652865/UPI",
+   "dir": "out",
+   "amount": 22119.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002660784/KIRAN CHOPRA/YESB/kiran32@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 94844.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-RAHUL SHARMA-rahul93@ybl-ICIC0DC0099-500002668703-PAYMENT",
+   "dir": "out",
+   "amount": 73086.04,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAJESH NAIR/500002676622/UPI",
+   "dir": "out",
+   "amount": 48298.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/GEETA DEVI/500002684541/UPI",
+   "dir": "out",
+   "amount": 48173.94,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002692460/LILU PRASAD/YESB/lilu38@oksbi/UPI",
+   "dir": "out",
+   "amount": 78914.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-LILU PRASAD-lilu83@apl-ICIC0DC0099-500002700379-PAYMENT",
+   "dir": "out",
+   "amount": 11931.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MUNA BADTYA/500002708298/UPI",
+   "dir": "out",
+   "amount": 21893.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/JEETENDRA SINGH/500002716217/UPI",
+   "dir": "out",
+   "amount": 24931.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002724136/ASHOK TIWARI/YESB/ashok11@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 65297.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-MANOJ PILLAI-manoj42@oksbi-ICIC0DC0099-500002732055-PAYMENT",
+   "dir": "out",
+   "amount": 94279.99,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/OMKAR DINBANDHU/500002739974/UPI",
+   "dir": "out",
+   "amount": 70463.47,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/OMKAR DINBANDHU/500002747893/UPI",
+   "dir": "out",
+   "amount": 23317.64,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002755812/SANTOSH SAHU/YESB/santosh12@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 78631.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ASHOK TIWARI-ashok86@oksbi-ICIC0DC0099-500002763731-PAYMENT",
+   "dir": "out",
+   "amount": 43589.35,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/VINOD SAXENA/500002771650/UPI",
+   "dir": "out",
+   "amount": 71346.55,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ASHOK TIWARI/500002779569/UPI",
+   "dir": "out",
+   "amount": 47586.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002787488/LAKSHMI VENKAT/YESB/lakshmi70@apl/UPI",
+   "dir": "out",
+   "amount": 2622.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-LAKSHMI VENKAT-lakshmi66@ibl-ICIC0DC0099-500002795407-PAYMENT",
+   "dir": "out",
+   "amount": 19883.25,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MANOJ PILLAI/500002803326/UPI",
+   "dir": "out",
+   "amount": 31797.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/USHA RANI/500002811245/UPI",
+   "dir": "out",
+   "amount": 28912.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002819164/KAVITA DAS/YESB/kavita2@axl/UPI",
+   "dir": "out",
+   "amount": 1549.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-GANESH RAO-ganesh64@paytm-ICIC0DC0099-500002827083-PAYMENT",
+   "dir": "out",
+   "amount": 59164.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH CHANDRA/500002835002/UPI",
+   "dir": "out",
+   "amount": 3285.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ASHOK TIWARI/500002842921/UPI",
+   "dir": "out",
+   "amount": 79816.1,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002850840/RAJESH NAIR/YESB/rajesh84@paytm/UPI",
+   "dir": "out",
+   "amount": 98838.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-SUNITA IYER-sunita1@okhdfcbank-ICIC0DC0099-500002858759-PAYMENT",
+   "dir": "out",
+   "amount": 3001.61,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/JEETENDRA SINGH/500002866678/UPI",
+   "dir": "out",
+   "amount": 50315.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PADMA HEGDE/500002874597/UPI",
+   "dir": "out",
+   "amount": 13302.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002882516/JEETENDRA SINGH/YESB/jeetendra98@apl/UPI",
+   "dir": "out",
+   "amount": 27108.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-LAKSHMI VENKAT-lakshmi84@axl-ICIC0DC0099-500002890435-PAYMENT",
+   "dir": "out",
+   "amount": 5259.11,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SURESH MENON/500002898354/UPI",
+   "dir": "out",
+   "amount": 58044.74,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PRIYA SINGH/500002906273/UPI",
+   "dir": "out",
+   "amount": 3885.35,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002914192/JEETENDRA SINGH/YESB/jeetendra60@oksbi/UPI",
+   "dir": "out",
+   "amount": 4370.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-LAKSHMI VENKAT-lakshmi93@axl-ICIC0DC0099-500002922111-PAYMENT",
+   "dir": "out",
+   "amount": 22987.21,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/OMKAR DINBANDHU/500002930030/UPI",
+   "dir": "out",
+   "amount": 87442.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH CHANDRA/500002937949/UPI",
+   "dir": "out",
+   "amount": 90214.52,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002945868/KIRAN CHOPRA/YESB/kiran39@ybl/UPI",
+   "dir": "out",
+   "amount": 233.84,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-RAMESH CHANDRA-ramesh95@okhdfcbank-ICIC0DC0099-500002953787-PAYMENT",
+   "dir": "out",
+   "amount": 38576.47,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PRIYA SINGH/500002961706/UPI",
+   "dir": "out",
+   "amount": 1276.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/KAVITA DAS/500002969625/UPI",
+   "dir": "out",
+   "amount": 40320.58,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500002977544/SANJAY MISHRA/YESB/sanjay33@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 7216.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-SANTOSH SAHU-santosh79@ybl-ICIC0DC0099-500002985463-PAYMENT",
+   "dir": "out",
+   "amount": 36795.77,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MANOJ PILLAI/500002993382/UPI",
+   "dir": "out",
+   "amount": 15928.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/REKHA BOSE/500003001301/UPI",
+   "dir": "out",
+   "amount": 1792.79,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003009220/ASHOK TIWARI/YESB/ashok40@okicici/UPI",
+   "dir": "out",
+   "amount": 40880.75,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-PRIYA SINGH-priya70@oksbi-ICIC0DC0099-500003017139-PAYMENT",
+   "dir": "out",
+   "amount": 65827.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/USHA RANI/500003025058/UPI",
+   "dir": "out",
+   "amount": 76633.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/LILU PRASAD/500003032977/UPI",
+   "dir": "out",
+   "amount": 11932.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003040896/VIJAY PATEL/YESB/vijay82@ybl/UPI",
+   "dir": "out",
+   "amount": 54308.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-PRIYA SINGH-priya12@okicici-ICIC0DC0099-500003048815-PAYMENT",
+   "dir": "out",
+   "amount": 74208.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/AMIT KUMAR/500003056734/UPI",
+   "dir": "out",
+   "amount": 1645.28,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ARUP BEHERA/500003064653/UPI",
+   "dir": "out",
+   "amount": 7075.38,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003072572/ANJALI MEHTA/YESB/anjali43@okicici/UPI",
+   "dir": "out",
+   "amount": 98318.9,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-RAHUL SHARMA-rahul83@apl-ICIC0DC0099-500003080491-PAYMENT",
+   "dir": "out",
+   "amount": 88169.76,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/USHA RANI/500003088410/UPI",
+   "dir": "out",
+   "amount": 35877.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ASHOK TIWARI/500003096329/UPI",
+   "dir": "out",
+   "amount": 7652.07,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003104248/PADMA HEGDE/YESB/padma31@ybl/UPI",
+   "dir": "out",
+   "amount": 36694.12,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-KAVITA DAS-kavita11@ybl-ICIC0DC0099-500003112167-PAYMENT",
+   "dir": "out",
+   "amount": 65643.01,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/REKHA BOSE/500003120086/UPI",
+   "dir": "out",
+   "amount": 81137.54,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH KUMAR/500003128005/UPI",
+   "dir": "out",
+   "amount": 86687.74,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003135924/ANJALI MEHTA/YESB/anjali33@axl/UPI",
+   "dir": "out",
+   "amount": 55405.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-BISWANATH BADTY-biswanath71@axl-ICIC0DC0099-500003143843-PAYMENT",
+   "dir": "out",
+   "amount": 3058.69,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/KAVITA DAS/500003151762/UPI",
+   "dir": "out",
+   "amount": 21511.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MEERA KULKARNI/500003159681/UPI",
+   "dir": "out",
+   "amount": 80453.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003167600/PADMA HEGDE/YESB/padma28@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 75255.05,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-PRIYA SINGH-priya78@axl-ICIC0DC0099-500003175519-PAYMENT",
+   "dir": "out",
+   "amount": 71858.91,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ARUN JOSHI/500003183438/UPI",
+   "dir": "out",
+   "amount": 59445.91,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/SUBHASHREE BADA/500003191357/UPI",
+   "dir": "out",
+   "amount": 74422.45,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003199276/MUNA BADTYA/YESB/muna51@ybl/UPI",
+   "dir": "out",
+   "amount": 49791.68,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-SURESH MENON-suresh45@oksbi-ICIC0DC0099-500003207195-PAYMENT",
+   "dir": "out",
+   "amount": 25406.43,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ASHA PATIL/500003215114/UPI",
+   "dir": "out",
+   "amount": 36262.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAJESH NAIR/500003223033/UPI",
+   "dir": "out",
+   "amount": 89937.45,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003230952/ARUN JOSHI/YESB/arun6@apl/UPI",
+   "dir": "out",
+   "amount": 9841.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-RAJESH NAIR-rajesh72@oksbi-ICIC0DC0099-500003238871-PAYMENT",
+   "dir": "out",
+   "amount": 71402.98,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/GEETA DEVI/500003246790/UPI",
+   "dir": "out",
+   "amount": 29390.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PRIYA SINGH/500003254709/UPI",
+   "dir": "out",
+   "amount": 38331.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003262628/ANJALI MEHTA/YESB/anjali83@axl/UPI",
+   "dir": "out",
+   "amount": 20144.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-POOJA REDDY-pooja10@apl-ICIC0DC0099-500003270547-PAYMENT",
+   "dir": "out",
+   "amount": 89628.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ASHA PATIL/500003278466/UPI",
+   "dir": "out",
+   "amount": 79418.42,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/ANJALI MEHTA/500003286385/UPI",
+   "dir": "out",
+   "amount": 15388.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003294304/MEERA KULKARNI/YESB/meera40@ibl/UPI",
+   "dir": "out",
+   "amount": 32494.08,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-REKHA BOSE-rekha11@okicici-ICIC0DC0099-500003302223-PAYMENT",
+   "dir": "out",
+   "amount": 26035.14,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH KUMAR/500003310142/UPI",
+   "dir": "out",
+   "amount": 79523.01,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH CHANDRA/500003318061/UPI",
+   "dir": "out",
+   "amount": 7918.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003325980/KAVITA DAS/YESB/kavita89@paytm/UPI",
+   "dir": "out",
+   "amount": 33251.03,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-OMKAR DINBANDHU-omkar42@paytm-ICIC0DC0099-500003333899-PAYMENT",
+   "dir": "out",
+   "amount": 58277.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MEERA KULKARNI/500003341818/UPI",
+   "dir": "out",
+   "amount": 61121.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/PADMA HEGDE/500003349737/UPI",
+   "dir": "out",
+   "amount": 98013.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003357656/ARUN JOSHI/YESB/arun77@paytm/UPI",
+   "dir": "out",
+   "amount": 97058.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-REKHA BOSE-rekha13@okhdfcbank-ICIC0DC0099-500003365575-PAYMENT",
+   "dir": "out",
+   "amount": 44197.76,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/RAMESH CHANDRA/500003373494/UPI",
+   "dir": "out",
+   "amount": 59950.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/LILU PRASAD/500003381413/UPI",
+   "dir": "out",
+   "amount": 66828.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/DR/500003389332/BALARAM TARAI/YESB/balaram46@okhdfcbank/UPI",
+   "dir": "out",
+   "amount": 14226.06,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI-ARUN JOSHI-arun44@paytm-ICIC0DC0099-500003397251-PAYMENT",
+   "dir": "out",
+   "amount": 14942.0,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/AMIT KUMAR/500003405170/UPI",
+   "dir": "out",
+   "amount": 63565.12,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  },
+  {
+   "text": "UPI/MOHAN LAL/500003413089/UPI",
+   "dir": "out",
+   "amount": 39546.45,
+   "kind": "person",
+   "type": null,
+   "category": null,
+   "merchant": null
+  }
+ ]
+}

@@ -129,7 +129,32 @@ def maintenance(s) -> dict:
         done["fix_upi_default_v1"] = _fix_upi_default(s)
     if not settings_store.get("fix_merchants_v2"):
         done["fix_merchants_v2"] = _fix_merchants(s)
+    if not settings_store.get("known_merchants_v1"):
+        n = _known_merchants(s)
+        if n >= 0:
+            done["known_merchants_v1"] = n
     return done
+
+
+def _known_merchants(s) -> int:
+    """One-time, after the common merchant list arrived: a backup, then shop-or-person is worked out again for
+    every row (it is only a hint) and rows still on a default tag are checked against the list. Your own
+    choices and rules are never touched. Returns -1, and changes nothing, if the backup could not be made."""
+    from pfos import config
+    from pfos.services.backup import make_backup
+
+    if config.DB_PATH.exists() and s.scalar(select(Transaction.id).limit(1)) is not None:
+        try:
+            make_backup("before-known-merchants")
+        except Exception:  # noqa: BLE001 — no backup, no change; it tries again next start
+            return -1
+    n = 0
+    for t in s.scalars(select(Transaction).where(Transaction.counterparty_key != "")):
+        kind = extract(t.raw_narration or "").kind
+        if kind != t.counterparty_kind:
+            t.counterparty_kind = kind
+            n += 1
+    return n + _fix_merchants(s)
 
 
 def _fix_merchants(s) -> int:

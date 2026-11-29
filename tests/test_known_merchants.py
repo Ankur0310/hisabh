@@ -1,0 +1,164 @@
+"""The starting layer from the finee dataset: known merchants, shop-or-person, and the one-time upgrade."""
+
+import json
+from datetime import date
+from pathlib import Path
+
+from sqlalchemy import select
+from tests.test_m4_learning import env  # noqa: F401 — fixture
+
+from pfos import config, settings_store
+from pfos.db.models import Transaction
+from pfos.db.session import session_scope
+from pfos.domain.default_categories import DEFAULT_CATEGORIES
+from pfos.tagging import learned, starter
+from pfos.tagging.builtin_rules import classify
+from pfos.tagging.counterparty import extract
+from pfos.tagging.merchant_list import MERCHANTS
+from pfos.tagging.merchants import find
+
+CASES = json.loads((Path(__file__).parent / "fixtures/layer_eval.json").read_text())["cases"]
+DEFAULTS = {n for _, top, subs in DEFAULT_CATEGORIES for n in [top, *subs]}
+
+
+def _share(ok: int, total: int) -> float:
+    return ok / total if total else 0.0
+
+
+def test_every_merchant_has_a_default_category():
+    for name, _names, handles, txn_type, category in MERCHANTS:
+        assert handles, name
+        assert txn_type in ("expense", "investment"), name
+        assert category is None or category in DEFAULTS, (name, category)
+
+
+def test_dataset_lines_are_sorted_right_before_any_ai():
+    shops = [c for c in CASES if c["kind"] == "business"]
+    right = sum(
+        (r := classify(c["text"], c["dir"], int(c["amount"] * 100))).txn_type == c["type"]
+        and r.category == c["category"]
+        for c in shops
+    )
+    assert len(shops) > 200
+    assert _share(right, len(shops)) >= 0.97
+
+
+def test_shop_or_person_on_dataset_lines():
+    for kind in ("business", "person"):
+        lines = [c for c in CASES if c["kind"] == kind]
+        right = sum(extract(c["text"]).kind == kind for c in lines)
+        assert _share(right, len(lines)) >= 0.97, kind
+
+
+def test_people_are_never_given_a_shop_category():
+    for c in CASES:
+        if c["kind"] == "person":
+            r = classify(c["text"], c["dir"], int(c["amount"] * 100))
+            assert r.category in ("UPI Payment", "Small daily spends", None), c["text"]
+
+
+def test_handle_wins_and_longest_name_wins():
+    assert find("UPI/DR/1/ANY NAME/YESB/lenskart@ybl/UPI").name == "Lenskart"
+    assert find("UPI-SWIGGY-swiggy.stores@icici-ICIC0-1-PAY").name == "Swiggy"
+    assert classify("UPI/DR/1/AMAZON PRIME/YESB/amazonprime@apl/UPI", "out", 29900).category == "Subscriptions"
+    assert classify("UPI/DR/1/AMAZON/YESB/amazon@apl/UPI", "out", 129900).category == "Online Shopping"
+    assert find("UPI/DR/1/VIJAY KUMAR/YESB/vijay12@ybl/UPI") is None  # "VI" only counts as a handle
+    assert find("UPI/DR/1/DHAN RAJ/YESB/dhanraj7@okaxis/UPI") is None
+
+
+def test_money_in_from_a_known_merchant():
+    assert classify("UPI/CR/1/ZERODHA/HDFC/zerodha@hdfcbank/UPI", "in", 500000).txn_type == "investment_withdrawal"
+    r = classify("UPI/CR/1/LENSKART REFUND/YESB/lenskart@ybl/UPI", "in", 240000)
+    assert (r.txn_type, r.category) == ("refund", "Health & Fitness")
+    assert classify("UPI/CR/1/LENSKART/YESB/lenskart@ybl/UPI", "in", 240000).rule == "No rule matched"
+
+
+def test_the_part_before_the_at_decides_shop_or_person():
+    assert extract("UPI/DR/1/RAMESH NAIR/ICIC/ramesh44@okicici/UPI").kind == "person"
+    assert extract("UPI/DR/1/RAMESH NAIR/YESB/ramesh44@ybl/UPI").kind == "person"
+    assert extract("UPI/DR/1/RAJU/YESB/paytmqr2810050501@paytm/UPI").kind == "business"
+    assert extract("UPI/DR/1/SHARMA/YESB/q712345678@ybl/UPI").kind == "business"
+    assert extract("UPI/DR/1/LEAF N LOV/HDFC/vyapar.17569418/UPI").kind == "business"
+    assert extract("UPI/MED PLUS PHARMACY/123/UPI").kind == "business"
+
+
+def test_local_shop_examples_read_as_shops():
+    shops = [t for t, *_ in starter.EXAMPLES if "612300000040" <= t[7:19] <= "612300000059"]
+    assert len(shops) == 20
+    for t in shops:
+        assert extract(t).kind == "business", t
+
+
+def test_upgrade_retags_default_rows_once_with_a_backup(env):  # noqa: F811
+    c, ids, cats = env
+
+    def row(narration, cat, source, note):
+        return Transaction(
+            account_id=ids["SBI savings"],
+            date=date(2026, 8, 7),
+            amount_paise=240000,
+            direction="out",
+            txn_type="expense",
+            category_id=cats[cat],
+            raw_narration=narration,
+            counterparty_key="X",
+            counterparty_kind="person",
+            tag_source=source,
+            review_status="auto_ok",
+            note=note,
+            import_id=1,
+        )
+
+    with session_scope() as s:
+        s.add(
+            row("UPI/DR/1/LENSKART/YESB/lenskart@ybl/UPI", "UPI Payment", "builtin_rule", "Rule: UPI payment (default)")
+        )
+        s.add(row("UPI/DR/2/LENSKART/YESB/lenskart@ybl/UPI", "Gifts & Donations", "owner", "Mine"))
+    settings_store.set("known_merchants_v1", "")
+    before = set((config.DATA_DIR / "backups").glob("*before-known-merchants*"))
+    with session_scope() as s:
+        res = learned.maintenance(s)
+    assert res.get("known_merchants_v1", 0) >= 1
+    assert len(set((config.DATA_DIR / "backups").glob("*before-known-merchants*")) - before) == 1
+    with session_scope() as s:
+        rows = {t.raw_narration[7:8]: t for t in s.scalars(select(Transaction))}
+        assert rows["1"].category_id == cats["Health & Fitness"]
+        assert rows["1"].counterparty_kind == "business"
+        assert rows["2"].category_id == cats["Gifts & Donations"]  # the owner's choice stays
+
+
+def test_eval_tool_scores_my_rows_without_writing(env, capsys):  # noqa: F811
+    import importlib.util
+
+    c, ids, cats = env
+    with session_scope() as s:
+        for n, (text, cat) in enumerate(
+            [
+                ("UPI/DR/1/LENSKART/YESB/lenskart@ybl/UPI", "Health & Fitness"),
+                ("UPI/DR/2/SOMEONE/YESB/x9@ybl/UPI", "Travel"),
+            ]
+        ):
+            s.add(
+                Transaction(
+                    account_id=ids["SBI savings"],
+                    date=date(2026, 8, 7 + n),
+                    amount_paise=240000,
+                    direction="out",
+                    txn_type="expense",
+                    category_id=cats[cat],
+                    raw_narration=text,
+                    tag_source="owner",
+                    review_status="reviewed",
+                    import_id=1,
+                )
+            )
+    spec = importlib.util.spec_from_file_location("ai_eval", Path(__file__).parents[1] / "tools/dev/ai_eval.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    before = config.DB_PATH.stat().st_mtime_ns
+    tool.mine(use_ai=False, show=False)
+    out = capsys.readouterr().out
+    assert "Your reviewed rows:            2" in out
+    assert "right: 1/1 = 100%" in out
+    assert "Left for the AI or for you:    1" in out
+    assert config.DB_PATH.stat().st_mtime_ns == before

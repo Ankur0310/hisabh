@@ -118,6 +118,20 @@ another folder. All Python runs through `uv`; the macOS system `python3` is too 
 | `tests/` | Tests on synthetic statements only |
 | `tools/` | PDF unlock, local AI setup, verification checklist, dev checks |
 
+### The starting layer
+
+A new install already knows common Indian merchants and how UPI lines read, before it has learned
+anything from you:
+
+- `tagging/merchant_list.py`: about 70 merchants with their UPI handles and categories, built by
+  `tools/dev/build_layer.py` from the synthetic [finee dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset)
+  (Apache-2.0). The categories were chosen by hand.
+- Shop or person is decided by the part of the UPI handle before the @ (`paytmqr…`, `q12345…`, `blinkit` are
+  shops; `ramesh44` is a person). The app after the @ (`@ybl`, `@paytm`) is used by both, so it decides nothing.
+- `tagging/starter.py`: worked examples shown to the local AI, including small local shops (chai stall,
+  chemist, kirana) that no list can know.
+- `tools/dev/ai_eval.py --mine --ai` scores all of this on the rows you reviewed, read-only and on your laptop.
+
 ### Roadmap
 
 | Phase | Work | Gate |
