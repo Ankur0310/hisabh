@@ -28,6 +28,7 @@ def queue(s) -> list[inbox.Item]:
 
 @router.get("/inbox")
 def inbox_page(request: Request, q: str = "", msg: str = ""):
+    ai_setup = local_ai.state()  # before the session: it may save the chosen model (its own write)
     with session_scope() as s:
         items = queue(s)
         cur = next((i for i in items if i.id == q), items[0] if items else None)
@@ -52,7 +53,7 @@ def inbox_page(request: Request, q: str = "", msg: str = ""):
                 if cur is not None and cur.kind == "person"
                 else {},
                 "msg": msg,
-                "ai_setup": local_ai.state(),
+                "ai_setup": ai_setup,
                 "run": dict(engine.STATUS),
             },
         )
