@@ -160,7 +160,7 @@
   });
   {% if ai_status.state == 'running' %}
   const t = setInterval(async () => { const s = await (await fetch('/review/ai/status')).json();
-    document.getElementById('ai-run').textContent = s.state === 'running' ? `Running: ${s.done}/${s.groups} payees…` : 'Done — refresh to see new suggestions.';
+    document.getElementById('ai-run').innerHTML = s.state === 'running' ? `Running: ${s.done}/${s.groups} payees…` : (s.state === 'review' ? 'Done. <a href="/ai#ai-review">See its answers and save them</a>.' : 'Done. Refresh to see new suggestions.');
     if (s.state !== 'running') clearInterval(t); }, 4000);
   {% endif %}
 })();

@@ -21,7 +21,7 @@ def _back(nxt: str, msg: str = "") -> RedirectResponse:
 def panel_context(test: dict | None = None) -> dict:
     setup = local_ai.state()
     pending = engine.pending_groups() if setup.ready else 0
-    return {"setup": setup, "pending": pending, "run": dict(engine.STATUS), "test": test}
+    return {"setup": setup, "pending": pending, "run": dict(engine.STATUS), "test": test, "proposals": engine.PROPOSALS}
 
 
 @router.get("/ai")
@@ -70,10 +70,27 @@ async def ai_test(request: Request):
     )
 
 
+@router.post("/ai/save")
+async def ai_save(request: Request):
+    """Save the run's answers in one go: the ticked ones as categories, the rest as best guesses."""
+    f = await request.form()
+    ticked = {int(str(x)) for x in f.getlist("g") if str(x).isdigit()}
+    applied, suggested = engine.save(ticked)
+    msg = f"Saved: {applied} line{'s' if applied != 1 else ''} given the AI's category"
+    msg += f", {suggested} kept as its best guess for the Inbox." if suggested else "."
+    return _back(str(f.get("next", "/ai")), msg)
+
+
+@router.post("/ai/discard")
+async def ai_discard(request: Request):
+    f = await request.form()
+    engine.discard()
+    return _back(str(f.get("next", "/ai")), "Dropped the AI's answers. Nothing was changed.")
+
+
 @router.post("/ai/run")
 async def ai_run(request: Request):
     f = await request.form()
     started = engine.pending_groups() > 0 and engine.start_background()
-    return _back(
-        str(f.get("next", "/ai")), "The local AI is sorting the waiting payees." if started else "Nothing waiting."
-    )
+    msg = "The local AI is reading the waiting payees; you'll see its answers before anything is saved."
+    return _back(str(f.get("next", "/ai")), msg if started else "Nothing waiting.")

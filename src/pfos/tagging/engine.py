@@ -1,4 +1,9 @@
-"""Background AI tagging job (D43): one question per payee, applied to all its transactions."""
+"""Background AI tagging job (D43): one question per payee, applied to all its transactions.
+
+A run reads the waiting rows, asks the local AI and keeps every answer in memory (PROPOSALS); it writes
+nothing to the database while it works. When it finishes, the owner sees the answers and saves the ones
+they tick in one go (`save`); the rest are kept as the AI's best guess for the Inbox, or everything is
+dropped (`discard`). Answers not saved are lost if the app stops, and the next run asks again."""
 
 import re
 import threading
@@ -25,12 +30,15 @@ DEFAULT_NOTES = (
 )
 
 _lock = threading.Lock()
+PROPOSALS: list[dict] = []  # the last run's answers, one per payee group, until saved or discarded
 STATUS = {
-    "state": "idle",
+    "state": "idle",  # idle | running | review (answers waiting for the owner) | done | error
     "groups": 0,
     "done": 0,
-    "applied": 0,
-    "suggested": 0,
+    "sure": 0,  # answers so far that look sure (ticked for saving)
+    "unsure": 0,
+    "applied": 0,  # after saving: lines given the AI's category
+    "suggested": 0,  # after saving: lines that keep the AI's answer as a best guess
     "error": "",
     "started": None,
     "finished": None,
@@ -208,10 +216,13 @@ def run_job(recheck: bool = False):
     if not _lock.acquire(blocking=False):
         return
     try:
+        PROPOSALS.clear()
         STATUS.update(
             state="running",
             groups=0,
             done=0,
+            sure=0,
+            unsure=0,
             applied=0,
             suggested=0,
             error="",
@@ -235,6 +246,9 @@ def run_job(recheck: bool = False):
                         key=key,
                         dir=direction,
                         ids=ids,
+                        name=rep.counterparty_name or key,
+                        total=sum(r.amount_paise for r in rows),
+                        biggest=max(r.amount_paise for r in rows),
                         item=dict(
                             id=len(reps),
                             dir=direction,
@@ -251,6 +265,8 @@ def run_job(recheck: bool = False):
         STATUS["groups"] = len(reps)
         STATUS["examples"] = len(pool)
         limit = threshold()
+        labels = {c.id: c.full_name for c in by_name.values()}
+        found: list[dict] = []
         for i in range(0, len(reps), BATCH):
             chunk = reps[i : i + BATCH]
             items = [dict(c["item"], id=j) for j, c in enumerate(chunk)]
@@ -265,40 +281,46 @@ def run_job(recheck: bool = False):
                     got[int(r.get("id"))] = r
                 except (TypeError, ValueError):
                     continue
-            with session_scope() as s:
-                for j, c in enumerate(chunk):
-                    v = _valid(got.get(j, {}), c["dir"], by_name, c["item"]["payee_kind"])
-                    if not v:
-                        continue
-                    txn_type, cat_id, conf = v
-                    for tid in c["ids"]:
-                        t = s.get(Transaction, tid)
-                        if not t or t.tag_source in PROTECTED + ("learned_rule",) or t.review_status == "reviewed":
-                            continue
-                        person_big = (
-                            t.counterparty_kind == "person"
-                            and t.direction == "out"
-                            and t.amount_paise >= PERSON_REVIEW_PAISE
-                        )
-                        person_in = t.counterparty_kind == "person" and t.direction == "in"  # D53: suggest only
-                        if (
-                            not recheck
-                            and conf >= limit
-                            and not person_big
-                            and not person_in
-                            and txn_type not in LENDING
-                        ):
-                            t.txn_type, t.category_id = txn_type, cat_id
-                            t.tag_source, t.tag_confidence, t.review_status = "ai", conf, "auto_ok"
-                            t.ai_suggestion, t.note = "", f"AI ({conf:.0%})"
-                            STATUS["applied"] += 1
-                        else:
-                            t.ai_suggestion = f"{txn_type}|{cat_id or ''}|{conf:.2f}"
-                            if t.review_status != "auto_ok":  # small UPI payments stay filed; no new review work
-                                t.review_status = "needs_review"
-                            STATUS["suggested"] += 1
+            for j, c in enumerate(chunk):
+                v = _valid(got.get(j, {}), c["dir"], by_name, c["item"]["payee_kind"])
+                if not v:
+                    continue
+                txn_type, cat_id, conf = v
+                person = c["item"]["payee_kind"] == "person"
+                why = (
+                    "You asked to check again"
+                    if recheck
+                    else "Not sure enough"
+                    if conf < limit
+                    else "Money to or from a person: please check"
+                    if person and (c["dir"] == "in" or c["biggest"] >= PERSON_REVIEW_PAISE)
+                    else "Lending: please check"
+                    if txn_type in LENDING
+                    else ""
+                )
+                found.append(
+                    dict(
+                        gid=len(found),
+                        name=c["name"],
+                        text=c["item"]["text"],
+                        dir=c["dir"],
+                        ids=c["ids"],
+                        count=len(c["ids"]),
+                        total=c["total"],
+                        txn_type=txn_type,
+                        cat_id=cat_id,
+                        label=labels.get(cat_id) if cat_id else TXN_TYPES[txn_type].label,
+                        conf=conf,
+                        sure=not why,
+                        why=why,
+                    )
+                )
+                STATUS["sure" if not why else "unsure"] += 1
             STATUS["done"] = min(len(reps), i + BATCH)
-        STATUS.update(state="done", finished=time.time())
+        found.sort(key=lambda p: (not p["sure"], -p["total"]))
+        PROPOSALS[:] = found
+        STATUS.update(state="review" if found else "done", finished=time.time())
+        return
     except Exception as e:  # noqa: BLE001 — never crash the app from the background job
         STATUS.update(state="error", error=f"{type(e).__name__}: {e}", finished=time.time())
     finally:
@@ -310,3 +332,36 @@ def start_background(recheck: bool = False) -> bool:
         return False
     threading.Thread(target=run_job, kwargs={"recheck": recheck}, daemon=True, name="ai-tagging").start()
     return True
+
+
+def save(ticked: set[int] | None = None) -> tuple[int, int]:
+    """Write the run's answers in one go. Ticked groups get the AI's category; the rest keep it as a best
+    guess for the Inbox. None = the ones that looked sure. Lines the owner has decided since are left
+    alone. Returns (lines given a category, lines given a best guess)."""
+    if ticked is None:
+        ticked = {p["gid"] for p in PROPOSALS if p["sure"]}
+    applied = suggested = 0
+    with session_scope() as s:
+        for p in PROPOSALS:
+            for tid in p["ids"]:
+                t = s.get(Transaction, tid)
+                if not t or t.tag_source in PROTECTED + ("learned_rule",) or t.review_status == "reviewed":
+                    continue
+                if p["gid"] in ticked:
+                    t.txn_type, t.category_id = p["txn_type"], p["cat_id"]
+                    t.tag_source, t.tag_confidence, t.review_status = "ai", p["conf"], "auto_ok"
+                    t.ai_suggestion, t.note = "", f"AI ({p['conf']:.0%})"
+                    applied += 1
+                else:
+                    t.ai_suggestion = f"{p['txn_type']}|{p['cat_id'] or ''}|{p['conf']:.2f}"
+                    if t.review_status != "auto_ok":  # small UPI payments stay filed; no new review work
+                        t.review_status = "needs_review"
+                    suggested += 1
+    PROPOSALS.clear()
+    STATUS.update(state="done", applied=applied, suggested=suggested)
+    return applied, suggested
+
+
+def discard() -> None:
+    PROPOSALS.clear()
+    STATUS.update(state="done", applied=0, suggested=0)

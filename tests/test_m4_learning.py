@@ -184,9 +184,15 @@ def test_ai_job_one_question_per_payee_and_threshold(env, monkeypatch):
         ai, "status", lambda: {"ok": True, "models": ["qwen2.5:7b"], "model": "qwen2.5:7b", "error": ""}
     )
     engine.run_job()
-    assert engine.STATUS["state"] == "done"
+    assert engine.STATUS["state"] == "review"  # answers in memory, waiting for the owner's OK
     texts = [it["text"] for batch in fake.calls for it in batch]
     assert sum("LEAF N LOV" in t for t in texts) == 1  # 3 transactions, asked once
+    with session_scope() as s:  # nothing written while it ran
+        assert not list(s.scalars(select(Transaction).where(Transaction.tag_source == "ai")))
+        assert not s.scalar(select(Transaction).where(Transaction.ai_suggestion != ""))
+    assert {p["name"] for p in engine.PROPOSALS if p["sure"]} >= {"Leaf N Lov"}
+    engine.save()  # the sure ones, as ticked by default
+    assert engine.STATUS["state"] == "done" and not engine.PROPOSALS
     with session_scope() as s:
         leaf = list(s.scalars(select(Transaction).where(Transaction.counterparty_key == "LEAFNLOV")))
         assert all(t.tag_source == "ai" and t.category_id == cats["Cafés & Snacks"] for t in leaf)
@@ -263,6 +269,8 @@ def test_ai_never_auto_applies_money_in_from_a_person(env, monkeypatch):
         ai, "classify", FakeAI({"MEERA DEVI": {"type": "income", "category": "Dividends", "confidence": 0.99}})
     )
     engine.run_job()
+    assert not any(p["sure"] for p in engine.PROPOSALS)  # money in from a person is never ticked
+    engine.save()
     with session_scope() as s:
         t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "MEERADEVI"))
         assert t.tag_source != "ai" and t.review_status == "needs_review" and t.ai_suggestion.startswith("income|")

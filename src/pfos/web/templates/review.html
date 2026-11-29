@@ -120,13 +120,15 @@
   async function poll() {
     try {
       const s = await fetch('/review/ai/status', { cache: 'no-store' }).then(r => r.json());
-      state.textContent = { idle: 'ready', running: 'working…', done: 'done', error: 'not available' }[s.state] || s.state;
+      state.textContent = { idle: 'ready', running: 'working…', review: 'answers waiting for your OK', done: 'done', error: 'not available' }[s.state] || s.state;
       prog.hidden = s.state !== 'running';
       bar.style.width = (s.groups ? Math.round(100 * s.done / s.groups) : 0) + '%';
       det.textContent = s.state === 'error' ? s.error :
-        (s.state === 'running' || s.state === 'done') ? `${s.done}/${s.groups} groups · applied ${s.applied} · suggested ${s.suggested}` : '';
+        s.state === 'running' ? `${s.done}/${s.groups} groups, ${s.sure} look sure, ${s.unsure} to check` :
+        s.state === 'review' ? 'Open Inbox › Local AI to see and save them.' :
+        s.state === 'done' ? `${s.applied} given a category, ${s.suggested} kept as best guesses` : '';
       if (s.state === 'running') { wasRunning = true; setTimeout(poll, 2000); }
-      else if (wasRunning && s.state === 'done' && !(form && form.dataset.dirty)) { location.reload(); }
+      else if (wasRunning && s.state === 'review' && !(form && form.dataset.dirty)) { location.href = '/ai#ai-review'; }
     } catch (e) { setTimeout(poll, 5000); }
   }
   if (form) form.addEventListener('change', () => { form.dataset.dirty = '1'; });

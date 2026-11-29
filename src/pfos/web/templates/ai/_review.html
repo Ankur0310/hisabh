@@ -1,0 +1,39 @@
+{% set n_rows = proposals|sum(attribute='count') %}
+<section class="card stack ai-review" aria-labelledby="rev-h" id="ai-review">
+  <div class="row-between">
+    <h2 id="rev-h" style="margin: 0">The AI's answers, waiting for your OK</h2>
+    <span class="muted small">{{ proposals|length }} payee{{ 's' if proposals|length != 1 }}, {{ n_rows }} line{{ 's' if n_rows != 1 }}. Nothing is saved yet.</span>
+  </div>
+  <form method="post" action="/ai/save" class="stack" style="gap: 12px">
+    <input type="hidden" name="next" value="{{ back }}">
+    <div class="table-scroll"><table class="table">
+      <thead><tr>
+        <th style="width: 40px"><input type="checkbox" id="tick-all" aria-label="Tick every answer"{% if proposals|selectattr('sure')|list|length == proposals|length %} checked{% endif %}></th>
+        <th>Payee</th><th class="num">Lines</th><th class="num">Amount</th><th>The AI's answer</th><th class="num">Sure</th>
+      </tr></thead>
+      <tbody>
+      {% for p in proposals %}
+        <tr>
+          <td><input type="checkbox" name="g" value="{{ p.gid }}" class="tick"{% if p.sure %} checked{% endif %} aria-label="Save the answer for {{ p.name }}"></td>
+          <td>{{ p.name }}<span class="sub mono">{{ p.text }}</span></td>
+          <td class="num">{{ p.count }}</td>
+          <td class="num"><span class="amt {{ 'pos' if p.dir == 'in' }}">{{ '+' if p.dir == 'in' else '' }}{{ p.total|inr0 }}</span></td>
+          <td>{{ p.label }}{% if p.why %}<span class="sub">{{ p.why }}</span>{% endif %}</td>
+          <td class="num">{{ (p.conf * 100)|round|int }}%</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="muted small" style="margin: 0">Ticked answers become the category of those lines. Unticked ones are kept as the AI's best guess, and the Inbox asks you about them. Answers you never save are dropped if the app stops.</p>
+    <div class="row-gap">
+      <button type="submit" class="primary">Save the ticked answers</button>
+      <button type="submit" formaction="/ai/discard">Drop them all</button>
+    </div>
+  </form>
+</section>
+<script>
+(function () {
+  var all = document.getElementById('tick-all'), boxes = document.querySelectorAll('#ai-review .tick');
+  if (all) all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
+})();
+</script>

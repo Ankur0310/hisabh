@@ -97,6 +97,8 @@ def test_recheck_only_suggests(env, monkeypatch):
     with session_scope() as s:
         before = {t.id: (t.txn_type, t.category_id) for t in s.scalars(select(Transaction))}
     engine.run_job(recheck=True)
+    assert engine.STATUS["state"] == "review", engine.STATUS
+    engine.save()  # nothing is ticked on a re-check: all are kept as suggestions
     assert engine.STATUS["state"] == "done", engine.STATUS
     with session_scope() as s:
         after = {t.id: (t.txn_type, t.category_id) for t in s.scalars(select(Transaction))}

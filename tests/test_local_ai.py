@@ -119,6 +119,7 @@ def test_ai_progress_is_shown_live(logged_in, ollama, monkeypatch):
     monkeypatch.setitem(engine.STATUS, "state", "running")
     monkeypatch.setitem(engine.STATUS, "groups", 40)
     monkeypatch.setitem(engine.STATUS, "done", 12)
+    monkeypatch.setitem(engine.STATUS, "sure", 8)
     monkeypatch.setitem(engine.STATUS, "applied", 8)
     monkeypatch.setitem(engine.STATUS, "model", "qwen2.5:7b")
     for page in (logged_in.get("/ai").text, logged_in.get("/inbox").text):
@@ -130,4 +131,4 @@ def test_ai_progress_is_shown_live(logged_in, ollama, monkeypatch):
     monkeypatch.setitem(engine.STATUS, "finished", 1.0)
     monkeypatch.setitem(engine.STATUS, "suggested", 3)
     page = logged_in.get("/ai").text
-    assert "Last run: 8 lines sorted by the AI, 3 suggested for you to check" in page
+    assert "Last run: 8 lines given the AI's category, 3 kept as its best guess" in page

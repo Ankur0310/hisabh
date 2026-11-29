@@ -195,6 +195,7 @@ def read_page(request: Request, msg: str = ""):
             "run": st,
             "test": None,
             "back": "/welcome/read",
+            "proposals": engine.PROPOSALS,
         },
     )
 

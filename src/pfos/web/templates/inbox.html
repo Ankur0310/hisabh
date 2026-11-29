@@ -19,6 +19,7 @@
   }, 1500);
 })();
 </script>
+{% elif run.state == 'review' %}<div class="alert ok">The local AI has answers for {{ run.sure + run.unsure }} payee{{ 's' if run.sure + run.unsure != 1 }}, waiting for your OK. <a href="/ai#ai-review">See and save them</a>.</div>
 {% elif not ai_setup.ready %}<div class="alert warn">{% if ai_setup.state == 'pulling' %}The local AI model is downloading. Once it's ready, it will answer many of these questions for you.{% else %}The local AI isn't set up yet, so lines the rules can't sort all come here. <a href="/ai">Set it up first</a>; it answers most of them for you.{% endif %}</div>{% endif %}
 
 {% if not cur %}

@@ -1,0 +1,98 @@
+"""The AI's answers wait in memory for the owner's OK; saving writes the ticked ones as categories and the
+rest as best guesses, in one go; dropping them changes nothing."""
+
+from datetime import date
+
+from sqlalchemy import select
+from tests.test_local_ai import ollama, tags  # noqa: F401
+
+from pfos.db.models import Account, Category, Transaction
+from pfos.db.session import session_scope
+from pfos.tagging import engine
+
+
+def _proposals(monkeypatch):
+    with session_scope() as s:
+        a = Account(name="Test savings", kind="bank", source_parser="generic_bank", opening_date=date(2026, 1, 1))
+        s.add(a)
+        s.flush()
+        rows = [
+            Transaction(
+                account_id=a.id,
+                date=date(2026, 11, d),
+                amount_paise=500_00,
+                direction="out",
+                txn_type="unclassified",
+                raw_narration=f"UPI/DR/{d}/{who}",
+                tag_source="builtin_rule",
+                review_status="needs_review",
+            )
+            for d, who in ((3, "CAFE"), (4, "CAFE"), (5, "MYSTERY"))
+        ]
+        s.add_all(rows)
+        s.flush()
+        shop = s.scalar(select(Category.id).where(Category.name == "Shopping"))
+        ids = [t.id for t in rows]
+    props = [
+        dict(
+            gid=0,
+            name="CAFE",
+            text="UPI/DR/3/CAFE",
+            dir="out",
+            ids=ids[:2],
+            count=2,
+            total=1000_00,
+            txn_type="expense",
+            cat_id=shop,
+            label="Shopping",
+            conf=0.95,
+            sure=True,
+            why="",
+        ),
+        dict(
+            gid=1,
+            name="MYSTERY",
+            text="UPI/DR/5/MYSTERY",
+            dir="out",
+            ids=ids[2:],
+            count=1,
+            total=500_00,
+            txn_type="expense",
+            cat_id=shop,
+            label="Shopping",
+            conf=0.4,
+            sure=False,
+            why="Not sure enough",
+        ),
+    ]
+    monkeypatch.setattr(engine, "PROPOSALS", props)
+    monkeypatch.setitem(engine.STATUS, "state", "review")
+    monkeypatch.setitem(engine.STATUS, "sure", 1)
+    monkeypatch.setitem(engine.STATUS, "unsure", 1)
+    return ids, shop
+
+
+def test_answers_wait_then_ticked_ones_are_saved(logged_in, ollama, monkeypatch):  # noqa: F811
+    ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
+    ids, shop = _proposals(monkeypatch)
+    page = logged_in.get("/ai").text
+    assert "waiting for your OK" in page and "Nothing is saved yet" in page and "Not sure enough" in page
+    assert page.count('class="tick" checked') == 1
+    assert "See and save them" in logged_in.get("/inbox").text
+    r = logged_in.post("/ai/save", data={"g": ["0"], "next": "/ai"})
+    assert "Saved: 2 lines given the AI&#39;s category, 1 kept as its best guess" in r.text
+    with session_scope() as s:
+        a, b, c = (s.get(Transaction, i) for i in ids)
+        assert a.category_id == b.category_id == shop and a.tag_source == "ai"
+        assert c.tag_source != "ai" and c.ai_suggestion.startswith("expense|")
+    assert engine.STATUS["state"] == "done" and engine.PROPOSALS == []
+
+
+def test_dropping_changes_nothing(logged_in, ollama, monkeypatch):  # noqa: F811
+    ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
+    ids, _ = _proposals(monkeypatch)
+    r = logged_in.post("/ai/discard", data={"next": "/ai"})
+    assert "Nothing was changed" in r.text
+    with session_scope() as s:
+        assert all(s.get(Transaction, i).tag_source == "builtin_rule" for i in ids)
+        assert not any(s.get(Transaction, i).ai_suggestion for i in ids)

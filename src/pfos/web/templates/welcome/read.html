@@ -27,6 +27,8 @@
     {% if ai.state == 'running' %}
       <p style="margin: 0">Reading payee groups: {{ ai.done }} of {{ ai.groups }}. This page refreshes by itself.</p>
       <div class="meter"><span style="width: {{ (100 * ai.done / ai.groups)|round(0) if ai.groups else 0 }}%"></span></div>
+    {% elif ai.state == 'review' %}
+      <p style="margin: 0">The AI has answers for {{ proposals|length }} payee group{{ 's' if proposals|length != 1 }}. Check them below and save the ones you agree with.</p>
     {% elif pending %}
       <p style="margin: 0">{{ pending }} payee group{{ 's' if pending != 1 }} left for the AI ({{ setup.chosen if setup else 'local model' }}).</p>
       <form method="post" action="/welcome/read/ai"><button type="submit">Run the local AI now</button></form>
@@ -38,6 +40,7 @@
   {% endif %}
 </div>
 {% if setup and not setup.ready %}{% include "ai/_panel.html" %}{% endif %}
+{% if ai.state == 'review' and proposals %}{% include "ai/_review.html" %}{% endif %}
 <form method="post" action="/welcome/read" class="wizard-actions">
   <a href="/welcome/statements">Back to statements</a>
   <button type="submit" class="primary">Next: the people in your statements</button>

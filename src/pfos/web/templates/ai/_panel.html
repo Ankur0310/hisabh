@@ -45,12 +45,16 @@
   <p style="margin: 0">Using <strong>{{ st.chosen }}</strong>, on this computer only.{% if st.note %} <span class="muted">{{ st.note }}</span>{% endif %}</p>
   {% if run.state == 'running' %}
   {% include "ai/_run.html" %}
+  {% elif run.state == 'review' and proposals %}
+  </section>
+  {% include "ai/_review.html" %}
+  <section class="card stack" aria-label="Local AI tools">
   {% elif pending %}
   <form method="post" action="/ai/run" class="row-gap"><input type="hidden" name="next" value="{{ back }}">
     <span>{{ pending }} payee group{{ 's' if pending != 1 }} waiting for the AI.</span><button type="submit" class="primary">Sort them now</button></form>
   {% endif %}
   {% if run.state == 'done' and run.finished %}
-  <p class="muted small" style="margin: 0">Last run: {{ run.applied }} line{{ 's' if run.applied != 1 }} sorted by the AI, {{ run.suggested }} suggested for you to check{% if run.suggested %} in <a href="/review">All to review</a>{% endif %}.</p>
+  <p class="muted small" style="margin: 0">Last run: {{ run.applied }} line{{ 's' if run.applied != 1 }} given the AI's category, {{ run.suggested }} kept as its best guess{% if run.suggested %} for the <a href="/inbox">Inbox</a>{% endif %}.</p>
   {% elif run.state == 'error' %}<p class="neg small" style="margin: 0">The last run stopped: {{ run.error }}</p>{% endif %}
   <div class="row-gap">
     <form method="post" action="/ai/test"><button type="submit">Test it on three sample lines</button></form>
