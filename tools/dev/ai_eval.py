@@ -136,7 +136,7 @@ def mine(use_ai: bool, show: bool) -> None:
         if k in seen:
             continue
         seen.add(k)
-        if t.counterparty_kind == "person" or t.txn_type in similar.NO_SUGGEST or t.splits:
+        if t.counterparty_kind == "person" or t.txn_type != "expense" or t.splits:
             continue
         if t.category_id in cats and cats[t.category_id].name == "UPI Payment":
             continue
@@ -163,7 +163,7 @@ def mine(use_ai: bool, show: bool) -> None:
     rest = [g for g in groups if g not in fuzzy]
     index = similar.Index(past, similar.embed_model())
     print(f"Like your past answers ({index.model or 'letters only; download nomic-embed-text for meaning'}):")
-    grid = (0.7, 0.75, 0.8, 0.85, 0.9) if index.kind == "embed" else (0.5, 0.6, 0.7, 0.75, 0.8)
+    grid = (0.8, 0.84, 0.88, 0.92, 0.95) if index.kind == "embed" else (0.6, 0.7, 0.75, 0.8, 0.85)
     current = similar.LIMITS[index.kind]
     chosen: dict = {}
     for best in grid:

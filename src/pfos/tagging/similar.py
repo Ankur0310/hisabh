@@ -6,8 +6,9 @@ How alike two lines are is measured with vectors:
   "MEDICOS" and "PHARMACY" are alike;
 - otherwise letter trigrams worked out here, which still catch the same shop printed a little differently.
 
-A suggestion needs a close best match AND most of the close matches agreeing. Loans and own-account
-transfers are never suggested this way, and your past answers about people are not used.
+Spending only: whether money coming in is salary, an investment payout or a friend repaying depends on who
+sent it, not on how the line reads (on real data every such guess was wrong). A suggestion needs a close
+best match AND at least two close past answers agreeing. Your past answers about people are not used.
 """
 
 from __future__ import annotations
@@ -28,8 +29,9 @@ K = 5
 # best similarity needed, how alike counts as "close", share of close matches that must agree.
 # Letters can't tell "KRISHNA SWEETS" from "KRISHNA MOTORS" (0.53, as alike as a real match), so without an
 # embedding model only near-identical spellings count. The embedding limits come from tools/dev/ai_eval.py.
-LIMITS = {"embed": (0.85, 0.75, 0.6), "letters": (0.75, 0.65, 0.6)}
+LIMITS = {"embed": (0.88, 0.8, 0.6), "letters": (0.75, 0.65, 0.6)}
 SURE_SHARE = 0.8
+MIN_AGREE = 2
 NO_SUGGEST = {"lent", "lent_repayment", "borrowed", "borrowed_repayment", "transfer"}
 _WORD = re.compile(r"[A-Za-z]{3,}")
 # words that say nothing about the shop: payment apps, banks, statement codes
@@ -199,6 +201,8 @@ class Index:
         self, text: str, direction: str, key: str = "", limits: tuple[float, float, float] | None = None
     ) -> Suggestion | None:
         best_min, close, share_min = limits or LIMITS[self.kind]
+        if direction != "out":
+            return None
         near = self.nearest(text, direction, key)
         if not near or near[0][0] < best_min:
             return None
@@ -211,12 +215,11 @@ class Index:
             names[(a.txn_type, a.cat_id)].append(a.name)
         (txn_type, cat_id), w = max(votes.items(), key=lambda kv: kv[1])
         share = w / sum(votes.values())
-        if share < share_min or txn_type in NO_SUGGEST:
+        agree = names[(txn_type, cat_id)]
+        if share < share_min or txn_type != "expense" or len(agree) < MIN_AGREE:
             return None
         top = near[0][0]
-        agree = names[(txn_type, cat_id)]
-        strong = best_min + (1 - best_min) / 2
-        sure = share >= SURE_SHARE and (len(agree) >= 2 or top >= strong)
+        sure = share >= SURE_SHARE
         conf = round(min(0.97, share * (0.85 + 0.15 * (top - best_min) / (1 - best_min))), 2)
         return Suggestion(txn_type, cat_id, conf, sure, agree[:3])
 
@@ -240,7 +243,7 @@ def answers(s) -> list[Answer]:
         if k in seen:
             continue
         seen.add(k)
-        if t.counterparty_kind == "person" or t.txn_type in NO_SUGGEST or t.category_id in upi or t.splits:
+        if t.counterparty_kind == "person" or t.txn_type != "expense" or t.category_id in upi or t.splits:
             continue
         out.append(
             Answer(k[0], t.counterparty_name or k[0], t.raw_narration or "", t.direction, t.txn_type, t.category_id)

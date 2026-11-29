@@ -17,22 +17,35 @@ def test_clean_keeps_the_payee_words():
 
 
 def _past():
+    def ans(key, name, text, direction, txn_type, cat):
+        return Answer(key, name, text, direction, txn_type, cat)
+
     return [
-        Answer(
+        ans(
             "NEWBALAJIMEDICAL", "New Balaji Medical", "UPI/DR/1/NEW BALAJI MEDICAL/YESB/q1@ybl/UPI", "out", "expense", 5
         ),
-        Answer("KRISHNASWEETS", "Krishna Sweets", "UPI/DR/1/KRISHNA SWEETS/YESB/q2@ybl/UPI", "out", "expense", 7),
-        Answer("ACMETECH", "Acme Tech", "NEFT*HSBC*ACME TECH", "in", "income", 9),
+        ans(
+            "NEWBALAJIMEDICALS",
+            "New Balaji Medicals",
+            "UPI/DR/1/NEW BALAJI MEDICALS/YESB/q3@ybl/UPI",
+            "out",
+            "expense",
+            5,
+        ),
+        ans("KRISHNASWEETS", "Krishna Sweets", "UPI/DR/1/KRISHNA SWEETS/YESB/q2@ybl/UPI", "out", "expense", 7),
+        ans("ACMETECH", "Acme Tech", "NEFT*HSBC*ACME TECH", "in", "income", 9),
     ]
 
 
 def test_letters_only_catch_near_identical_spellings():
     ix = Index(_past())
     assert ix.kind == "letters"
-    got = ix.suggest("UPI/DR/9/NEW BALAJI MEDICALS/YESB/q9@ybl/UPI", "out", "NEWBALAJIMEDICALS")
-    assert got and got.cat_id == 5 and got.like == ["New Balaji Medical"]
+    got = ix.suggest("UPI/DR/9/NEW BALAJI MEDICAL S/YESB/q9@ybl/UPI", "out", "NEWBALAJIMEDICALS2")
+    assert got and got.cat_id == 5 and got.like == ["New Balaji Medical", "New Balaji Medicals"]
     assert ix.suggest("UPI/DR/9/KRISHNA MOTORS/YESB/q9@ybl/UPI", "out") is None  # same owner, other trade
-    assert ix.suggest("UPI/DR/9/NEW BALAJI MEDICALS/YESB/q9@ybl/UPI", "in") is None  # other direction
+    assert ix.suggest("NEFT*HSBC*ACME TECH SOLUTIONS", "in") is None  # money in: never by likeness
+    one = Index([p for p in _past() if p.key != "NEWBALAJIMEDICALS"])
+    assert one.suggest("UPI/DR/9/NEW BALAJI MEDICAL S/YESB/q9@ybl/UPI", "out") is None  # one answer is not enough
 
 
 def test_embedding_model_compares_meaning(monkeypatch):
@@ -56,7 +69,7 @@ def test_embedding_model_compares_meaning(monkeypatch):
     ix = Index(_past(), similar.embed_model())
     assert ix.kind == "embed"
     got = ix.suggest("UPI/DR/9/KRISHNA PHARMACY/YESB/q9@ybl/UPI", "out")
-    assert got and got.cat_id == 5  # pharmacy is like the medical store, not like Krishna Sweets
+    assert got and got.cat_id == 5  # pharmacy is like the medical stores, not like Krishna Sweets
     assert ix.suggest("UPI/DR/9/KRISHNA MOTORS/YESB/q9@ybl/UPI", "out") is None
 
 
@@ -102,18 +115,16 @@ def test_run_answers_like_payees_without_asking_the_ai(env, monkeypatch):  # noq
             [
                 ("01/09/2026", "UPI/DR/600000000061/NEW BALAJI MEDICAL/YESB/q712345678@ybl/UPI", 640.0, 0),
                 ("02/09/2026", "UPI/DR/600000000062/BALAJI MEDICAL STORE/YESB/q712345679@ybl/UPI", 720.0, 0),
+                ("02/09/2026", "UPI/DR/600000000064/NEW BALAJI MEDICALS/YESB/q712345671@ybl/UPI", 720.0, 0),
                 ("03/09/2026", "UPI/DR/600000000063/MYSTERY SHOP/YESB/q712345670@ybl/UPI", 999.0, 0),
             ]
         )[0],
     )
     with session_scope() as s:
-        t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "NEWBALAJIMEDICAL"))
-        t.txn_type, t.category_id, t.tag_source, t.review_status = (
-            "expense",
-            cats["Health & Fitness"],
-            "owner",
-            "reviewed",
-        )
+        for key in ("NEWBALAJIMEDICAL", "NEWBALAJIMEDICALS"):
+            t = s.scalar(select(Transaction).where(Transaction.counterparty_key == key))
+            t.txn_type, t.category_id = "expense", cats["Health & Fitness"]
+            t.tag_source, t.review_status = "owner", "reviewed"
     monkeypatch.setattr(similar, "LIMITS", {"embed": (0.85, 0.75, 0.6), "letters": (0.5, 0.4, 0.6)})
     monkeypatch.setattr(ai, "status", lambda: {"ok": True, "models": [], "model": "x", "error": ""})
     fake = FakeAI({"MYSTERY": {"type": "expense", "category": "Shopping", "confidence": 0.6}})
@@ -122,7 +133,7 @@ def test_run_answers_like_payees_without_asking_the_ai(env, monkeypatch):  # noq
     asked = [it["text"] for batch in fake.calls for it in batch]
     assert any("MYSTERY" in t for t in asked) and not any("BALAJI" in t for t in asked)
     p = next(p for p in engine.PROPOSALS if p["source"] == "similar")
-    assert p["cat_id"] == cats["Health & Fitness"] and p["why"] == "Like your answer for New Balaji Medical"
+    assert p["cat_id"] == cats["Health & Fitness"] and p["why"].startswith("Like your answers for New Balaji")
     assert engine.STATUS["similar"] == 1
     engine.save(ticked={p["gid"]})
     with session_scope() as s:
