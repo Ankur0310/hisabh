@@ -52,15 +52,24 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 vault.lock()
                 return RedirectResponse("/login", status_code=303)
             sess["last_seen"] = time.time()
-            if request.method == "GET":
+            if request.method == "GET" and not path.endswith(QUIET_PATHS):
                 await run_in_threadpool(_ledger_fresh)
         return await call_next(request)
 
 
+QUIET_PATHS = ("/status",)  # progress polled every second: never worth a rebuild
+
+
 def _ledger_fresh() -> None:
-    """Before a page is shown, bring the ledger up to date with the statement rows (see ledger_sync)."""
+    """Before a page is shown, bring the ledger up to date with the statement rows (see ledger_sync).
+    Not while the local AI is sorting: it changes rows every few seconds, and a rebuild for each change
+    would keep the database busy under it. The page that opens when it finishes rebuilds once."""
     from pfos.db.session import session_scope
     from pfos.services import ledger_sync
+    from pfos.tagging import engine
+
+    if engine.STATUS.get("state") == "running":
+        return
 
     try:
         with session_scope() as s:

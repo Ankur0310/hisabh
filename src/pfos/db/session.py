@@ -15,7 +15,8 @@ def get_engine():
     global _engine, _SessionLocal
     if _engine is None:
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        _engine = create_engine(f"sqlite:///{config.DB_PATH}", future=True)
+        # timeout: how long a write waits for another one to finish before giving up ("database is locked")
+        _engine = create_engine(f"sqlite:///{config.DB_PATH}", future=True, connect_args={"timeout": 30})
 
         @event.listens_for(_engine, "connect")
         def _sqlite_pragmas(conn, _record):
