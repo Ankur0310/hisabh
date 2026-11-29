@@ -280,10 +280,13 @@ def _classify_row(r: ParsedRow, acct: Account, aliases, rmap=None, cats_by_id=No
     if preset:
         return Classification(preset, (r.extra or {}).get("category"), "auto_ok", 1.0, "From platform report")
     if rmap:
-        rule = learned.match(rmap, extract_cp(r.narration).key, r.direction, r.amount_paise)
+        cp = extract_cp(r.narration)
+        rule = learned.match(rmap, cp.key, r.direction, r.amount_paise, cp.kind)
         if rule:
             cat = cats_by_id.get(rule.category_id) if (cats_by_id and rule.category_id) else None
-            c = Classification(rule.txn_type, cat, "auto_ok", 1.0, f"Your rule: {rule.counterparty_name}")
+            near = "" if rule.counterparty_key == cp.key else " (similar name)"
+            conf = 1.0 if not near else 0.95
+            c = Classification(rule.txn_type, cat, "auto_ok", conf, f"Your rule: {rule.counterparty_name}{near}")
             c.category_id = rule.category_id
             return c
     return classify(r.narration, r.direction, r.amount_paise, aliases, acct.kind)

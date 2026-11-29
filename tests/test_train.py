@@ -83,7 +83,8 @@ def test_chat_proposes_changes(env, monkeypatch):
 
 def test_recheck_only_suggests(env, monkeypatch):
     c, ids, cats = env
-    imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
+    shop = ("12/09/2026", "UPI/DR/600000000012/MYSTERY SHOP/YESB/q123456789@ybl/UPI", 999.0, 0)
+    imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP + [shop])[0])
     monkeypatch.setattr(ai, "status", lambda: {"ok": True, "error": ""})
     monkeypatch.setattr(
         ai,

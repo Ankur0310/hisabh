@@ -43,6 +43,7 @@ STATUS = {
     "started": None,
     "finished": None,
     "model": "",
+    "people": 0,  # payee groups that are people: left for the owner, not asked of the AI
 }
 
 
@@ -53,7 +54,10 @@ def threshold() -> float:
         return 0.85
 
 
-def _candidates(s, recheck: bool = False):
+def _candidates(s, recheck: bool = False, people: list | None = None):
+    """Payee groups for the AI. Payments to and from people are left out (D-people): a statement line can't
+    show whether money to a person is a loan, family or your own account, so the app asks you instead.
+    Their group keys go into `people` when a list is given."""
     q = select(Transaction).where(
         Transaction.transfer_group_id.is_(None),
         or_(Transaction.tag_source.is_(None), Transaction.tag_source.notin_(PROTECTED + ("learned_rule",))),
@@ -74,15 +78,11 @@ def _candidates(s, recheck: bool = False):
         k = (t.counterparty_key or f"id{t.id}", t.direction)
         groups[k].append(t.id)
         rows[k].append(t)
-    # D46: small UPI payments to people already filed as "UPI Payment" — the AI can't add much there.
-    # D74: except on Train's "Re-check everything", where you want a real category for every card.
-    for k in list(groups) if not recheck else []:
-        rs = rows[k]
-        if all(
-            r.counterparty_kind == "person" and r.review_status == "auto_ok" and r.note == "Rule: UPI payment (default)"
-            for r in rs
-        ):
+    for k in list(groups):
+        if all(r.counterparty_kind == "person" for r in rows[k]):
             del groups[k]
+            if people is not None:
+                people.append(k)
     return groups
 
 
@@ -223,6 +223,7 @@ def run_job(recheck: bool = False):
             done=0,
             sure=0,
             unsure=0,
+            people=0,
             applied=0,
             suggested=0,
             error="",
@@ -235,7 +236,9 @@ def run_job(recheck: bool = False):
             STATUS.update(state="error", error=st["error"], finished=time.time())
             return
         with session_scope() as s:
-            groups = _candidates(s, recheck)
+            people: list = []
+            groups = _candidates(s, recheck, people)
+            STATUS["people"] = len(people)
             reps = []
             for (key, direction), ids in groups.items():
                 rows = [s.get(Transaction, i) for i in ids]

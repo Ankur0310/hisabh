@@ -2,6 +2,7 @@
   <p style="margin: 0"><strong>The AI is sorting payees</strong> with {{ run.model }}: <span id="run-done">{{ run.done }}</span> of <span id="run-groups">{{ run.groups or '…' }}</span> groups.</p>
   <div class="meter big" role="progressbar" aria-label="AI progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (100 * run.done / run.groups)|round(0) if run.groups else 0 }}"><span id="run-bar" style="width: {{ (100 * run.done / run.groups)|round(0) if run.groups else 0 }}%"></span></div>
   <p class="muted small" style="margin: 0"><span id="run-applied">{{ run.sure }}</span> look sure, <span id="run-suggested">{{ run.unsure }}</span> for you to check<span id="run-time"></span>. Nothing is saved until you see the answers and say OK; you can keep using the app.</p>
+  {% if run.people %}<p class="muted small" style="margin: 0">{{ run.people }} payee{{ 's' if run.people != 1 }} {{ 'are people' if run.people != 1 else 'is a person' }}: the AI can't tell a loan from family money, so the Inbox asks you about those.</p>{% endif %}
 </div>
 <script>
 window.hisabhRun = function (r) {

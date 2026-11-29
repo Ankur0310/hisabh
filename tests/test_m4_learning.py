@@ -257,25 +257,33 @@ def test_owner_short_name_is_own_transfer():
     assert classify("UPI/DR/1/Asha Ve/IDFB/ashav01/UPI", "out", 4000000, al).txn_type == "transfer"
 
 
-def test_ai_never_auto_applies_money_in_from_a_person(env, monkeypatch):
+def test_people_are_left_for_the_owner_not_the_ai(env, monkeypatch):
     c, ids, cats = env
     imp(
         c,
         "initial",
         ids["SBI savings"],
         "sep.csv",
-        statement([("07/08/2026", "UPI/CR/600000000031/MEERA DEVI/SBIN/9876543210/Se", 0, 70000.0)])[0],
+        statement(
+            [
+                ("07/08/2026", "UPI/CR/600000000031/MEERA DEVI/SBIN/9876543210/Se", 0, 70000.0),
+                ("08/08/2026", "UPI/DR/600000000032/RAMESH NAIR/ICIC/ramesh44@okicici/UPI", 6000.0, 0),
+                ("09/08/2026", "UPI/DR/600000000033/MYSTERY SHOP/YESB/q123456789@ybl/UPI", 999.0, 0),
+            ]
+        )[0],
     )
     monkeypatch.setattr(ai, "status", lambda: {"ok": True, "models": [], "model": "x", "error": ""})
-    monkeypatch.setattr(
-        ai, "classify", FakeAI({"MEERA DEVI": {"type": "income", "category": "Dividends", "confidence": 0.99}})
-    )
+    fake = FakeAI({"MYSTERY": {"type": "expense", "category": "Shopping", "confidence": 0.6}})
+    monkeypatch.setattr(ai, "classify", fake)
     engine.run_job()
-    assert not any(p["sure"] for p in engine.PROPOSALS)  # money in from a person is never ticked
+    texts = [it["text"] for batch in fake.calls for it in batch]
+    assert any("MYSTERY" in t for t in texts)
+    assert not any("MEERA" in t or "RAMESH" in t for t in texts)  # a person: loan, family or own? you say
+    assert engine.STATUS["people"] == 2
     engine.save()
     with session_scope() as s:
         t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "MEERADEVI"))
-        assert t.tag_source != "ai" and t.review_status == "needs_review" and t.ai_suggestion.startswith("income|")
+        assert t.tag_source != "ai" and t.review_status == "needs_review" and t.ai_suggestion == ""
 
 
 def test_maintenance_moves_old_ai_person_income_to_review(env):

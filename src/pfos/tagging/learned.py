@@ -5,6 +5,7 @@
   payments to the same friend (tea, auto fare) aren't turned into loans.
 """
 
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy import or_, select
@@ -16,6 +17,54 @@ from pfos.tagging.counterparty import extract
 PROTECTED = ("owner", "manual")
 LENDING = {"lent", "lent_repayment", "borrowed", "borrowed_repayment"}
 PERSON_REVIEW_PAISE = 3_000_00
+
+# Fuzzy payee aliases: a shop whose name the bank prints a little differently ("NEW BALAJI MEDICAL" /
+# "NEW BALAJI MEDICALS") gets your rule for it. Shops only, never people ("RAMESH KUMAR" and "RAMESH KUMARI"
+# are two people), never for loans or own-account transfers, and only for names long enough to compare.
+FUZZY_MIN = 92  # rapidfuzz ratio, 0-100
+FUZZY_LEN = 8
+NO_FUZZY = LENDING | {"transfer"}
+UNDECIDED = (None, "none", "ai", "builtin_rule")
+
+
+_SUFFIX = re.compile(r"(PVTLTD|PRIVATELIMITED|LIMITED|LTD|PVT|PRIVATE|INDIA|LLP)+$")
+
+
+def _core(key: str) -> str:
+    """'APOLLOPHARMACYLTD' → 'APOLLOPHARMACY': company endings say nothing about which shop it is."""
+    return _SUFFIX.sub("", key) or key
+
+
+def similar_key(key: str, other: str) -> bool:
+    from rapidfuzz import fuzz
+
+    a, b = _core(key), _core(other)
+    return key != other and min(len(a), len(b)) >= FUZZY_LEN and fuzz.ratio(a, b, score_cutoff=FUZZY_MIN) >= FUZZY_MIN
+
+
+class RuleMap(dict):
+    """(payee key, direction) → your rule, with a fuzzy look-up for shops."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._keys: dict[str, list[str]] | None = None
+
+    def similar(self, key: str, direction: str) -> Rule | None:
+        from rapidfuzz import fuzz, process
+
+        if len(key) < FUZZY_LEN:
+            return None
+        if self._keys is None:
+            self._keys = {}
+            for (k, d), r in self.items():
+                if r.txn_type not in NO_FUZZY and len(k) >= FUZZY_LEN:
+                    self._keys.setdefault(d, []).append(k)
+        if len(_core(key)) < FUZZY_LEN:
+            return None
+        hit = process.extractOne(
+            key, self._keys.get(direction, []), scorer=fuzz.ratio, processor=_core, score_cutoff=FUZZY_MIN
+        )
+        return self[(hit[0], direction)] if hit else None
 
 
 def fill_counterparty(t: Transaction) -> None:
@@ -31,12 +80,17 @@ def _rule_fits(rule: Rule, t: Transaction) -> bool:
     return True
 
 
-def rules_map(s) -> dict:
-    return {(r.counterparty_key, r.direction): r for r in s.scalars(select(Rule).where(Rule.is_enabled.is_(True)))}
+def rules_map(s) -> RuleMap:
+    return RuleMap(
+        {(r.counterparty_key, r.direction): r for r in s.scalars(select(Rule).where(Rule.is_enabled.is_(True)))}
+    )
 
 
-def match(rmap: dict, key: str, direction: str, amount_paise: int):
+def match(rmap: dict, key: str, direction: str, amount_paise: int, kind: str = ""):
+    """Your rule for this payee; for a shop, also your rule for a shop with a near-identical name."""
     r = rmap.get((key, direction))
+    if r is None and kind == "business" and isinstance(rmap, RuleMap):
+        r = rmap.similar(key, direction)
     if r and not (r.txn_type in LENDING and amount_paise < PERSON_REVIEW_PAISE):
         return r
     return None
@@ -60,9 +114,36 @@ def apply_rule(s, rule: Rule, exclude_ids=()) -> int:
         t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 1.0, "auto_ok"
         t.ai_suggestion = ""
         n += 1
+    n += _apply_to_similar_shops(s, rule, exclude_ids)
     if n:
         rule.times_applied += n
         rule.last_applied_at = datetime.now(timezone.utc)
+    return n
+
+
+def _apply_to_similar_shops(s, rule: Rule, exclude_ids=()) -> int:
+    """Shops with a near-identical name that nobody decided yet, and that have no rule of their own."""
+    if rule.txn_type in NO_FUZZY or len(rule.counterparty_key) < FUZZY_LEN:
+        return 0
+    own = {k for (k,) in s.execute(select(Rule.counterparty_key).where(Rule.direction == rule.direction))}
+    q = select(Transaction).where(
+        Transaction.direction == rule.direction,
+        Transaction.counterparty_kind == "business",
+        Transaction.counterparty_key != rule.counterparty_key,
+        Transaction.transfer_group_id.is_(None),
+        Transaction.review_status != "reviewed",
+        or_(Transaction.tag_source.is_(None), Transaction.tag_source.in_(UNDECIDED[1:])),
+    )
+    n = 0
+    for t in s.scalars(q):
+        if t.id in exclude_ids or t.splits or t.counterparty_key in own:
+            continue
+        if not similar_key(t.counterparty_key, rule.counterparty_key):
+            continue
+        t.txn_type, t.category_id = rule.txn_type, rule.category_id
+        t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 0.95, "auto_ok"
+        t.ai_suggestion, t.note = "", f"Your rule: {rule.counterparty_name} (similar name)"
+        n += 1
     return n
 
 
@@ -182,7 +263,7 @@ def _fix_merchants(s) -> int:
         if not default:
             continue
         fill_counterparty(t)
-        rule = match(rmap, t.counterparty_key, t.direction, t.amount_paise)
+        rule = match(rmap, t.counterparty_key, t.direction, t.amount_paise, t.counterparty_kind)
         if rule:  # your rule for this payee comes first
             t.txn_type, t.category_id = rule.txn_type, rule.category_id
             t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 1.0, "auto_ok"
