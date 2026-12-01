@@ -38,7 +38,15 @@ RULES = [
         "SBI Card bill payment", r"SBI\s*CARD|SBICARD|CARDS\s*PAYMENT|CRED\s*CLUB|CREDCLUB", "transfer", direction="out"
     ),
     # income
-    Rule("Savings interest", r"INTEREST CREDIT|INT\.?\s*PD|MONTHLY INTEREST|^INT\b|SB INT", "income", "Interest", "in"),
+    Rule(
+        "Savings interest",
+        r"INTEREST CREDIT|INT\.?\s*PD|MONTHLY INTEREST|^INT\b|SB INT|INT\.?\s*CR\b|INTEREST\s*PAID|CREDIT\s*INTEREST|"
+        r"INT(EREST)?\s*ON\s*(SB|FD|RD|DEP)|SB\s*A/?C\s*INT|\b(FD|RD|TD)\s*INT|INTEREST\s*ON\s*DEPOSIT|"
+        r"QUARTERLY\s*INT|INT\.?\s*COLL|INT\s*CAPITALI[SZ]",
+        "income",
+        "Interest",
+        "in",
+    ),
     Rule(
         "Dividend (NACH/ACH)",
         r"^NACH|ACHCr|ACH CR|CEMTEX|DIVIDEND|\bDIV\b|INT DIV|FINAL DIV",
@@ -89,8 +97,26 @@ RULES = [
     Rule("Company dividend", r"^(?:[A-Z]{4}0\d{8,}|\d{11})\s?[A-Z][A-Z ]{6,}", "income", "Dividends", "in", 0.85),
     # fees
     Rule(
+        "ATM charges",
+        r"ATM\s*(WDL\s*)?(CHG|CHRG|CHARGE|FEE)|ATM\s*DECLINE|ATM\s*TXN\s*CHG|EXCESS\s*ATM",
+        "fee",
+        "Bank Charges",
+        "out",
+    ),
+    Rule(
+        "Bounce charges",
+        r"(ECS|NACH|ACH|CHQ|CHEQUE|SI)\s*(RTN|RETURN|BOUNCE|DISHONOU?R)\S*\s*(CHG|CHRG|CHARGE)|\bRTN\s*CHG|"
+        r"RETURN\s*CHG|INSUFFICIENT\s*(BAL|FUNDS)\S*\s*(CHG|CHRG|CHARGE)",
+        "fee",
+        "Bank Charges",
+        "out",
+    ),
+    Rule("GST on charges", r"^CGST|^SGST|^IGST|\b(GST|IGST|CGST|SGST)\b", "fee", "GST", "out"),
+    Rule(
         "Bank charges",
-        r"^CHRG|SMS ALERT|CHARGES|^CGST|^SGST|^IGST|\bGST\b|ANNUAL FEE|DEBIT CARD FEE",
+        r"^CHRG|SMS ALERT|\bSMS\s*(CHG|CHRG|CHARGES)|CHARGES|\bCHGS?\b|ANNUAL FEE|DEBIT CARD FEE|DC ANNUAL|"
+        r"DEBIT CARD ANN|MIN(IMUM)?\s*BAL|\bAMB\b|NON[- ]?MAINT|CHQ\s*BOOK|CHEQUE\s*BOOK|STOP\s*PAYMENT|"
+        r"DUPLICATE\s*STATEMENT|LOCKER\s*RENT|SERVICE\s*CHARGE|PROCESSING\s*FEE|ACCOUNT\s*MAINT",
         "fee",
         "Bank Charges",
         "out",

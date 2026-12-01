@@ -214,3 +214,26 @@ def test_deleting_a_line_deletes_its_decisions(env):  # noqa: F811
         s.delete(t)
     with session_scope() as s:
         assert not s.scalars(select(DecisionRow)).all()
+
+
+@pytest.mark.parametrize(
+    "text,direction,key",
+    [
+        ("ATM WDL CHG 3 FREE TXN EXCEEDED", "out", "fee.atm"),
+        ("NACH RTN CHG ACME FINANCE", "out", "fee.bounce"),
+        ("IGST ON SMS CHARGES", "out", "fee.gst"),
+        ("AMB CHARGES FOR SEP", "out", "fee.bank_charges"),
+        ("CHQ BOOK ISSUE CHARGES", "out", "fee.bank_charges"),
+        ("LOCKER RENT 2026", "out", "fee.bank_charges"),
+        ("INT.CR FOR QTR ENDED SEP", "in", "income.interest"),
+        ("INTEREST PAID TILL 30-09-2026", "in", "income.interest"),
+        ("FD INT 3301234 TDS NIL", "in", "income.interest"),
+    ],
+)
+def test_bank_wording_is_a_hard_fact(text, direction, key):
+    d = classify(text, direction, 10000)
+    assert (d.layer, d.key) == ("L2", key), d
+
+
+def test_bounce_the_bike_rental_is_not_a_bounce_charge():
+    assert classify("UPI/DR/1/BOUNCE/YESB/bounce@ybl/UPI", "out", 30000).key != "fee.bounce"

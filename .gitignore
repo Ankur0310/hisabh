@@ -37,3 +37,6 @@ build/
 .DS_Store
 .vscode/
 .idea/
+
+# ---- Local tool output (may contain private terms) ----
+graphify-out/
