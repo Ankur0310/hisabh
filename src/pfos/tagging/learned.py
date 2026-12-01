@@ -210,11 +210,31 @@ def maintenance(s) -> dict:
         done["fix_upi_default_v1"] = _fix_upi_default(s)
     if not settings_store.get("fix_merchants_v2"):
         done["fix_merchants_v2"] = _fix_merchants(s)
+    if not settings_store.get("categories_v2"):
+        done["categories_v2"] = add_missing_categories(s)
     if not settings_store.get("known_merchants_v1"):
         n = _known_merchants(s)
         if n >= 0:
             done["known_merchants_v1"] = n
     return done
+
+
+def add_missing_categories(s) -> int:
+    """One-time: default categories added after an install (Parakh taxonomy: Family support, Household help,
+    Insurance, Taxes) are created if no top-level category of that name exists. Nothing is moved into them."""
+    from pfos.db.models import Category
+    from pfos.domain.default_categories import DEFAULT_CATEGORIES
+
+    have = {c.name.lower() for c in s.scalars(select(Category).where(Category.parent_id.is_(None)))}
+    order = max((c.sort_order for c in s.scalars(select(Category))), default=0)
+    n = 0
+    for kind, name, children in DEFAULT_CATEGORIES:
+        if children or name.lower() in have:
+            continue
+        order += 1
+        s.add(Category(name=name, kind=kind, is_default=True, sort_order=order))
+        n += 1
+    return n
 
 
 def _known_merchants(s) -> int:

@@ -48,3 +48,4 @@ def test_new_categories_are_few_and_used():
     used = {k.category for k in tx.KEYS}
     assert set(tx.NEW_CATEGORIES) <= used
     assert len(tx.NEW_CATEGORIES) <= 5
+    assert set(tx.NEW_CATEGORIES) <= set(DEFAULTS)  # added to the defaults (M1)

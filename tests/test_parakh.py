@@ -1,0 +1,129 @@
+"""Parakh M1: every answer carries a key and a layer, and the layers run in order."""
+
+from datetime import date
+
+import pytest
+from sqlalchemy import select
+from tests.test_m4_learning import env, imp, statement  # noqa: F401
+
+from pfos import settings_store
+from pfos.db.models import Category, Rule, Transaction
+from pfos.db.session import session_scope
+from pfos.parakh import engine, l0_clean, taxonomy
+from pfos.parakh.decision import band
+from pfos.parakh.rule_keys import MERCHANT_KEYS, RULE_KEYS
+from pfos.tagging import learned
+from pfos.tagging.builtin_rules import CARD_RULES, RULES, classify
+from pfos.tagging.merchant_list import MERCHANTS
+
+
+def _fits(key: str, txn_type: str, category: str | None) -> bool:
+    k = taxonomy.get(key)
+    same_type = k.txn_type == txn_type or (txn_type == "refund" and k.txn_type == "expense")
+    return same_type and k.category == category
+
+
+@pytest.mark.parametrize("rule", RULES + CARD_RULES, ids=lambda r: r.name)
+def test_every_builtin_rule_has_a_matching_key(rule):
+    assert _fits(RULE_KEYS[rule.name], rule.txn_type, rule.category)
+
+
+def test_every_merchant_has_a_matching_key():
+    for name, _names, _handles, txn_type, category in MERCHANTS:
+        assert _fits(MERCHANT_KEYS[name], txn_type, category), name
+
+
+def test_key_for_old_answers():
+    assert taxonomy.key_for("expense", "Food Delivery") == "food.delivery"
+    assert taxonomy.key_for("expense", "Health & Fitness") == "health.other"
+    assert taxonomy.key_for("refund", "Food Delivery") == "food.delivery"
+    assert taxonomy.key_for("expense", "Drinks") == "other.other"  # the owner's own category
+    assert taxonomy.key_for("lent", None) == "people.lent"
+    assert taxonomy.key_for("unclassified", None) == ""
+
+
+def test_bands_follow_plaid():
+    assert (band(0.99), band(0.95), band(0.7), band(0.2)) == ("very_high", "high", "medium", "low")
+
+
+@pytest.mark.parametrize(
+    "text,direction,amount,layer,key",
+    [
+        ("NEFT CR-HDFC0000240-ACME SOFTWARE PVT LTD-SALARY NOV", "in", 16500000, "L2", "income.salary"),
+        ("UPI/DR/1/CRED CLUB/AXIS/cred.club@axisbank/card bill", "out", 1955900, "L2", "transfer.card_bill"),
+        ("UPI/DR/1/SWIGGY/ICIC/swiggy.stores@icici/Pay", "out", 48600, "L3", "food.delivery"),
+        ("UPI/DR/1/LENSKART/YESB/lenskart@ybl/UPI", "out", 240000, "L3", "health.eye"),
+        ("UPI/DR/1/RAMESH NAIR/ICIC/ramesh44@okicici/UPI", "out", 600000, "L8", "other.upi_unknown"),
+        ("SOMETHING ODD", "in", 100, "L8", ""),
+    ],
+)
+def test_builtin_layers(text, direction, amount, layer, key):
+    d = classify(text, direction, amount)
+    assert (d.layer, d.key) == (layer, key), d
+
+
+def test_gateway_is_split_off():
+    line = l0_clean.clean("POS 4521XXXX1234 RAZORPAY*LENSKART BANGALORE", "out", 240000, "credit_card")
+    assert (line.gateway, line.merchant_text, line.channel) == ("RAZORPAY", "LENSKART BANGALORE", "card")
+    d = engine.decide(line.text, "out", 240000, account_kind="credit_card")
+    assert (d.layer, d.key, d.why) == ("L3", "health.eye", "Known merchant: Lenskart (via Razorpay)")
+    assert l0_clean.split_gateway("UPI/DR/1/RAMESH/YESB/ramesh@ybl/UPI") == ("", "")
+
+
+def test_my_rules_win_and_near_names_are_l4(env):  # noqa: F811
+    c, ids, cats = env
+    with session_scope() as s:
+        for key, name in (("SWIGGY", "Swiggy"), ("NEWBALAJIMEDICAL", "New Balaji Medical")):
+            s.add(
+                Rule(
+                    counterparty_key=key,
+                    counterparty_name=name,
+                    direction="out",
+                    account_kind="",
+                    txn_type="expense",
+                    category_id=cats["Gifts & Donations"],
+                )
+            )
+    with session_scope() as s:
+        rmap = learned.rules_map(s)
+        by_id = {c.id: c.name for c in s.scalars(select(Category))}
+    mine = engine.decide("UPI/DR/1/SWIGGY/ICIC/swiggy.stores@icici/Pay", "out", 48600, rmap=rmap, cats_by_id=by_id)
+    assert (mine.layer, mine.key, mine.category) == ("L1", "gifts.other", "Gifts & Donations")  # beats L3
+    near = engine.decide(
+        "UPI/DR/1/NEW BALAJI MEDICALS/YESB/q712345678@ybl/UPI", "out", 64000, rmap=rmap, cats_by_id=by_id
+    )
+    assert near.layer == "L4" and near.why.endswith("(similar name)")
+
+
+def test_missing_default_categories_are_added_once(env):  # noqa: F811
+    c, ids, cats = env
+    with session_scope() as s:
+        s.delete(s.get(Category, cats["Taxes"]))
+    settings_store.set("categories_v2", "")
+    with session_scope() as s:
+        assert learned.maintenance(s).get("categories_v2") == 1
+        assert s.scalar(select(Category).where(Category.name == "Taxes", Category.parent_id.is_(None)))
+    with session_scope() as s:
+        assert learned.add_missing_categories(s) == 0
+
+
+def test_import_keeps_the_same_answers(env):  # noqa: F811
+    c, ids, cats = env
+    imp(
+        c,
+        "initial",
+        ids["SBI savings"],
+        "a.csv",
+        statement(
+            [
+                ("01/09/2026", "UPI/DR/600000000071/SWIGGY/ICIC/swiggy.stores@icici/Pay", 486.0, 0),
+                ("02/09/2026", "UPI/DR/600000000072/LENSKART/YESB/lenskart@ybl/UPI", 2400.0, 0),
+            ]
+        )[0],
+    )
+    with session_scope() as s:
+        rows = {
+            t.counterparty_key: t for t in s.scalars(select(Transaction).where(Transaction.date >= date(2026, 9, 1)))
+        }
+        assert rows["SWIGGY"].category_id == cats["Food Delivery"]
+        assert rows["LENSKART"].category_id == cats["Health & Fitness"]

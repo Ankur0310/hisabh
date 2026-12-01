@@ -7,6 +7,8 @@ Learned rules and the local AI arrive in M4. Until then, anything these rules do
 import re
 from dataclasses import dataclass
 
+from pfos.parakh.decision import Decision
+
 
 @dataclass
 class Rule:
@@ -264,13 +266,8 @@ CARD_RULES = [
 ]
 
 
-@dataclass
-class Classification:
-    txn_type: str
-    category: str | None
-    review_status: str  # auto_ok / needs_review
-    confidence: float
-    rule: str
+# Every answer is a Parakh decision (pfos.parakh.decision); "Classification" is its old name here.
+Classification = Decision
 
 
 def owner_aliases(owner_name: str) -> list:
@@ -296,26 +293,6 @@ def is_owner_payee(payee: str, aliases=()) -> bool:
     return False
 
 
-CAME_BACK = re.compile(r"REFUND|REVERS|RVSL|RETURN", re.I)
-
-
-def _known_merchant(text: str, direction: str) -> Classification | None:
-    """The common merchant list (tagging.merchant_list), after the rules above and before the UPI defaults."""
-    from pfos.tagging.merchants import find
-
-    m = find(text)
-    if not m:
-        return None
-    why = f"Known merchant: {m.name}"
-    if direction == "out":
-        return Classification(m.txn_type, m.category, "auto_ok", 0.85, why)
-    if m.txn_type == "investment":
-        return Classification("investment_withdrawal", None, "auto_ok", 0.85, why)
-    if m.txn_type == "expense" and CAME_BACK.search(text):
-        return Classification("refund", m.category, "auto_ok", 0.85, why)
-    return None
-
-
 SMALL = "Small daily spends"
 SMALL_RULE = "Small spends (UPI under limit)"
 
@@ -330,43 +307,8 @@ def small_limit() -> int:
         return 0
 
 
-def classify(
-    narration: str, direction: str, amount_paise: int, aliases=(), account_kind: str = "bank"
-) -> Classification:
-    text = narration or ""
-    up = text.upper()
-    if account_kind == "credit_card":
-        for r in CARD_RULES:
-            if r.direction and r.direction != direction:
-                continue
-            if r.rx.search(text):
-                return Classification(r.txn_type, r.category, "auto_ok", r.confidence, r.name)
-        if direction == "in" and re.search(r"REFUND|REVERSAL|REVERSED", up):
-            return Classification("unclassified", None, "needs_review", 0.0, "Card refund (choose category)")
-    for a in aliases:
-        if a and a in up and re.search(r"IMPS|NEFT|UPI|RTGS|TRANSFER|TRF", up):
-            return Classification("transfer", None, "auto_ok", 0.9, "Own account (your name in narration)")
-    for r in RULES:
-        if r.direction and r.direction != direction:
-            continue
-        if r.rx.search(text):
-            return Classification(r.txn_type, r.category, "auto_ok", r.confidence, r.name)
-    known = _known_merchant(text, direction)
-    if known:
-        return known
-    is_upi = up.startswith("UPI") or "/UPI" in up
-    if is_upi and aliases:
-        from pfos.tagging.counterparty import extract
+def classify(narration: str, direction: str, amount_paise: int, aliases=(), account_kind: str = "bank") -> Decision:
+    """The built-in layers only (no owner rules): Parakh L0, L2, L3, then L8's safe default."""
+    from pfos.parakh.engine import decide
 
-        if is_owner_payee(extract(text).name, aliases):
-            return Classification("transfer", None, "auto_ok", 0.85, "Own account (your name, shortened)")
-    if account_kind == "credit_card" and direction == "out" and not is_upi:
-        return Classification("expense", "Miscellaneous", "needs_review", 0.3, "Card purchase (default)")
-    if direction == "out" and is_upi and 0 < amount_paise < small_limit():
-        # D74: small UPI / QR payments (chai, auto, sabzi) — one owner setting instead of a thousand cards
-        return Classification("expense", SMALL, "auto_ok", 0.9, SMALL_RULE)
-    if direction == "out" and is_upi:
-        # PRD: UPI payments default to 'UPI Payment'. ≥ ₹3,000 may be lending → review (BR-L7).
-        status = "needs_review" if amount_paise >= 3_000_00 else "auto_ok"
-        return Classification("expense", "UPI Payment", status, 0.5, "UPI payment (default)")
-    return Classification("unclassified", None, "needs_review", 0.0, "No rule matched")
+    return decide(narration, direction, amount_paise, aliases, account_kind)

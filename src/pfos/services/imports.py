@@ -34,7 +34,7 @@ from pfos.importers import registry
 from pfos.importers.base import ParsedRow, ParseError, fingerprints
 from pfos.services import vault
 from pfos.tagging import learned
-from pfos.tagging.builtin_rules import classify, owner_aliases
+from pfos.tagging.builtin_rules import owner_aliases
 from pfos.tagging.counterparty import extract as extract_cp
 
 MAX_BYTES = 40 * 1024 * 1024
@@ -273,23 +273,12 @@ def _merge_ranges(ranges):
 
 
 def _classify_row(r: ParsedRow, acct: Account, aliases, rmap=None, cats_by_id=None):
-    """Order: platform report type → your learned rules → built-in rules (D42)."""
-    from pfos.tagging.builtin_rules import Classification
+    """One line through the Parakh engine: platform report type, then layers L1 my rules ... L8 (D42)."""
+    from pfos.parakh.engine import decide
 
-    preset = (r.extra or {}).get("txn_type")
-    if preset:
-        return Classification(preset, (r.extra or {}).get("category"), "auto_ok", 1.0, "From platform report")
-    if rmap:
-        cp = extract_cp(r.narration)
-        rule = learned.match(rmap, cp.key, r.direction, r.amount_paise, cp.kind)
-        if rule:
-            cat = cats_by_id.get(rule.category_id) if (cats_by_id and rule.category_id) else None
-            near = "" if rule.counterparty_key == cp.key else " (similar name)"
-            conf = 1.0 if not near else 0.95
-            c = Classification(rule.txn_type, cat, "auto_ok", conf, f"Your rule: {rule.counterparty_name}{near}")
-            c.category_id = rule.category_id
-            return c
-    return classify(r.narration, r.direction, r.amount_paise, aliases, acct.kind)
+    extra = r.extra or {}
+    preset = (extra["txn_type"], extra.get("category")) if extra.get("txn_type") else None
+    return decide(r.narration, r.direction, r.amount_paise, aliases, acct.kind, rmap, cats_by_id, preset)
 
 
 def _aliases():

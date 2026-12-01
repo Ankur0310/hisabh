@@ -767,6 +767,7 @@ KEYS: list[Key] = [
         "a UPI payment nobody has sorted yet",
     ),
     K("other.cash_spend", "Cash spending", E, "Miscellaneous", "OTHER_OTHER", "spent from cash in hand"),
+    K("other.failed", "Failed payment", "failed", None, "OTHER_OTHER", "money that went out and came back"),
     K("other.other", "Other", E, "Miscellaneous", "OTHER_OTHER", "fits nothing else"),
 ]
 
@@ -916,3 +917,37 @@ def in_group(group: str) -> list[Key]:
 def for_category(name: str) -> list[Key]:
     """Keys that file into a hisabh category (used to read old answers back as keys)."""
     return [k for k in KEYS if k.category == name]
+
+
+# what a type of money means when no category says more (old answers, owner rules without a key)
+_BY_TYPE = {
+    "expense": "other.other",
+    "refund": "other.other",
+    "fee": "fee.other",
+    "income": "income.other",
+    "transfer": "transfer.other",
+    "investment": "invest.other",
+    "investment_withdrawal": "invest.withdrawal",
+    "lent": "people.lent",
+    "lent_repayment": "people.lent_repaid",
+    "borrowed": "people.borrowed",
+    "borrowed_repayment": "people.borrowed_repaid",
+    "emi_adjustment": "loan.card_emi",
+    "failed": "other.failed",
+    "unclassified": "",
+}
+
+
+def key_for(txn_type: str, category: str | None) -> str:
+    """The key an answer means, from its type and category name: for old answers and the owner's rules.
+    Several keys file into one category (pharmacy, doctor... -> Health & Fitness): the group's ".other" wins,
+    else the first. A category of the owner's own (not in the taxonomy) falls back to its type."""
+    if category:
+        fits = [
+            k
+            for k in KEYS
+            if k.category == category and (k.txn_type == txn_type or (txn_type == "refund" and k.txn_type == "expense"))
+        ]
+        if fits:
+            return next((k.key for k in fits if k.key.endswith(".other")), fits[0].key)
+    return _BY_TYPE.get(txn_type, "")
