@@ -3,6 +3,8 @@
     uv run python tools/dev/ai_eval.py                # the dataset test lines (rules + merchant list)
     uv run python tools/dev/ai_eval.py --mine         # rows YOU tagged or reviewed: what a new install gets
     uv run python tools/dev/ai_eval.py --mine --ai    # ...plus the local AI on the rows the rules leave
+    uv run python tools/dev/ai_eval.py --layers       # per Parakh layer, from the decision record: how many
+                                                      # lines each layer sorted and how many you changed since
     add --show to print the misses (on this screen only)
 
 --mine scores the layer as a brand-new user would get it: your own payee rules are left out on purpose,
@@ -244,6 +246,29 @@ def mine(use_ai: bool, show: bool) -> None:
         print(f"  {n:4d}  {a} → {b}")
 
 
+def layers() -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from pfos import config
+    from pfos.parakh.record import layer_report
+
+    if not config.DB_PATH.exists():
+        sys.exit(f"No database at {config.DB_PATH}")
+    eng = create_engine(f"sqlite:///file:{config.DB_PATH}?mode=ro&uri=true")
+    with Session(eng) as s:
+        rep = layer_report(s)
+    if not rep:
+        sys.exit("No decisions recorded yet: import a statement with this version first.")
+    print(f"{'layer':<26}{'lines':>7}{'auto':>7}{'sugg.':>7}{'parked':>8}{'checked':>9}  still right")
+    for r in rep:
+        right = "" if r["layer"] == "L8" else pct(r["same"], r["same"] + r["changed"])
+        label = f"{r['layer']} {r['name']}"
+        print(f"{label:<26}{r['lines']:>7}{r['auto']:>7}{r['suggested']:>7}{r['parked']:>8}{r['checked']:>9}  {right}")
+    print("\nstill right = the line still says what the layer decided (you did not change it).")
+    print("checked = lines you answered or edited yourself.")
+
+
 def select_settings():
     from sqlalchemy import column, select, table
 
@@ -256,5 +281,9 @@ if __name__ == "__main__":
     p.add_argument("--mine", action="store_true")
     p.add_argument("--ai", action="store_true")
     p.add_argument("--show", action="store_true")
+    p.add_argument("--layers", action="store_true")
     a = p.parse_args()
-    mine(a.ai, a.show) if a.mine else dataset(a.show)
+    if a.layers:
+        layers()
+    else:
+        mine(a.ai, a.show) if a.mine else dataset(a.show)

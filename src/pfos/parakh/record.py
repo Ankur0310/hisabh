@@ -98,3 +98,55 @@ def history(s, txn_id: int) -> list[dict]:
             )
         )
     return out
+
+
+def layer_report(s) -> list[dict]:
+    """How each layer is doing, read from the record: for every line, the first decision a layer made, and
+    whether the line still says that now (an owner change means the layer was wrong). One dict per layer, in
+    engine order."""
+    first: dict[int, DecisionRow] = {}
+    answered: set[int] = set()
+    for r in s.scalars(select(DecisionRow).order_by(DecisionRow.id)):
+        if r.saved == "owner":
+            answered.add(r.transaction_id)
+        elif r.transaction_id not in first:
+            first[r.transaction_id] = r
+    now = (
+        {
+            t.id: (t.txn_type, t.category_id)
+            for t in s.scalars(select(Transaction).where(Transaction.id.in_(list(first))))
+        }
+        if first
+        else {}
+    )
+    out: dict[str, dict] = {}
+    for tid, r in first.items():
+        if tid not in now:
+            continue
+        row = out.setdefault(
+            r.layer,
+            dict(
+                layer=r.layer,
+                name=LAYER_NAMES.get(r.layer, r.layer),
+                lines=0,
+                auto=0,
+                suggested=0,
+                parked=0,
+                checked=0,
+                same=0,
+                changed=0,
+            ),
+        )
+        row["lines"] += 1
+        row[r.saved if r.saved in ("auto", "suggested", "parked") else "auto"] += 1
+        if r.layer == "L8":
+            row["checked"] += tid in answered
+            continue
+        if tid in answered:
+            row["checked"] += 1
+        if (r.txn_type, r.category_id) == now[tid]:
+            row["same"] += 1
+        else:
+            row["changed"] += 1
+    order = list(LAYER_NAMES)
+    return sorted(out.values(), key=lambda d: order.index(d["layer"]) if d["layer"] in order else 99)

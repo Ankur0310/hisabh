@@ -237,3 +237,44 @@ def test_bank_wording_is_a_hard_fact(text, direction, key):
 
 def test_bounce_the_bike_rental_is_not_a_bounce_charge():
     assert classify("UPI/DR/1/BOUNCE/YESB/bounce@ybl/UPI", "out", 30000).key != "fee.bounce"
+
+
+def test_layer_report_counts_what_the_owner_changed(env):  # noqa: F811
+    from pfos.parakh.record import layer_report
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    imp(
+        c,
+        "initial",
+        ids["SBI savings"],
+        "r.csv",
+        statement(
+            [
+                ("01/09/2026", "UPI/DR/600000000091/SWIGGY/ICIC/swiggy.stores@icici/Pay", 300.0, 0),
+                ("02/09/2026", "UPI/DR/600000000092/ZOMATO/YESB/zomato@ybl/UPI", 200.0, 0),
+                ("03/09/2026", "UPI/DR/600000000093/SHARMA STORE/YESB/q799999999@ybl/UPI", 150.0, 0),
+            ]
+        )[0],
+    )
+    with session_scope() as s:
+        z = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ZOMATO"))
+        zid, zdate = z.id, z.date
+    c.post(
+        f"/transactions/{zid}/edit",
+        data={
+            "txn_type": "expense",
+            "date": zdate.isoformat(),
+            "amount": "200",
+            "account_id": str(ids["SBI savings"]),
+            "category_expense": str(cats["Groceries & Quick Commerce"]),
+            "description": "",
+            "note": "",
+            "next": "/transactions",
+        },
+    )
+    with session_scope() as s:
+        rep = {r["layer"]: r for r in layer_report(s)}
+    assert rep["L3"]["lines"] == 2 and rep["L3"]["same"] == 1 and rep["L3"]["changed"] == 1
+    assert rep["L3"]["checked"] == 1
+    assert rep["L8"]["parked"] == 1 and rep["L8"]["checked"] == 0
