@@ -127,3 +127,90 @@ def test_import_keeps_the_same_answers(env):  # noqa: F811
         }
         assert rows["SWIGGY"].category_id == cats["Food Delivery"]
         assert rows["LENSKART"].category_id == cats["Health & Fitness"]
+
+
+def _decisions(s, key):
+    from pfos.db.models import DecisionRow
+
+    t = s.scalar(select(Transaction).where(Transaction.counterparty_key == key))
+    rows = s.scalars(select(DecisionRow).where(DecisionRow.transaction_id == t.id).order_by(DecisionRow.id)).all()
+    return t, [(r.layer, r.key, r.saved) for r in rows]
+
+
+def test_every_imported_line_gets_a_decision_and_answers_add_more(env):  # noqa: F811
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    imp(
+        c,
+        "initial",
+        ids["SBI savings"],
+        "b.csv",
+        statement(
+            [
+                ("01/09/2026", "UPI/DR/600000000081/SWIGGY/ICIC/swiggy.stores@icici/Pay", 486.0, 0),
+                ("02/09/2026", "UPI/DR/600000000082/GUPTA KIRANA/YESB/q712345678@ybl/UPI", 640.0, 0),
+                ("03/09/2026", "UPI/DR/600000000083/GUPTA KIRANA/YESB/q712345678@ybl/UPI", 380.0, 0),
+            ]
+        )[0],
+    )
+    with session_scope() as s:
+        assert _decisions(s, "SWIGGY")[1] == [("L3", "food.delivery", "auto")]
+        t, rows = _decisions(s, "GUPTAKIRANA")
+        assert rows == [("L8", "other.upi_unknown", "parked")]
+        tid = t.id
+    # the owner answers one line: L8 owner on it, L1 rule on the other one
+    r = c.post(
+        f"/transactions/{tid}/edit",
+        data={
+            "txn_type": "expense",
+            "date": "2026-09-02",
+            "amount": "640",
+            "account_id": str(ids["SBI savings"]),
+            "category_expense": str(cats["Groceries & Quick Commerce"]),
+            "description": "",
+            "note": "",
+            "next": "/transactions",
+        },
+    )
+    assert r.status_code in (200, 303)
+    with session_scope() as s:
+        from pfos.db.models import DecisionRow
+
+        both = s.scalars(select(Transaction).where(Transaction.counterparty_key == "GUPTAKIRANA")).all()
+        layers = sorted(
+            (d.layer, d.key, d.saved)
+            for t in both
+            for d in s.scalars(select(DecisionRow).where(DecisionRow.transaction_id == t.id))
+            if d.saved != "parked"
+        )
+        assert layers == [("L1", "groceries.other", "auto"), ("L8", "groceries.other", "owner")]
+    with session_scope() as s:
+        tid = next(
+            t.id
+            for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "GUPTAKIRANA"))
+            if t.tag_source == "owner"
+        )
+    page = c.get(f"/transactions/{tid}/edit").text
+    assert "How this line was sorted" in page and "your answer" in page and "parked for you" in page
+
+
+def test_deleting_a_line_deletes_its_decisions(env):  # noqa: F811
+    from pfos.db.models import DecisionRow
+
+    c, ids, cats = env
+    imp(
+        c,
+        "initial",
+        ids["SBI savings"],
+        "c.csv",
+        statement(
+            [
+                ("01/09/2026", "UPI/DR/600000000091/SWIGGY/ICIC/swiggy.stores@icici/Pay", 486.0, 0),
+            ]
+        )[0],
+    )
+    with session_scope() as s:
+        t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "SWIGGY"))
+        s.delete(t)
+    with session_scope() as s:
+        assert not s.scalars(select(DecisionRow)).all()

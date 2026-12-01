@@ -240,6 +240,12 @@ def _form_types(txn):
     return {k: t for k, t in TXN_TYPES.items() if t.manual or (txn and k == txn.txn_type)}
 
 
+def _history(s, txn) -> list[dict]:
+    from pfos.parakh.record import history
+
+    return history(s, txn.id) if txn and txn.id else []
+
+
 def _form(request, s, txn=None, inp=None, error=None, nxt="/transactions"):
     accounts = acct_svc.list_accounts(s)
     v = inp or svc.TxnInput(
@@ -262,6 +268,7 @@ def _form(request, s, txn=None, inp=None, error=None, nxt="/transactions"):
             "methods": PAYMENT_METHODS,
             "type_kinds": {k: t.category_kind for k, t in TXN_TYPES.items()},
             "raw": txn.raw_narration if txn else "",
+            "history": _history(s, txn),
             "next": nxt,
         },
         status_code=400 if error else 200,

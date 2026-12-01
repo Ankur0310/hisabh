@@ -113,6 +113,7 @@ def apply_rule(s, rule: Rule, exclude_ids=()) -> int:
         t.txn_type, t.category_id = rule.txn_type, rule.category_id
         t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 1.0, "auto_ok"
         t.ai_suggestion = ""
+        _note(s, t, "L1", f"Your rule: {rule.counterparty_name}", 1.0, rule)
         n += 1
     n += _apply_to_similar_shops(s, rule, exclude_ids)
     if n:
@@ -143,13 +144,26 @@ def _apply_to_similar_shops(s, rule: Rule, exclude_ids=()) -> int:
         t.txn_type, t.category_id = rule.txn_type, rule.category_id
         t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 0.95, "auto_ok"
         t.ai_suggestion, t.note = "", f"Your rule: {rule.counterparty_name} (similar name)"
+        _note(s, t, "L4", t.note, 0.95, rule)
         n += 1
     return n
 
 
-def learn(s, t: Transaction, apply: bool = True) -> int:
+def _note(s, t: Transaction, layer: str, why: str, confidence: float, rule: Rule) -> None:
+    from pfos.parakh.record import record_answer
+
+    if t.id is not None:
+        record_answer(s, t, layer, "auto", why, confidence, f"rule:{rule.id}")
+
+
+def learn(s, t: Transaction, apply: bool = True, note_answer: bool = True) -> int:
     """Create/update the rule for this transaction's payee from its current type/category, and apply it to
-    similar transactions. Returns how many other transactions were updated."""
+    similar transactions. Returns how many other transactions were updated. The owner's own answer (tag_source
+    owner/manual) is written to the decision record as L8, unless the caller records it (note_answer=False)."""
+    if note_answer and t.tag_source in PROTECTED and t.id is not None:
+        from pfos.parakh.record import record_answer
+
+        record_answer(s, t, "L8", "owner", "Your answer", 1.0)
     fill_counterparty(t)
     if not t.counterparty_key or t.transfer_group_id or t.splits or t.txn_type == "unclassified":
         return 0
@@ -211,7 +225,9 @@ def maintenance(s) -> dict:
     if not settings_store.get("fix_merchants_v2"):
         done["fix_merchants_v2"] = _fix_merchants(s)
     if not settings_store.get("categories_v2"):
-        done["categories_v2"] = add_missing_categories(s)
+        n = add_missing_categories(s)
+        if n >= 0:
+            done["categories_v2"] = n
     if not settings_store.get("known_merchants_v1"):
         n = _known_merchants(s)
         if n >= 0:
@@ -226,15 +242,30 @@ def add_missing_categories(s) -> int:
     from pfos.domain.default_categories import DEFAULT_CATEGORIES
 
     have = {c.name.lower() for c in s.scalars(select(Category).where(Category.parent_id.is_(None)))}
+    missing = [(kind, name) for kind, name, children in DEFAULT_CATEGORIES if not children and name.lower() not in have]
+    if not missing or not _backup_first(s, "before-new-categories"):
+        return 0 if not missing else -1
     order = max((c.sort_order for c in s.scalars(select(Category))), default=0)
     n = 0
-    for kind, name, children in DEFAULT_CATEGORIES:
-        if children or name.lower() in have:
-            continue
+    for kind, name in missing:
         order += 1
         s.add(Category(name=name, kind=kind, is_default=True, sort_order=order))
         n += 1
     return n
+
+
+def _backup_first(s, label: str) -> bool:
+    """A backup before a one-time change to the owner's data; False (change nothing) if it could not be made."""
+    from pfos import config
+    from pfos.services.backup import make_backup
+
+    if not config.DB_PATH.exists() or s.scalar(select(Transaction.id).limit(1)) is None:
+        return True  # nothing of the owner's to lose yet
+    try:
+        make_backup(label)
+    except Exception:  # noqa: BLE001 — no backup, no change; it tries again next start
+        return False
+    return True
 
 
 def _known_merchants(s) -> int:

@@ -6,7 +6,7 @@ from datetime import date
 
 from sqlalchemy import select
 
-from pfos.db.models import Account, Category, Tag, Transaction, TransactionSplit
+from pfos.db.models import Account, Category, DecisionRow, Tag, Transaction, TransactionSplit
 from pfos.domain.types import PAIR_TYPES, TXN_TYPES
 
 
@@ -168,13 +168,14 @@ def update(s, txn: Transaction, inp: TxnInput) -> list:
     old = group(s, txn)
     fields = ("raw_narration", "import_id", "reference", "fingerprint", "value_date", "is_emi_conversion")
     # Imported details belong to the statement row they came from: match by account (then direction).
-    keep = [(r.account_id, r.direction, {k: getattr(r, k) for k in fields}) for r in old]
+    keep = [(r.account_id, r.direction, {k: getattr(r, k) for k in fields}, _decisions_of(s, r)) for r in old]
     for r in old:
         s.delete(r)
     s.flush()
     rows = create(s, inp)
+    s.flush()
     used = set()
-    for acct, direction, values in keep:
+    for acct, direction, values, history in keep:
         target = next(
             (r for r in rows if id(r) not in used and r.account_id == acct and r.direction == direction), None
         ) or next((r for r in rows if id(r) not in used and r.account_id == acct), None)
@@ -183,7 +184,15 @@ def update(s, txn: Transaction, inp: TxnInput) -> list:
         used.add(id(target))
         for k, v in values.items():
             setattr(target, k, v)
+        for d in history:  # the line's decision record moves with it (Parakh: append-only history)
+            s.add(DecisionRow(transaction_id=target.id, **d))
     return rows
+
+
+def _decisions_of(s, t: Transaction) -> list[dict]:
+    cols = ("layer", "key", "txn_type", "category_id", "confidence", "why", "source_ref", "saved", "created_at")
+    rows = s.scalars(select(DecisionRow).where(DecisionRow.transaction_id == t.id).order_by(DecisionRow.id))
+    return [{c: getattr(d, c) for c in cols} for d in rows]
 
 
 def delete(s, txn: Transaction) -> int:

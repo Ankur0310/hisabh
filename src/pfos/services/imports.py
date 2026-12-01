@@ -670,6 +670,7 @@ def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases
     rows = [ParsedRow.from_json(r) for r in json.loads(f.rows_json or "[]")]
     rmap = learned.rules_map(s) if rmap is None else rmap
     n = 0
+    decided = []  # (transaction, decision, category id): recorded once the rows have ids
     for r, fp in zip(rows, fingerprints(acct.id, rows)):
         if fp in seen:
             continue
@@ -678,34 +679,40 @@ def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases
         cp = extract_cp(r.narration)
         cat_id = getattr(c, "category_id", None) or (cats.get(c.category) if c.category else None)
         from_rule = c.rule.startswith("Your rule")
-        s.add(
-            Transaction(
-                counterparty_key=cp.key,
-                counterparty_name=cp.name[:80],
-                counterparty_kind=cp.kind,
-                account_id=acct.id,
-                date=r.date,
-                value_date=r.value_date,
-                amount_paise=r.amount_paise,
-                direction=r.direction,
-                txn_type=c.txn_type,
-                category_id=cat_id,
-                description="",
-                raw_narration=r.narration,
-                payment_method=_pay_method(r.narration)
-                if acct.kind != "credit_card"
-                else ("upi" if "UPI" in r.narration.upper() else "card"),
-                reference=r.reference[:100],
-                fingerprint=fp,
-                import_id=f.id,
-                tag_source="learned_rule" if from_rule else ("builtin_rule" if c.rule != "No rule matched" else "none"),
-                tag_confidence=c.confidence,
-                review_status=c.review_status,
-                is_emi_conversion=bool((r.extra or {}).get("emi_conversion")),
-                note=f"Rule: {c.rule}",
-            )
+        t = Transaction(
+            counterparty_key=cp.key,
+            counterparty_name=cp.name[:80],
+            counterparty_kind=cp.kind,
+            account_id=acct.id,
+            date=r.date,
+            value_date=r.value_date,
+            amount_paise=r.amount_paise,
+            direction=r.direction,
+            txn_type=c.txn_type,
+            category_id=cat_id,
+            description="",
+            raw_narration=r.narration,
+            payment_method=_pay_method(r.narration)
+            if acct.kind != "credit_card"
+            else ("upi" if "UPI" in r.narration.upper() else "card"),
+            reference=r.reference[:100],
+            fingerprint=fp,
+            import_id=f.id,
+            tag_source="learned_rule" if from_rule else ("builtin_rule" if c.rule != "No rule matched" else "none"),
+            tag_confidence=c.confidence,
+            review_status=c.review_status,
+            is_emi_conversion=bool((r.extra or {}).get("emi_conversion")),
+            note=f"Rule: {c.rule}",
         )
+        s.add(t)
+        decided.append((t, c, cat_id))
         n += 1
+    if decided:
+        from pfos.parakh.record import record
+
+        s.flush()
+        for t, c, cat_id in decided:
+            record(s, t, c, cat_id)
     return n
 
 

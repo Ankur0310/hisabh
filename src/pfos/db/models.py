@@ -234,6 +234,24 @@ class Rule(Timestamps, Base):
     category: Mapped[Category | None] = relationship()
 
 
+class DecisionRow(Base):
+    """Parakh: which layer decided a line, what, how sure and why. Append-only: a correction adds a row and the
+    newest row is what the line is now (design doc, section 2)."""
+
+    __tablename__ = "decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transaction_id: Mapped[int] = mapped_column(ForeignKey("transactions.id", ondelete="CASCADE"), index=True)
+    layer: Mapped[str] = mapped_column(String(8))  # preset, L1..L8
+    key: Mapped[str] = mapped_column(String(40), default="")  # parakh.taxonomy key; "" = not decided
+    txn_type: Mapped[str] = mapped_column(String(30))
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    why: Mapped[str] = mapped_column(String(200), default="")
+    source_ref: Mapped[str] = mapped_column(String(80), default="")
+    saved: Mapped[str] = mapped_column(String(12))  # auto / parked / suggested / owner
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RecurringItem(Timestamps, Base):
     """A repeating payment/receipt (salary, rent, SIP, weekly crypto buy)."""
 

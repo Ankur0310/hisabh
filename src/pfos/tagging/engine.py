@@ -387,7 +387,10 @@ def save(ticked: set[int] | None = None, choices: dict[int, tuple[str, int | Non
 
     if ticked is None:
         ticked = {p["gid"] for p in PROPOSALS if p["sure"]}
+    from pfos.parakh.record import record_answer
+
     choices = choices or {}
+    model = STATUS.get("model") or ""
     out = {"applied": 0, "suggested": 0, "rules": 0, "changed": 0, "similar": 0}
     with session_scope() as s:
         for p in PROPOSALS:
@@ -399,6 +402,7 @@ def save(ticked: set[int] | None = None, choices: dict[int, tuple[str, int | Non
                 t = s.get(Transaction, tid)
                 if not t or t.tag_source in PROTECTED + ("learned_rule",) or t.review_status == "reviewed":
                     continue
+                layer = "L6" if p.get("source") == "similar" else "L7"
                 if p["gid"] in ticked:
                     t.txn_type, t.category_id, t.ai_suggestion, t.splits = txn_type, cat_id, "", []
                     if changed:  # the owner's own answer
@@ -411,16 +415,21 @@ def save(ticked: set[int] | None = None, choices: dict[int, tuple[str, int | Non
                             if p.get("source") == "similar"
                             else f"AI ({p['conf']:.0%}), approved by you"
                         )
+                    record_answer(
+                        s, t, "L8" if changed else layer, "owner", t.note, 1.0 if changed else p["conf"], model
+                    )
                     out["applied"] += 1
                     first = first or t
                 else:
                     t.ai_suggestion = f"{p['txn_type']}|{p['cat_id'] or ''}|{p['conf']:.2f}"
+                    why = p.get("why") or f"AI ({p['conf']:.0%})"
+                    record_answer(s, t, layer, "suggested", why, p["conf"], model, p["txn_type"], p["cat_id"])
                     if t.review_status != "auto_ok":  # small UPI payments stay filed; no new review work
                         t.review_status = "needs_review"
                     out["suggested"] += 1
             if first is not None:
                 s.flush()
-                out["similar"] += learned.learn(s, first)
+                out["similar"] += learned.learn(s, first, note_answer=False)
                 out["rules"] += 1 if first.counterparty_key else 0
                 out["changed"] += 1 if changed else 0
     PROPOSALS.clear()

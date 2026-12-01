@@ -48,6 +48,17 @@
     <a class="button" href="{{ next }}">Cancel</a>
   </div>
 </form>
+{% if history %}
+<section class="card stack" aria-labelledby="why-h" style="gap: 8px">
+  <h2 id="why-h" style="margin: 0; font-size: 1rem">How this line was sorted</h2>
+  <ol class="lines" style="margin: 0; padding-left: 1.2em">
+    {% for h in history %}
+    <li><strong>{{ h.layer_name }}</strong> ({{ h.layer }}){% if h.category %}: {{ h.category }}{% elif h.txn_type != 'unclassified' %}: {{ h.txn_type.replace('_', ' ') }}{% endif %}
+      <span class="muted small">{{ h.why }} · {{ (h.confidence * 100)|round|int }}% · {{ {'auto': 'saved automatically', 'parked': 'parked for you', 'suggested': 'suggested only', 'owner': 'your answer'}[h.saved] }}{% if loop.first %} · current{% endif %}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
 {% if txn %}
 <form method="post" action="/transactions/{{ txn.id }}/delete" class="card row-between" onsubmit="return confirm('Delete this transaction{{ ' (both sides)' if txn.transfer_group_id else '' }}?');">
   <input type="hidden" name="next" value="{{ next }}">
