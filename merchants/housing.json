@@ -1,0 +1,13 @@
+{"merchants": [
+  {"id": "apartmentadda", "name": "ApartmentADDA", "aliases": ["APARTMENTADDA", "ADDA IO"], "handles": [], "shop_type": "society app", "category": "housing.maintenance", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "asian-paints", "name": "Asian Paints", "aliases": ["ASIAN PAINTS"], "handles": [], "shop_type": "paint and home painting", "category": "housing.repairs", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "housing-com", "name": "Housing.com", "aliases": ["HOUSING COM", "HOUSINGCOM"], "handles": [], "shop_type": "property portal", "category": "housing.other", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "magicbricks", "name": "MagicBricks", "aliases": ["MAGICBRICKS"], "handles": [], "shop_type": "property portal", "category": "housing.other", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "mygate", "name": "MyGate", "aliases": ["MYGATE"], "handles": [], "shop_type": "society app", "category": "housing.maintenance", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "nobroker", "name": "NoBroker", "aliases": ["NOBROKER"], "handles": [], "shop_type": "rent and home services", "category": "housing.rent", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "nobrokerhood", "name": "NoBrokerHood", "aliases": ["NOBROKERHOOD"], "handles": [], "shop_type": "society app", "category": "housing.maintenance", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "snabbit", "name": "Snabbit", "aliases": ["SNABBIT"], "handles": [], "shop_type": "house help on demand", "category": "housing.help", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "stanza-living", "name": "Stanza Living", "aliases": ["STANZA LIVING"], "handles": [], "shop_type": "co-living", "category": "housing.rent", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "urban-company", "name": "Urban Company", "aliases": ["URBAN COMPANY", "URBANCLAP", "URBANCOMPANY"], "handles": [], "shop_type": "home services", "category": "housing.services", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "zolo", "name": "Zolo", "aliases": ["ZOLO STAYS"], "handles": [], "shop_type": "co-living", "category": "housing.rent", "status": "confirmed", "source": "curated", "added": "2026-12-02"}
+]}

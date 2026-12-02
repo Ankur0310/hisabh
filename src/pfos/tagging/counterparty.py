@@ -95,10 +95,15 @@ def extract(narration: str) -> Counterparty:
     if not key:
         key = _norm(n)[:24]
         name = name or n[:40]
-    from pfos.tagging.merchants import find
+    from pfos.tagging.merchants import find_hit
 
     handle = vpa or next((m.group(0) for m in HANDLE.finditer(n)), "")  # for deciding only; vpa stays as read
-    if KNOWN_MERCHANTS.search(name) or BUSINESS_WORDS.search(name) or _shop_handle(handle) or find(n):
+    # a known merchant's name on a personal handle (a phone number, @ok...) is more likely a person's name:
+    # "TANISHQ SHARMA" paying from 98xxxxxxxx@okaxis is not the jeweller
+    personal = bool(re.fullmatch(r"\d{10}", vpa or "")) or "@ok" in handle.lower()
+    hit = find_hit(n)
+    known = hit is not None and (hit.by == "handle" or not personal)
+    if KNOWN_MERCHANTS.search(name) or BUSINESS_WORDS.search(name) or _shop_handle(handle) or known:
         kind = "business"
     elif u.startswith(("UPI", "IMPS")) and (
         re.fullmatch(r"\d{10}", vpa or "") or "@ok" in handle.lower() or len(name.split()) in (1, 2, 3)

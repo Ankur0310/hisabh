@@ -1,0 +1,18 @@
+{
+  "about": "Payment gateways and aggregators. They stand in front of the real merchant ('RAZORPAY*ASTROTALK'), so they are split off before the lookup and are never filed as the merchant.",
+  "gateways": [
+    {"name": "Razorpay", "aliases": ["RAZORPAY", "RZP"]},
+    {"name": "PayU", "aliases": ["PAYU"]},
+    {"name": "BillDesk", "aliases": ["BILLDESK"]},
+    {"name": "Cashfree", "aliases": ["CASHFREE"]},
+    {"name": "CCAvenue", "aliases": ["CCAVENUE"]},
+    {"name": "Paytm PG", "aliases": ["PAYTM PG", "PAYTMPG"]},
+    {"name": "Juspay", "aliases": ["JUSPAY"]},
+    {"name": "Easebuzz", "aliases": ["EASEBUZZ"]},
+    {"name": "Instamojo", "aliases": ["INSTAMOJO"]},
+    {"name": "Pine Labs", "aliases": ["PINELABS"]},
+    {"name": "PhonePe PG", "aliases": ["PHONEPE PG"]},
+    {"name": "Amazon Pay", "aliases": ["AMAZON PAY"]},
+    {"name": "PayGlocal", "aliases": ["PAYGLOCAL"]}
+  ]
+}

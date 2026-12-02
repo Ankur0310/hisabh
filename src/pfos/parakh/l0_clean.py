@@ -10,12 +10,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from pfos.parakh.merchant_db import gateways
 from pfos.tagging.counterparty import extract
 
-GATEWAYS = (
-    "RAZORPAY", "RZP", "PAYU", "BILLDESK", "CASHFREE", "CCAVENUE", "PAYTM PG", "PAYTMPG", "JUSPAY", "EASEBUZZ",
-    "INSTAMOJO", "PINELABS", "PHONEPE PG", "AMAZON PAY", "PAYGLOCAL",
-)  # fmt: skip
+GATEWAYS = tuple(gateways())  # merchants/gateways.json: never filed as the merchant
 _GATEWAY = re.compile(
     r"\b(" + "|".join(re.escape(g) for g in GATEWAYS) + r")\s*[*\-/:]\s*([A-Z0-9][A-Z0-9 &.'\-]{2,40})", re.I
 )

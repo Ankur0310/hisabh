@@ -70,28 +70,3 @@ RULE_KEYS: dict[str, str] = {
     "UPI payment (default)": "other.upi_unknown",
     "Card purchase (default)": "other.other",
 }
-
-# key of every merchant in pfos.tagging.merchant_list (moves into merchants/*.json in M2)
-MERCHANT_KEYS: dict[str, str] = {
-    "1mg": "health.pharmacy", "5Paisa": "invest.stocks", "Adani Gas": "bills.gas", "Airtel": "bills.mobile",
-    "Ajio": "shopping.online", "Amazon": "shopping.online", "Amazon Prime": "bills.ott",
-    "Angel One": "invest.stocks", "Apollo": "health.pharmacy", "BESCOM": "bills.electricity",
-    "BigBasket": "groceries.quick_commerce", "Blinkit": "groceries.quick_commerce", "BluSmart": "transport.cab",
-    "BookMyShow": "fun.movies", "BSNL": "bills.mobile", "CESC": "bills.electricity", "Cleartrip": "travel.other",
-    "Cult.fit": "health.fitness", "Dhan": "invest.stocks", "DMart": "groceries.supermarket",
-    "Dunzo": "groceries.quick_commerce", "EaseMyTrip": "travel.other", "FirstCry": "shopping.online",
-    "Flipkart": "shopping.online", "Goibibo": "travel.other", "Groww": "invest.stocks",
-    "HDFC Securities": "invest.stocks", "Hotstar": "bills.ott", "ICICI Direct": "invest.stocks",
-    "IGL": "bills.gas", "IRCTC": "travel.trains", "Instamart": "groceries.quick_commerce", "Jio": "bills.mobile",
-    "JioCinema": "bills.ott", "JioMart": "groceries.quick_commerce", "Lenskart": "health.eye",
-    "Mahanagar Gas": "bills.gas", "MakeMyTrip": "travel.other", "Medplus": "health.pharmacy",
-    "Meesho": "shopping.online", "Motilal Oswal": "invest.stocks", "Myntra": "shopping.online",
-    "Netflix": "bills.ott", "Netmeds": "health.pharmacy", "Nykaa": "shopping.online", "Ola": "transport.cab",
-    "PVR": "fun.movies", "Paytm Money": "invest.stocks", "PharmEasy": "health.pharmacy", "Practo": "health.doctor",
-    "Rapido": "transport.cab", "RedBus": "travel.bus", "Shopsy": "shopping.online", "Snapdeal": "shopping.online",
-    "Sony LIV": "bills.ott", "Spencer": "groceries.supermarket", "Spotify": "bills.music",
-    "Swiggy": "food.delivery", "Tata Cliq": "shopping.online", "Tata Power": "bills.electricity",
-    "Uber": "transport.cab", "Upstox": "invest.stocks", "Vi": "bills.mobile", "YouTube Premium": "bills.ott",
-    "Zee5": "bills.ott", "Zepto": "groceries.quick_commerce", "Zerodha": "invest.stocks",
-    "Zomato": "food.delivery",
-}  # fmt: skip

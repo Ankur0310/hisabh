@@ -231,7 +231,11 @@ def maintenance(s) -> dict:
     if not settings_store.get("known_merchants_v1"):
         n = _known_merchants(s)
         if n >= 0:
-            done["known_merchants_v1"] = n
+            done["known_merchants_v1"] = done["merchant_db_v1"] = n
+    elif not settings_store.get("merchant_db_v1"):  # the list grew from 68 merchants to the merchants/ files
+        n = _known_merchants(s, "before-merchant-db")
+        if n >= 0:
+            done["merchant_db_v1"] = n
     return done
 
 
@@ -240,6 +244,7 @@ def add_missing_categories(s) -> int:
     Insurance, Taxes) are created if no top-level category of that name exists. Nothing is moved into them."""
     from pfos.db.models import Category
     from pfos.domain.default_categories import DEFAULT_CATEGORIES
+    from pfos.parakh.categories import DEFAULT_KEYS
 
     have = {c.name.lower() for c in s.scalars(select(Category).where(Category.parent_id.is_(None)))}
     missing = [(kind, name) for kind, name, children in DEFAULT_CATEGORIES if not children and name.lower() not in have]
@@ -249,7 +254,7 @@ def add_missing_categories(s) -> int:
     n = 0
     for kind, name in missing:
         order += 1
-        s.add(Category(name=name, kind=kind, is_default=True, sort_order=order))
+        s.add(Category(name=name, kind=kind, is_default=True, sort_order=order, key=DEFAULT_KEYS[(kind, name)]))
         n += 1
     return n
 
@@ -268,7 +273,7 @@ def _backup_first(s, label: str) -> bool:
     return True
 
 
-def _known_merchants(s) -> int:
+def _known_merchants(s, label: str = "before-known-merchants") -> int:
     """One-time, after the common merchant list arrived: a backup, then shop-or-person is worked out again for
     every row (it is only a hint) and rows still on a default tag are checked against the list. Your own
     choices and rules are never touched. Returns -1, and changes nothing, if the backup could not be made."""
@@ -277,7 +282,7 @@ def _known_merchants(s) -> int:
 
     if config.DB_PATH.exists() and s.scalar(select(Transaction.id).limit(1)) is not None:
         try:
-            make_backup("before-known-merchants")
+            make_backup(label)
         except Exception:  # noqa: BLE001 — no backup, no change; it tries again next start
             return -1
     n = 0
@@ -292,13 +297,12 @@ def _known_merchants(s) -> int:
 def _fix_merchants(s) -> int:
     """D62 one-time: re-check rows tagged by default rules or the AI against the new merchant rules, and undo
     AI tags whose type can't happen in that direction. Never touches your own choices or learned rules."""
-    from pfos.db.models import Category
+    from pfos.parakh.categories import ids_by_name
+    from pfos.parakh.record import record
     from pfos.tagging.builtin_rules import classify, owner_aliases
     from pfos.tagging.engine import DEFAULT_NOTES, IN_OK, OUT_OK
 
-    cats = {}
-    for c in s.scalars(select(Category).order_by(Category.id)):
-        cats.setdefault(c.name, c.id)
+    cats = ids_by_name(s)
     aliases = owner_aliases(settings_store.get("owner_full_name", "") or settings_store.get("owner_name", ""))
     rmap = rules_map(s)
     q = select(Transaction).where(
@@ -334,8 +338,9 @@ def _fix_merchants(s) -> int:
             and c.txn_type != "unclassified"
         ):
             t.txn_type, t.category_id = c.txn_type, cats.get(c.category) if c.category else None
-            t.tag_source, t.tag_confidence, t.review_status = "builtin_rule", c.confidence, "auto_ok"
+            t.tag_source, t.tag_confidence, t.review_status = "builtin_rule", c.confidence, c.review_status
             t.ai_suggestion, t.note = "", f"Rule: {c.rule}"
+            record(s, t, c, t.category_id)
             n += 1
         elif t.tag_source == "ai" and t.txn_type not in (OUT_OK if t.direction == "out" else IN_OK):
             t.ai_suggestion = ""

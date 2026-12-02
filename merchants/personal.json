@@ -1,0 +1,12 @@
+{"merchants": [
+  {"id": "bodycraft", "name": "Bodycraft", "aliases": ["BODYCRAFT"], "handles": [], "shop_type": "salon and clinic", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "enrich-salon", "name": "Enrich Salon", "aliases": ["ENRICH SALON"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "green-trends", "name": "Green Trends", "aliases": ["GREEN TRENDS"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "jawed-habib", "name": "Jawed Habib", "aliases": ["JAWED HABIB"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "lakme-salon", "name": "Lakme Salon", "aliases": ["LAKME SALON"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "naturals-salon", "name": "Naturals Salon", "aliases": ["NATURALS SALON"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "toni-guy", "name": "Toni & Guy", "aliases": ["TONI AND GUY", "TONI GUY"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "tumbledry", "name": "Tumbledry", "aliases": ["TUMBLEDRY"], "handles": [], "shop_type": "laundry", "category": "personal.laundry", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "uclean", "name": "UClean", "aliases": ["UCLEAN"], "handles": [], "shop_type": "laundry", "category": "personal.laundry", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "ylg-salon", "name": "YLG Salon", "aliases": ["YLG SALON"], "handles": [], "shop_type": "salon chain", "category": "personal.salon", "status": "confirmed", "source": "curated", "added": "2026-12-02"}
+]}

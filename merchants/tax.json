@@ -1,0 +1,6 @@
+{"merchants": [
+  {"id": "e-challan", "name": "e-Challan", "aliases": ["ECHALLAN", "E CHALLAN"], "handles": [], "shop_type": "traffic fine", "category": "tax.government_fee", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "parivahan", "name": "Parivahan", "aliases": ["PARIVAHAN", "VAHAN"], "handles": [], "shop_type": "vehicle and licence fees", "category": "tax.government_fee", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "passport-seva", "name": "Passport Seva", "aliases": ["PASSPORT SEVA", "PASSPORT INDIA"], "handles": [], "shop_type": "passport fee", "category": "tax.government_fee", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "protean-egov-pan", "name": "Protean eGov (PAN)", "aliases": ["PROTEAN EGOV", "TIN NSDL", "NSDL EGOV"], "handles": [], "shop_type": "PAN and tax services", "category": "tax.government_fee", "status": "confirmed", "source": "curated", "added": "2026-12-02"}
+]}

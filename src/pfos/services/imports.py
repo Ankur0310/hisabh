@@ -20,7 +20,6 @@ from sqlalchemy import func, select
 from pfos import config, settings_store
 from pfos.db.models import (
     Account,
-    Category,
     Holding,
     ImportBatch,
     ImportFile,
@@ -248,10 +247,9 @@ def remove_file(s, f: ImportFile):
 
 # ------------------------------------------------------------------ processing
 def _categories(s):
-    by_name = {}
-    for c in s.scalars(select(Category).order_by(Category.id)):
-        by_name.setdefault(c.name, c.id)
-    return by_name
+    from pfos.parakh.categories import ids_by_name
+
+    return ids_by_name(s)
 
 
 def _pay_method(narr):

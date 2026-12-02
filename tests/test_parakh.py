@@ -11,10 +11,9 @@ from pfos.db.models import Category, Rule, Transaction
 from pfos.db.session import session_scope
 from pfos.parakh import engine, l0_clean, taxonomy
 from pfos.parakh.decision import band
-from pfos.parakh.rule_keys import MERCHANT_KEYS, RULE_KEYS
+from pfos.parakh.rule_keys import RULE_KEYS
 from pfos.tagging import learned
 from pfos.tagging.builtin_rules import CARD_RULES, RULES, classify
-from pfos.tagging.merchant_list import MERCHANTS
 
 
 def _fits(key: str, txn_type: str, category: str | None) -> bool:
@@ -26,11 +25,6 @@ def _fits(key: str, txn_type: str, category: str | None) -> bool:
 @pytest.mark.parametrize("rule", RULES + CARD_RULES, ids=lambda r: r.name)
 def test_every_builtin_rule_has_a_matching_key(rule):
     assert _fits(RULE_KEYS[rule.name], rule.txn_type, rule.category)
-
-
-def test_every_merchant_has_a_matching_key():
-    for name, _names, _handles, txn_type, category in MERCHANTS:
-        assert _fits(MERCHANT_KEYS[name], txn_type, category), name
 
 
 def test_key_for_old_answers():

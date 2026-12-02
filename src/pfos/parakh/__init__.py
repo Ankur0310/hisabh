@@ -1,17 +1,21 @@
 """Parakh (परख): hisabh's classification engine. Read the files in this order:
 
     taxonomy.py        what a line can be: the fixed category keys every layer answers in
-    l0_clean.py        (M1) raw narration -> channel, handle, payee, gateway, shop or person
-    l1_facts.py        (M1) own transfers, failed payments, EMIs, bank fees: certain from structure
-    l2_my_rules.py     (M1) the owner's own rules: payee, person, series
-    l3_merchants.py    (M2) the public merchant database, by UPI handle then name
-    l4_near_names.py   (M1) near-identical shop names (rapidfuzz)
+    categories.py      keys <-> the owner's categories (a renamed default category still maps)
+    decision.py        the one shape every layer answers in
+    rule_keys.py       the taxonomy key of every built-in rule
+    l0_clean.py        raw narration -> channel, handle, payee, gateway, shop or person
+    l1_my_rules.py     the owner's own rules: payee, person, series
+    l2_facts.py        own transfers, failed payments, EMIs, bank fees, interest: certain from structure
+    l3_merchants.py    kinds of shop by wording, then the merchant database
+    merchant_db.py     the merchant database: merchants/ in the repo, read on the laptop
+    l4_near_names.py   near-identical shop names (rapidfuzz)
     l5_recurring.py    (M3) rent, EMI, subscriptions, family support found by pattern
-    l6_like_mine.py    (M1) like the owner's past answers (embeddings)
-    l7_local_ai.py     (M1) the local model, shops only
-    l8_inbox.py        (M3) what the owner is asked
-    engine.py          (M1) runs L0..L8 in order; the first sure layer wins
+    l6_like_mine.py    like the owner's past answers (embeddings)
+    l7_local_ai.py     the local model, shops only
+    l8_inbox.py        what is left for the owner
+    engine.py          runs the layers in order; the first sure layer wins
+    record.py          the decision record: which layer sorted each line, why, how sure
 
-Files marked (M1)..(M3) arrive with that milestone; until then the code lives in pfos.tagging.
 Design: the "Parakh" design doc (Ankur0310/hisabh, docs).
 """

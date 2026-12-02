@@ -123,9 +123,12 @@ another folder. All Python runs through `uv`; the macOS system `python3` is too 
 A new install already knows common Indian merchants and how UPI lines read, before it has learned
 anything from you:
 
-- `tagging/merchant_list.py`: about 70 merchants with their UPI handles and categories, built by
-  `tools/dev/build_layer.py` from the synthetic [finee dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset)
-  (Apache-2.0). The categories were chosen by hand.
+- [`merchants/`](merchants/README.md): the public merchant database, about 575 Indian merchants in one JSON
+  file per category group (food, bills, health...), read on the laptop with no server call. 68 come with UPI
+  handles from the synthetic [finee dataset](https://huggingface.co/datasets/Ranjit0034/finee-dataset)
+  (Apache-2.0); the rest are well-known brands added by name. Add a shop with a one-line pull request; CI
+  checks the format. Payment gateways (Razorpay, PayU...) are listed in `merchants/gateways.json` and never
+  filed as the merchant.
 - Shop or person is decided by the part of the UPI handle before the @ (`paytmqr…`, `q12345…`, `blinkit` are
   shops; `ramesh44` is a person). The app after the @ (`@ybl`, `@paytm`) is used by both, so it decides nothing.
 - `tagging/starter.py`: worked examples shown to the local AI, including small local shops (chai stall,

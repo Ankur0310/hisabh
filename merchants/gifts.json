@@ -1,0 +1,20 @@
+{"merchants": [
+  {"id": "akshaya-patra", "name": "Akshaya Patra", "aliases": ["AKSHAYA PATRA"], "handles": [], "shop_type": "charity", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "archies", "name": "Archies", "aliases": ["ARCHIES"], "handles": [], "shop_type": "gift store", "category": "gifts.given", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "cry", "name": "CRY", "aliases": ["CHILD RIGHTS AND YOU"], "handles": [], "shop_type": "charity", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "ferns-n-petals", "name": "Ferns N Petals", "aliases": ["FERNS N PETALS", "FERNSNPETALS"], "handles": [], "shop_type": "gifts and flowers", "category": "gifts.given", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "giveindia", "name": "GiveIndia", "aliases": ["GIVEINDIA", "GIVE INDIA"], "handles": [], "shop_type": "donation platform", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "goonj", "name": "Goonj", "aliases": ["GOONJ"], "handles": [], "shop_type": "charity", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "helpage-india", "name": "HelpAge India", "aliases": ["HELPAGE INDIA"], "handles": [], "shop_type": "charity", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "igp", "name": "IGP", "aliases": ["IGP COM"], "handles": [], "shop_type": "gifts online", "category": "gifts.given", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "iskcon", "name": "ISKCON", "aliases": ["ISKCON"], "handles": [], "shop_type": "temple", "category": "gifts.religious", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "ketto", "name": "Ketto", "aliases": ["KETTO"], "handles": [], "shop_type": "crowdfunding", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "milaap", "name": "Milaap", "aliases": ["MILAAP"], "handles": [], "shop_type": "crowdfunding", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "pm-cares", "name": "PM CARES", "aliases": ["PM CARES", "PMCARES"], "handles": [], "shop_type": "relief fund", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "shirdi-sai-baba-sansthan", "name": "Shirdi Sai Baba Sansthan", "aliases": ["SAIBABA SANSTHAN", "SAI BABA SANSTHAN"], "handles": [], "shop_type": "temple", "category": "gifts.religious", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "siddhivinayak-temple", "name": "Siddhivinayak Temple", "aliases": ["SIDDHIVINAYAK"], "handles": [], "shop_type": "temple", "category": "gifts.religious", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "smile-foundation", "name": "Smile Foundation", "aliases": ["SMILE FOUNDATION"], "handles": [], "shop_type": "charity", "category": "gifts.donation", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "tirumala-tirupati-devasthanams", "name": "Tirumala Tirupati Devasthanams", "aliases": ["TIRUMALA TIRUPATI", "TTD"], "handles": [], "shop_type": "temple", "category": "gifts.religious", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "vaishno-devi-shrine-board", "name": "Vaishno Devi Shrine Board", "aliases": ["VAISHNO DEVI", "SMVDSB"], "handles": [], "shop_type": "temple", "category": "gifts.religious", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "winni", "name": "Winni", "aliases": ["WINNI"], "handles": [], "shop_type": "cakes and gifts", "category": "gifts.given", "status": "confirmed", "source": "curated", "added": "2026-12-02"}
+]}

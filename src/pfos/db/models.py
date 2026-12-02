@@ -60,6 +60,7 @@ class Category(Timestamps, Base):
     is_default: Mapped[bool] = mapped_column(Boolean, default=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    key: Mapped[str] = mapped_column(String(40), default="")  # taxonomy key of a default category; "" = own
 
     parent: Mapped[Optional["Category"]] = relationship(remote_side=[id])
 

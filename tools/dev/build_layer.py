@@ -4,7 +4,7 @@
 
 Reads train/valid/test.jsonl (download them with the command in docs or README) and writes:
 
-  src/pfos/tagging/merchant_list.py  — merchants, their UPI handles and the hisabh category for each
+  merchants/*.json                   — the UPI handles seen for each merchant (added, never removed)
   tests/fixtures/layer_eval.json     — statement lines made from the test split, with the right answers
 
 The dataset itself stays in private/ (git ignores it). Every merchant must have a category in MAPPING
@@ -78,22 +78,6 @@ MAPPING: dict[str, tuple[str, str | None]] = {
     **{m: ("expense", POWER) for m in ("CESC", "BESCOM", "Tata Power")},
     **{m: ("expense", "Bills & Utilities") for m in ("Adani Gas", "IGL", "Mahanagar Gas")},
 }
-# names too short or too common to find by name alone: only their UPI handle counts
-HANDLE_ONLY = {"Vi", "Dhan", "IGL", "Jio", "Ola", "Spencer"}
-# names banks often print in full on statements
-EXTRA_NAMES = {
-    "Mahanagar Gas": ["MAHANAGAR GAS"],
-    "Spencer": ["SPENCERS RETAIL", "SPENCER'S"],
-    "Cult.fit": ["CULTFIT", "CULT FIT", "CURE FIT"],
-    "1mg": ["TATA 1MG"],
-    "Tata Cliq": ["TATACLIQ"],
-    "Paytm Money": ["PAYTMMONEY"],
-    "ICICI Direct": ["ICICIDIRECT"],
-    "HDFC Securities": ["HDFCSEC"],
-    "YouTube Premium": ["YOUTUBE PREMIUM", "YOUTUBEPREMIUM"],
-    "Amazon Prime": ["AMAZONPRIME", "PRIME VIDEO"],
-    "Sony LIV": ["SONYLIV"],
-}
 BANKS = [("YESB", "YESB0YBLUPI"), ("ICIC", "ICIC0DC0099"), ("HDFC", "HDFC0MERUPI"), ("SBIN", "SBIN0016209")]
 
 
@@ -124,26 +108,20 @@ def collect(folder: Path) -> dict:
 
 
 def write_list(handles: dict) -> None:
-    lines = [
-        '"""Merchants the app knows before the owner has taught it anything. GENERATED — do not edit by hand.',
-        "",
-        "Made by tools/dev/build_layer.py from the finee dataset (synthetic Indian transactions, Apache-2.0,",
-        "https://huggingface.co/datasets/Ranjit0034/finee-dataset), with the category for each merchant",
-        "chosen by hand there. Columns: name, names to look for in statement text, UPI handles, type, category.",
-        '"""',
-        "",
-        "from __future__ import annotations",
-        "",
-        "MERCHANTS: list[tuple[str, tuple[str, ...], tuple[str, ...], str, str | None]] = [",
-    ]
-    for name in sorted(handles, key=str.lower):
-        txn_type, cat = MAPPING[name]
-        names = [] if name in HANDLE_ONLY else [name.upper()]
-        names += EXTRA_NAMES.get(name, [])
-        locs = sorted(handles[name]) or [re.sub(r"[^a-z0-9]", "", name.lower())]
-        lines.append(f"    ({name!r}, {tuple(dict.fromkeys(names))!r}, {tuple(locs)!r}, {txn_type!r}, {cat!r}),")
-    lines.append("]")
-    (ROOT / "src/pfos/tagging/merchant_list.py").write_text("\n".join(lines) + "\n")
+    """Adds the UPI handles the dataset shows to the merchants/ files (by merchant name). A merchant the
+    dataset has but merchants/ lacks stops the build: add it there first, with its category key."""
+    files = sorted(p for p in (ROOT / "merchants").glob("*.json") if p.name not in ("schema.json", "gateways.json"))
+    data = {p: json.loads(p.read_text()) for p in files}
+    by_name = {e["name"]: e for d in data.values() for e in d["merchants"]}
+    missing = sorted(set(handles) - set(by_name))
+    if missing:
+        sys.exit(f"Add these merchants to merchants/ first: {', '.join(missing)}")
+    for name, seen in handles.items():
+        e = by_name[name]
+        e["handles"] = sorted(set(e["handles"]) | set(seen))
+    for p, d in data.items():
+        body = ",\n".join("  " + json.dumps(e, ensure_ascii=False) for e in d["merchants"])
+        p.write_text('{"merchants": [\n' + body + "\n]}\n")
 
 
 def narration(i: int, name: str, vpa: str, ref: str) -> str:

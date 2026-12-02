@@ -1,0 +1,22 @@
+{"merchants": [
+  {"id": "aakash", "name": "Aakash", "aliases": ["AAKASH EDUCATIONAL", "AAKASH INSTITUTE", "AESL"], "handles": [], "shop_type": "coaching institute", "category": "education.coaching", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "adda247", "name": "Adda247", "aliases": ["ADDA247"], "handles": [], "shop_type": "exam preparation", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "allen", "name": "Allen", "aliases": ["ALLEN CAREER", "ALLEN DIGITAL"], "handles": [], "shop_type": "coaching institute", "category": "education.coaching", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "byjus", "name": "BYJU'S", "aliases": ["BYJUS", "THINK AND LEARN"], "handles": [], "shop_type": "online learning", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "coursera", "name": "Coursera", "aliases": ["COURSERA"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "cuemath", "name": "Cuemath", "aliases": ["CUEMATH"], "handles": [], "shop_type": "online tutoring", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "duolingo", "name": "Duolingo", "aliases": ["DUOLINGO"], "handles": [], "shop_type": "language app", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "fiitjee", "name": "FIITJEE", "aliases": ["FIITJEE"], "handles": [], "shop_type": "coaching institute", "category": "education.coaching", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "great-learning", "name": "Great Learning", "aliases": ["GREAT LEARNING"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "physics-wallah", "name": "Physics Wallah", "aliases": ["PHYSICSWALLAH", "PHYSICS WALLAH"], "handles": [], "shop_type": "online learning", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "planetspark", "name": "PlanetSpark", "aliases": ["PLANETSPARK"], "handles": [], "shop_type": "online tutoring", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "scaler", "name": "Scaler", "aliases": ["SCALER ACADEMY", "INTERVIEWBIT"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "simplilearn", "name": "Simplilearn", "aliases": ["SIMPLILEARN"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "testbook", "name": "Testbook", "aliases": ["TESTBOOK"], "handles": [], "shop_type": "exam preparation", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "toppr", "name": "Toppr", "aliases": ["TOPPR"], "handles": [], "shop_type": "online learning", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "udacity", "name": "Udacity", "aliases": ["UDACITY"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "udemy", "name": "Udemy", "aliases": ["UDEMY"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "unacademy", "name": "Unacademy", "aliases": ["UNACADEMY", "SORTING HAT TECHNOLOGIES"], "handles": [], "shop_type": "online learning", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "upgrad", "name": "upGrad", "aliases": ["UPGRAD"], "handles": [], "shop_type": "online courses", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"},
+  {"id": "vedantu", "name": "Vedantu", "aliases": ["VEDANTU"], "handles": [], "shop_type": "online learning", "category": "education.online", "status": "confirmed", "source": "curated", "added": "2026-12-02"}
+]}

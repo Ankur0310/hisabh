@@ -11,10 +11,10 @@ from pfos import config, settings_store
 from pfos.db.models import Transaction
 from pfos.db.session import session_scope
 from pfos.domain.default_categories import DEFAULT_CATEGORIES
+from pfos.parakh.merchant_db import BY_KEY, read_entries
 from pfos.tagging import learned, starter
 from pfos.tagging.builtin_rules import classify
 from pfos.tagging.counterparty import extract
-from pfos.tagging.merchant_list import MERCHANTS
 from pfos.tagging.merchants import find
 
 CASES = json.loads((Path(__file__).parent / "fixtures/layer_eval.json").read_text())["cases"]
@@ -26,10 +26,11 @@ def _share(ok: int, total: int) -> float:
 
 
 def test_every_merchant_has_a_default_category():
-    for name, _names, handles, txn_type, category in MERCHANTS:
-        assert handles, name
-        assert txn_type in ("expense", "investment"), name
-        assert category is None or category in DEFAULTS, (name, category)
+    for e in read_entries():
+        k = BY_KEY[e["category"]]
+        assert e["source"] != "finee" or e["handles"], e["name"]
+        assert k.txn_type in ("expense", "investment"), e["name"]
+        assert k.category is None or k.category in DEFAULTS, (e["name"], k.category)
 
 
 def test_dataset_lines_are_sorted_right_before_any_ai():
