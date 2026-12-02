@@ -12,8 +12,9 @@ from pfos.tagging import ai, engine, train
 def test_cards_biggest_first_and_verdicts(env):
     c, ids, cats = env
     imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
-    page = c.get("/train?n=5").text
-    assert "Train the AI" in page and "Tell the AI" in page
+    page = c.get("/ai").text
+    assert "Teach the AI" in page and "/settings/rules" in page
+    assert c.get("/train", follow_redirects=False).headers["location"] == "/inbox?g=category"
     with session_scope() as s:
         gs = train.groups(s)
     assert gs[0]["total"] >= gs[-1]["total"]
@@ -108,9 +109,10 @@ def test_recheck_only_suggests(env, monkeypatch):
 def test_new_category_from_a_card(env):
     c, ids, cats = env
     imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
-    assert "+ New expense category" in c.get("/train").text
     with session_scope() as s:
         g = next(g for g in train.groups(s) if g["key"] == "NEHAS")
+    page = c.get("/inbox?g=category").text  # the Inbox category card offers a new category
+    assert "+ New expense category" in page or "+ New income category" in page
     r = c.post(
         "/train",
         data={
@@ -138,8 +140,6 @@ def test_card_rows_single_override_and_statement_link(env):
     with session_scope() as s:
         g = next(g for g in train.groups(s) if g["key"] == "NEHAS")
     assert len(g["rows"]) == 2 and g["rows"][0]["file_id"] and g["handle"] == "vai@okhdfc"
-    page = c.get("/train?n=10").text
-    assert "View 2 transactions" in page and "statement ↗" in page
     pdf = c.get(f"/import/file/{g['rows'][0]['file_id']}/original")
     assert pdf.status_code == 200 and b"NEHA" in pdf.content
     big = max(g["rows"], key=lambda r: r["amount"])["id"]
@@ -168,12 +168,10 @@ def test_skip_moves_card_aside_and_can_come_back(env):
     with session_scope() as s:
         first = train.groups(s)[0]
     r = c.post("/train", data={"v_0": "skip", "gid_0": first["gid"], "ids_0": ",".join(map(str, first["ids"]))})
-    assert "Skipped cards are under" in r.text and "Skipped (1)" in r.text
-    assert f'value="{first["gid"]}"' not in r.text  # not in the main list any more
-    sk = c.get("/train?show=skipped").text
-    assert f'value="{first["gid"]}"' in sk
-    c.post("/train/unskip")
-    assert f'value="{first["gid"]}"' in c.get("/train").text
+    assert "brought back below" in r.text and "1 payee you skipped" in r.text
+    assert first["gid"] in train.skipped()
+    r = c.post("/train/unskip", follow_redirects=True)
+    assert "back in the list" in r.text and not train.skipped()
 
 
 def test_upi_payment_is_never_a_correct_answer(env):

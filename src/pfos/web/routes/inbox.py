@@ -15,6 +15,7 @@ from pfos.parakh import l5_recurring
 from pfos.people import service as people
 from pfos.tagging import engine, local_ai, train
 from pfos.views import inbox
+from pfos.web.routes.review import _parents
 from pfos.web.routes.transactions import setas_options
 from pfos.web.templating import templates
 
@@ -100,6 +101,7 @@ def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int 
                 "tabs": tabs,
                 "shown": shown,
                 "setas": setas_options(s) if cur is not None and cur.kind in ("category", "series") else None,
+                "parents": _parents(s) if cur is not None and cur.kind == "category" else {},
                 "series_values": {k: l5_recurring.value_for(s, k) for k, _ in cur.data.choices}
                 if cur is not None and cur.kind == "series"
                 else {},

@@ -9,6 +9,7 @@ from pfos.db.models import Category
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
 from pfos.tagging import engine, local_ai
+from pfos.web.routes.train import teach_context
 from pfos.web.routes.transactions import IN_TYPES, OUT_TYPES, setas_options
 from pfos.web.templating import templates
 
@@ -101,7 +102,7 @@ def parse_choice(s, value: str, direction: str) -> tuple[str, int | None] | None
 @router.get("/ai")
 def ai_page(request: Request, msg: str = ""):
     return templates.TemplateResponse(
-        request, "ai.html", {"active": "/ai", "msg": msg, "back": "/ai", **panel_context()}
+        request, "ai.html", {"active": "/ai", "msg": msg, "back": "/ai", **panel_context(), **teach_context()}
     )
 
 
@@ -142,7 +143,7 @@ async def ai_test(request: Request):
         _, exp, inc = engine._cat_maps(s)
     result = local_ai.try_it(exp, inc)
     return templates.TemplateResponse(
-        request, "ai.html", {"active": "/ai", "msg": "", "back": "/ai", **panel_context(test=result)}
+        request, "ai.html", {"active": "/ai", "msg": "", "back": "/ai", **panel_context(test=result), **teach_context()}
     )
 
 

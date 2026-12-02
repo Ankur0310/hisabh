@@ -1,5 +1,5 @@
-"""Train the AI (D69): 5–10 payees at a time, biggest money first; ✓ correct / ✗ change / skip; a local-AI chat
-to explain things in your own words. Everything stays on this laptop."""
+"""Saving category answers (from Inbox cards) and teaching the AI: facts in your own words, small daily spends,
+learning mode, re-check. The teaching tools show on the Local AI page. Everything stays on this laptop."""
 
 from urllib.parse import quote
 
@@ -11,54 +11,45 @@ from pfos import settings_store
 from pfos.db.models import Category, Transaction
 from pfos.db.session import session_scope
 from pfos.tagging import ai, engine, learned, train
-from pfos.web.routes.review import NEW_TYPES, _new_category, _parents
-from pfos.web.routes.transactions import _apply_setas, setas_options
-from pfos.web.templating import templates
+from pfos.web.routes.review import NEW_TYPES, _new_category
+from pfos.web.routes.transactions import _apply_setas
 
 router = APIRouter()
 
 
 def _go(msg: str, n: int = 8):
-    return RedirectResponse(f"/train?n={n}&msg={quote(msg)}", status_code=303)
+    """After a change from the Local AI page's "Teach the AI" section, back to it."""
+    return RedirectResponse(f"/ai?msg={quote(msg)}#teach", status_code=303)
 
 
 def learning_mode() -> bool:
     return engine.threshold() > 1
 
 
-@router.get("/train")
-def train_page(request: Request, n: int = 8, msg: str = "", show: str = ""):
-    n = max(5, min(10, n))
+def teach_context() -> dict:
+    """What the "Teach the AI" section of the Local AI page shows."""
     sk = train.skipped()
-    with session_scope() as s:
-        allg = train.groups(s)
-        live = {g["gid"] for g in allg}
-        if sk - live:  # decided elsewhere → forget the skip
+    if sk:
+        with session_scope() as s:
+            live = {g["gid"] for g in train.groups(s)}
+        if sk - live:  # decided elsewhere: forget the skip
             sk &= live
             train.set_skipped(sk)
-        gs = [g for g in allg if (g["gid"] in sk) == (show == "skipped")]
-        return templates.TemplateResponse(
-            request,
-            "train.html",
-            {
-                "show": show,
-                "n_skipped": len(sk),
-                "active": "/train",
-                "cards": gs[:n],
-                "left": len(allg),
-                "left_txns": sum(g["count"] for g in allg),
-                "n": n,
-                "msg": msg,
-                "setas": setas_options(s),
-                "parents": _parents(s),
-                "report": train.report(),
-                "facts": train.facts(),
-                "learning": learning_mode(),
-                "small_limit": settings_store.get("small_spend_limit", "500"),
-                "threshold": engine.threshold(),
-                "ai_status": dict(engine.STATUS),
-            },
-        )
+    return {
+        "n_skipped": len(sk),
+        "report": train.report(),
+        "facts": train.facts(),
+        "learning": learning_mode(),
+        "small_limit": settings_store.get("small_spend_limit", "500"),
+        "threshold": engine.threshold(),
+        "ai_status": dict(engine.STATUS),
+    }
+
+
+@router.get("/train")
+def train_page():
+    """The old "Train the AI" cards were the Inbox's category questions again; its teaching tools are on Local AI."""
+    return RedirectResponse("/inbox?g=category", status_code=303)
 
 
 @router.post("/train")
@@ -140,9 +131,7 @@ async def train_save(request: Request):
     )
     if f.get("next") == "/inbox":
         return RedirectResponse("/inbox?msg=" + quote(msg), status_code=303)
-    if f.get("show") == "skipped":
-        return RedirectResponse(f"/train?n={n}&show=skipped&msg={quote(msg)}", status_code=303)
-    return _go(msg + (" Skipped cards are under “Skipped”." if skipped else ""), n)
+    return _go(msg + (" Skipped payees can be brought back below." if skipped else ""), n)
 
 
 @router.post("/train/small")

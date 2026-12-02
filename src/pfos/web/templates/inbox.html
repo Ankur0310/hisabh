@@ -257,12 +257,30 @@
         {% endif %}
         <div class="answer-row">
           <label>{{ 'Or choose another' if not c.must_choose else 'Choose a category' }}
-            <select name="c_0"><option value="">Choose…</option>
+            <select name="c_0" id="cat-choice"><option value="">Choose…</option>
               {% for gname, opts in setas[c.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+              <optgroup label="New">{% if c.dir == 'out' %}<option value="new|expense">+ New expense category…</option>{% else %}<option value="new|income">+ New income category…</option><option value="new|refund">+ New category (refund)…</option>{% endif %}</optgroup>
             </select>
           </label>
           <button type="submit" name="v_0" value="change" {% if c.must_choose %}class="primary" id="yes"{% endif %}>Save answer</button>
         </div>
+        <div class="answer-row" id="new-cat" hidden>
+          <label>New category name <input type="text" name="nc_0" maxlength="60" placeholder="e.g. Family"></label>
+          <label>Under <select name="np_0">
+            <option value="">Top level (no parent)</option>
+            {% for pid, pname in parents[('income' if c.dir == 'in' else 'expense')] %}<option value="{{ pid }}">{{ pname }}</option>{% endfor %}
+          </select></label>
+        </div>
+        <script>
+        (function () {
+          var sel = document.getElementById('cat-choice'), box = document.getElementById('new-cat');
+          sel.addEventListener('change', function () {
+            var isNew = sel.value.indexOf('new|') === 0;
+            box.hidden = !isNew; box.querySelector('input').required = isNew;
+            if (isNew) box.querySelector('input').focus();
+          });
+        })();
+        </script>
         <label class="checkbox"><input type="checkbox" name="r_0" value="1" checked> Remember for this payee</label>
       </form>
     {% endif %}

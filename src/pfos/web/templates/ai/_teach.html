@@ -1,0 +1,49 @@
+<section class="card stack" id="teach">
+  <div>
+    <h2 style="margin: 0">Teach the AI</h2>
+    <p class="muted small" style="margin: 4px 0 0; max-width: 64ch">Tell it things it can't know from a bank line, in your own words. It reads these every time it tags a payment. To make a payee always land in one category, without the AI, add a rule in <a href="/settings/rules">Settings → Rules</a>, or tick “Remember for this payee” when you answer in the Inbox.</p>
+  </div>
+
+  <div class="stack" style="gap: 8px">
+    <h3 style="margin: 0">What the AI knows about you</h3>
+    {% if facts %}<ul class="facts">{% for f in facts %}<li>{{ f }} <form method="post" action="/train/fact/{{ loop.index0 }}/delete" class="inline"><button class="link small" type="submit">Remove</button></form></li>{% endfor %}</ul>
+    {% else %}<p class="muted small" style="margin: 0">Nothing yet.</p>{% endif %}
+    <form method="post" action="/train/fact" class="row-gap">
+      <input name="fact" maxlength="200" style="flex: 1; min-width: 18em" placeholder="e.g. Yogesh K is my landlord, payments to him are rent" aria-label="Something the AI should know">
+      <button type="submit">Save</button>
+    </form>
+    <p class="muted small" style="margin: 0">More examples: “Naman is a friend, we split bills”, “Payments to Sunita are my maid's salary”, “INDmoney is my mutual funds”.</p>
+  </div>
+
+  <div class="stack" style="gap: 8px">
+    <h3 style="margin: 0">Small daily spends</h3>
+    <form method="post" action="/train/small" class="row-gap">
+      <label class="small">UPI payments under ₹ <input name="limit" value="{{ small_limit }}" inputmode="numeric" style="width: 6em"></label>
+      <button type="submit">Save and apply</button>
+    </form>
+    <p class="muted small" style="margin: 0">Chai, auto, sabzi: these go to “Small daily spends” without a question. Your rules and known shops still win. 0 switches it off.</p>
+  </div>
+
+  <div class="stack" style="gap: 8px">
+    <h3 style="margin: 0">How sure it must be</h3>
+    <form method="post" action="/train/mode" class="row-gap"><input type="hidden" name="learning" value="{{ '0' if learning else '1' }}">
+      <span class="small">{% if learning %}Learning mode is on: the AI only suggests, and every payee comes to your Inbox.{% else %}The AI tags on its own when it is at least {{ '%.0f'|format(threshold * 100) }}% sure; the rest come to your Inbox.{% endif %}</span>
+      <button type="submit">{{ 'Let it tag when sure' if learning else 'Only suggest (learning mode)' }}</button>
+    </form>
+  </div>
+
+  <div class="stack" style="gap: 8px">
+    <h3 style="margin: 0">Ask it again</h3>
+    <form method="post" action="/train/recheck" class="row-gap"><button type="submit">Re-check everything with the AI</button>
+      <span class="muted small">{% if ai_status.state == 'running' %}Running: {{ ai_status.done }} of {{ ai_status.groups }} payees.{% else %}Uses your answers and the facts above. Only suggestions: your own answers never change.{% endif %}</span></form>
+    {% if n_skipped %}<form method="post" action="/train/unskip" class="row-gap"><span class="small">{{ n_skipped }} payee{{ 's' if n_skipped != 1 }} you skipped {{ 'are' if n_skipped != 1 else 'is' }} kept out of the Inbox.</span><button type="submit" class="link">Bring {{ 'them' if n_skipped != 1 else 'it' }} back</button></form>{% endif %}
+  </div>
+
+  {% if report.wrong_by %}
+  <div class="stack" style="gap: 8px">
+    <h3 style="margin: 0">What it gets wrong most</h3>
+    <ul class="small" style="margin: 0">{% for k, v in report.wrong_by %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>
+    <p class="muted small" style="margin: 0">A fact above about these usually fixes it.</p>
+  </div>
+  {% endif %}
+</section>
