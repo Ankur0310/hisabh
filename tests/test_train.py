@@ -229,3 +229,14 @@ def test_small_spends_setting(env):
     c.post("/train/small", data={"limit": "0"})
     with session_scope() as s:
         assert all(s.get(Transaction, t.id).category_id == cats["UPI Payment"] for t in leaf)
+
+
+def test_a_checked_line_with_no_category_is_still_asked(env):
+    c, ids, _ = env
+    imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
+    with session_scope() as s:
+        t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH"))
+        t.txn_type, t.category_id, t.review_status, t.tag_source = "unclassified", None, "reviewed", "owner"
+        tid = t.id
+    with session_scope() as s:
+        assert tid in {i for g in train.groups(s) for i in g["ids"]}

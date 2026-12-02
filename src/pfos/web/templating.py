@@ -58,7 +58,7 @@ FOOT: list[tuple[str, str, tuple[str, ...]]] = [
     ("Feedback", "/feedback", ("/feedback",)),
 ]
 TABS: dict[str, list[tuple[str, str]]] = {
-    "/inbox": [("Local AI", "/ai"), ("Questions", "/inbox"), ("Categories", "/train"), ("All to review", "/review")],
+    "/inbox": [("Local AI", "/ai"), ("Questions", "/inbox"), ("Categories", "/train")],
     "/money": [
         ("Overview", "/money"),
         ("All transactions", "/transactions"),

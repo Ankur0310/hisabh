@@ -219,21 +219,6 @@ def test_ai_refuses_non_local_host(monkeypatch):
         ai._call("/api/tags")
 
 
-def test_review_page_groups_and_saves_with_rule(env):
-    c, ids, cats = env
-    imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
-    page = c.get("/review").text
-    assert "Acme Tech" in page and "₹3,000+ to a person" in page
-    with session_scope() as s:
-        sal = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH")).id
-    r = c.post("/review", data={"k_0": "ACMETECH|in", "ids_0": str(sal), "g_0": f"income|{cats['Salary']}", "r_0": "1"})
-    assert "Saved 1" in r.text
-    with session_scope() as s:
-        assert s.get(Transaction, sal).review_status == "reviewed"
-        assert s.scalar(select(Rule).where(Rule.counterparty_key == "ACMETECH")).category_id == cats["Salary"]
-    assert c.get("/settings/rules").status_code == 200
-
-
 def test_small_person_upi_groups_are_not_sent_to_ai(env):
     c, ids, cats = env
     imp(
@@ -329,57 +314,6 @@ def test_maintenance_moves_old_ai_person_income_to_review(env):
         assert s.scalar(select(Transaction).where(Transaction.raw_narration.contains("Asha Ve"))).txn_type == "transfer"
 
 
-def test_review_can_create_a_custom_category(env):
-    c, ids, cats = env
-    imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
-    page = c.get("/review").text
-    assert "+ New expense category" in page and "+ New income category" in page
-    with session_scope() as s:
-        sal = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH")).id
-        food = s.scalar(select(Category).where(Category.name == "Food & Dining", Category.parent_id.is_(None))).id
-        rahul = s.scalar(
-            select(Transaction).where(Transaction.raw_narration.like("%NEHA%"), Transaction.amount_paise == 6000_00)
-        )
-        rahul_id, rahul_key = rahul.id, rahul.counterparty_key
-    r = c.post(
-        "/review",
-        data={
-            "k_0": "ACMETECH|in",
-            "ids_0": str(sal),
-            "g_0": "new|income",
-            "nc_0": "Freelance  gigs",
-            "r_0": "1",
-            "k_1": f"{rahul_key}|out",
-            "ids_1": str(rahul_id),
-            "g_1": "new|expense",
-            "nc_1": "Badminton",
-            "np_1": str(food),
-        },
-    )
-    assert "Added 2 new categories" in r.text and "Saved 2" in r.text
-    with session_scope() as s:
-        fl = s.scalar(select(Category).where(Category.name == "Freelance gigs"))
-        bd = s.scalar(select(Category).where(Category.name == "Badminton"))
-        assert fl.kind == "income" and fl.parent_id is None
-        assert bd.kind == "expense" and bd.parent_id == food
-        assert s.get(Transaction, sal).category_id == fl.id and s.get(Transaction, rahul_id).category_id == bd.id
-        assert s.scalar(select(Rule).where(Rule.counterparty_key == "ACMETECH")).category_id == fl.id
-    # same name again reuses it; an empty name is skipped
-    r = c.post(
-        "/review",
-        data={
-            "k_0": f"{rahul_key}|out",
-            "ids_0": str(rahul_id),
-            "g_0": "new|expense",
-            "nc_0": "badminton",
-            "np_0": str(food),
-        },
-    )
-    assert "Added" not in r.text
-    r = c.post("/review", data={"k_0": f"{rahul_key}|out", "ids_0": str(rahul_id), "g_0": "new|expense", "nc_0": " "})
-    assert "1 skipped" in r.text
-
-
 def test_merchant_rules_and_ai_guards(monkeypatch):
     from pfos.tagging import builtin_rules
 
@@ -414,3 +348,10 @@ def test_merchant_rules_and_ai_guards(monkeypatch):
         engine._valid({"type": "expense", "category": "UPI Payment", "confidence": 1}, "out", by_name, "person") is None
     )  # D73
     assert engine._valid({"type": "income", "category": "Salary", "confidence": 1}, "out", by_name, "business") is None
+
+
+def test_old_review_page_goes_to_the_inbox(env):
+    c, _, _ = env
+    r = c.get("/review", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/inbox?g=category"
+    assert "All to review" not in c.get("/inbox").text

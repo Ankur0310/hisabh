@@ -1,30 +1,25 @@
-"""Review page: transactions needing a decision, grouped by payee + direction, one Save (D34 style)."""
-
-from collections import Counter, defaultdict
-from urllib.parse import quote
+"""What is left of the old Review page: the redirect to the Inbox, the AI run, rules settings, and the
+"+ New category" helpers the Categories page uses."""
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from pfos import settings_store
-from pfos.db.models import Category, Rule, Transaction
+from pfos.db.models import Category, Rule
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
-from pfos.tagging import ai, engine, learned
-from pfos.web.routes.transactions import _apply_setas, setas_options
+from pfos.tagging import ai, engine
 from pfos.web.templating import templates
 
 router = APIRouter()
-MAX_GROUPS = 150
 
 
-def _needs_attention(s):
-    q = select(Transaction).where(
-        Transaction.transfer_group_id.is_(None),
-        or_(Transaction.review_status == "needs_review", Transaction.txn_type == "unclassified"),
-    )
-    return list(s.scalars(q.order_by(Transaction.date.desc())))
+NEW_TYPES = {
+    "new|expense": ("expense", "expense"),
+    "new|income": ("income", "income"),
+    "new|refund": ("refund", "expense"),
+}
 
 
 def _label(s, txn_type, cat_id, cats):
@@ -34,13 +29,6 @@ def _label(s, txn_type, cat_id, cats):
     if cat_id and cat_id in cats:
         return cats[cat_id].full_name if txn_type in ("expense", "income") else f"{tt.label} · {cats[cat_id].full_name}"
     return tt.label
-
-
-NEW_TYPES = {
-    "new|expense": ("expense", "expense"),
-    "new|income": ("income", "income"),
-    "new|refund": ("refund", "expense"),
-}
 
 
 def _new_category(s, value: str, name: str, parent: str):
@@ -82,137 +70,15 @@ def _parents(s):
 
 
 @router.get("/review")
-def review_page(request: Request, msg: str = ""):
-    with session_scope() as s:
-        cats = {c.id: c for c in s.scalars(select(Category))}
-        rows = _needs_attention(s)
-        groups = defaultdict(list)
-        for t in rows:
-            learned.fill_counterparty(t)
-            groups[(t.counterparty_key or f"id{t.id}", t.direction)].append(t)
-        out = []
-        for (key, direction), ts in groups.items():
-            sugg = Counter(t.ai_suggestion.rsplit("|", 1)[0] for t in ts if t.ai_suggestion)
-            best = sugg.most_common(1)[0][0] if sugg else ""
-            conf = (
-                max(
-                    (
-                        float(t.ai_suggestion.rsplit("|", 1)[1])
-                        for t in ts
-                        if t.ai_suggestion and t.ai_suggestion.rsplit("|", 1)[0] == best
-                    ),
-                    default=0,
-                )
-                if best
-                else 0
-            )
-            cur = Counter(f"{t.txn_type}|{t.category_id or ''}" for t in ts).most_common(1)[0][0]
-            ct, cc = cur.split("|")
-            st, sc = best.split("|") if best else ("", "")
-            out.append(
-                dict(
-                    key=key,
-                    dir=direction,
-                    rows=ts,
-                    n=len(ts),
-                    total=sum(t.amount_paise for t in ts),
-                    name=ts[0].counterparty_name or ts[0].raw_narration[:40],
-                    kind=ts[0].counterparty_kind,
-                    first=min(t.date for t in ts),
-                    last=max(t.date for t in ts),
-                    accounts=sorted({t.account.name for t in ts}),
-                    samples=[t.raw_narration for t in ts[:2]],
-                    current=_label(s, ct, int(cc) if cc else None, cats),
-                    suggestion=best,
-                    suggestion_label=_label(s, st, int(sc) if sc else None, cats) if best else "",
-                    conf=conf,
-                    big_person=ts[0].counterparty_kind == "person"
-                    and direction == "out"
-                    and any(t.amount_paise >= 3_000_00 for t in ts),
-                )
-            )
-        out.sort(key=lambda g: (-g["n"], -g["total"]))
-        total_imported = s.query(Transaction).filter(Transaction.import_id.is_not(None)).count()
-        auto = (
-            s.query(Transaction)
-            .filter(
-                Transaction.import_id.is_not(None),
-                Transaction.review_status != "needs_review",
-                Transaction.txn_type != "unclassified",
-            )
-            .count()
-        )
-        n_rules = s.query(Rule).count()
-        return templates.TemplateResponse(
-            request,
-            "review.html",
-            {
-                "active": "/review",
-                "groups": out[:MAX_GROUPS],
-                "more": max(0, len(out) - MAX_GROUPS),
-                "n_rows": len(rows),
-                "n_groups": len(out),
-                "setas": setas_options(s),
-                "msg": msg,
-                "parents": _parents(s),
-                "auto_pct": round(100 * auto / total_imported) if total_imported else None,
-                "n_rules": n_rules,
-                "ai": engine.STATUS,
-                "ai_model": ai.model(),
-                "pending_ai": len(engine._candidates(s)),
-            },
-        )
-
-
-@router.post("/review")
-async def review_save(request: Request):
-    f = await request.form()
-    n = similar = skipped = created = 0
-    with session_scope() as s:
-        idx = sorted({k.split("_", 1)[1] for k in f.keys() if k.startswith("g_")})
-        for i in idx:
-            value, key = f.get(f"g_{i}", ""), f.get(f"k_{i}", "")
-            if not value or "|" not in key:
-                continue
-            if value in NEW_TYPES:
-                before = s.scalar(select(func.count()).select_from(Category))
-                value = _new_category(s, value, f.get(f"nc_{i}", ""), f.get(f"np_{i}", ""))
-                if not value:
-                    skipped += 1
-                    continue
-                created += s.scalar(select(func.count()).select_from(Category)) - before
-            ckey, direction = key.rsplit("|", 1)
-            ids = [int(x) for x in f.get(f"ids_{i}", "").split(",") if x.isdigit()]
-            first = None
-            for tid in ids:
-                t = s.get(Transaction, tid)
-                if not t or t.direction != direction:
-                    continue
-                if value == "keep":
-                    t.review_status, t.tag_source = "reviewed", "owner"
-                    n += 1
-                    first = first or t
-                elif _apply_setas(s, t, value):
-                    n += 1
-                    first = first or t
-                else:
-                    skipped += 1
-            s.flush()
-            if first and f.get(f"r_{i}") == "1":
-                similar += learned.learn(s, first)
-    msg = (
-        (f"Added {created} new categor{'y' if created == 1 else 'ies'}. " if created else "")
-        + f"Saved {n} transaction(s)."
-        + (f" Rules also updated {similar} more." if similar else "")
-        + (f" {skipped} skipped." if skipped else "")
-    )
-    return RedirectResponse(f"/review?msg={quote(msg)}", status_code=303)
+def review_page():
+    """The old "All to review" table: every line on it is now an Inbox question (payees to put in a category)."""
+    return RedirectResponse("/inbox?g=category", status_code=303)
 
 
 @router.post("/review/ai/run")
 def ai_run():
     engine.start_background()
-    return RedirectResponse("/review", status_code=303)
+    return RedirectResponse("/ai", status_code=303)
 
 
 @router.get("/review/ai/status")

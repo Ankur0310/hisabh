@@ -4,7 +4,7 @@
 import json
 from collections import Counter, defaultdict
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from pfos import settings_store
 from pfos.db.models import Account, Category, Transaction
@@ -48,9 +48,14 @@ def _eligible_now(s):
     kinds = {a.id: a for a in s.scalars(select(Account)) if a.kind in KINDS}
     q = select(Transaction).where(
         Transaction.transfer_group_id.is_(None),
-        Transaction.review_status != "reviewed",
         Transaction.account_id.in_(list(kinds)),
-        or_(Transaction.tag_source.is_(None), Transaction.tag_source.notin_(PROTECTED + SYSTEM_TAGS)),
+        or_(  # undecided, or marked checked but still without a category
+            and_(
+                Transaction.review_status != "reviewed",
+                or_(Transaction.tag_source.is_(None), Transaction.tag_source.notin_(PROTECTED + SYSTEM_TAGS)),
+            ),
+            Transaction.txn_type == "unclassified",
+        ),
     )
     from sqlalchemy.orm import selectinload
 

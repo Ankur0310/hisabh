@@ -274,7 +274,7 @@ async def commit(request: Request, batch_id: int):
         onboarding.reach("read")
         return _go("/welcome/read", f"Imported {r['added']} transactions.")
     return _go(
-        "/review" if started else "/import",
+        "/inbox" if started else "/import",
         f"Imported {r['added']} transactions."
         + (f" Linked {linked} transfer pair(s)." if linked else "")
         + (f" Set aside {failed_n} failed payment(s) that came back." if failed_n else "")

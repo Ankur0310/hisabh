@@ -94,7 +94,7 @@
   {% if st.pull.state == 'error' %}<p class="neg small" style="margin: 0">{{ st.pull.error }}</p>{% endif %}
   {% if knows %}
   <div class="ai-knows">
-    <strong>It doesn't start from zero.</strong>
+    <strong>It doesn't start from zero.</strong>{% if knows.auto_pct is not none %} So far <span class="n">{{ knows.auto_pct }}%</span> of your imported lines were sorted without asking you.{% endif %}
     <ol>
       <li><span class="n">{{ knows.builtin }}</span> built-in rules sort well-known merchants, salary, card bills and SIPs before the AI is asked.</li>
       <li><span class="n">{{ knows.rules }}</span> payee rule{{ 's' if knows.rules != 1 }} from your own answers sort{{ 's' if knows.rules == 1 }} those payees the same way every time.</li>

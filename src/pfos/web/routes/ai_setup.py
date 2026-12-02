@@ -25,14 +25,30 @@ def knowledge() -> dict:
     """What the AI starts with on this computer: rules first, then examples (see tagging.starter)."""
     from sqlalchemy import func, select
 
-    from pfos.db.models import Rule
+    from pfos.db.models import Rule, Transaction
     from pfos.tagging import ai, builtin_rules, starter
 
     with session_scope() as s:
         _, exp, inc = engine._cat_maps(s)
         own = len(engine._examples(s, {c.id: c for c in s.scalars(select(Category))}))
         rules = s.scalar(select(func.count()).select_from(Rule).where(Rule.is_enabled.is_(True))) or 0
+        imported = (
+            s.scalar(select(func.count()).select_from(Transaction).where(Transaction.import_id.is_not(None))) or 0
+        )
+        auto = (
+            s.scalar(
+                select(func.count())
+                .select_from(Transaction)
+                .where(
+                    Transaction.import_id.is_not(None),
+                    Transaction.review_status != "needs_review",
+                    Transaction.txn_type != "unclassified",
+                )
+            )
+            or 0
+        )
     return {
+        "auto_pct": round(100 * auto / imported) if imported else None,
         "builtin": len(builtin_rules.RULES) + len(builtin_rules.CARD_RULES),
         "common": len(starter.examples(set(exp) | set(inc))),
         "own": own,
