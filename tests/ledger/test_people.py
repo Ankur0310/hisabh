@@ -164,7 +164,7 @@ def test_people_questions_join_or_keep_apart_and_the_inbox_stays_on_them(logged_
     n0 = page.count('class="pick')
     keys = re.findall(r'name="keys" value="([^"]+)"', page)
     assert len(keys) >= 2
-    r = logged_in.post("/people/answer", data={"keys": keys, "answer": "different"} | {f"name_{k}": "" for k in keys})
+    r = logged_in.post("/people/answer", data={"all": keys, "keys": keys, "answer": "different"})
     assert "different people" in r.text
     after = logged_in.get("/inbox").text  # back from an answer: still on the people questions
     assert re.search(r'class="kind-card on" href="/inbox\?g=person"', after) or n0 == 1
@@ -184,8 +184,41 @@ def test_join_two_people_from_the_inbox(logged_in):
         before = len(people.active_people(s))
     page = logged_in.get("/inbox?g=person").text
     keys = re.findall(r'name="keys" value="([^"]+)"', page)
-    r = logged_in.post("/people/answer", data={"keys": keys, "answer": "same", f"name_{keys[0]}": "Rahul Kumar"})
-    assert "Joined into one person" in r.text
+    r = logged_in.post("/people/answer", data={"all": keys, "keys": keys, "answer": "same", "name": "Rahul Kumar"})
+    assert "into one person (Rahul Kumar)" in r.text
     with session_scope() as s:
         assert len(people.active_people(s)) == before - (len(keys) - 1)
         assert s.scalar(select(PersonRow).where(PersonRow.key == keys[0])).name == "Rahul Kumar"
+
+
+def test_look_alike_names_are_one_question_and_join_under_one_name(logged_in):
+    import re
+
+    from pfos.db.session import session_scope
+
+    with session_scope() as s:
+        a = Account(name="Bank", kind="bank", source_parser="generic_bank", opening_date=date(2026, 1, 1))
+        s.add(a)
+        s.flush()
+        for i, (name, upi) in enumerate(
+            [("RITESH", "9000000001@okaxis"), ("RITESHA", "9000000002@okaxis"), ("RITESH S", "9000000003@ybl"),
+             ("MOHAN", "9000000004@ybl")]
+        ):  # fmt: skip
+            s.add(Transaction(account_id=a.id, date=date(2026, 2, 1 + i), amount_paise=5000_00, direction="out",
+                              txn_type="lent", raw_narration=f"UPI/DR/{i}/{name}/HDFC/{upi}/UPI",
+                              counterparty_key=name.replace(" ", ""), counterparty_name=name.title()))  # fmt: skip
+    with session_scope() as s:
+        v0.convert(s)
+        qs = [q for q in people.questions(s) if q.kind == "same?"]
+        assert len(qs) == 1 and {p.name for p in qs[0].people} == {"Ritesh", "Ritesha", "Ritesh S"}
+    page = logged_in.get("/inbox?g=person").text
+    assert "3 names look alike" in page and "Join the ticked ones" in page and page.count('name="name"') == 1
+    keys = re.findall(r'name="all" value="([^"]+)"', page)
+    ritesha = next(k for k in keys if k.endswith("ritesha"))
+    ticked = [k for k in keys if k != ritesha]  # Ritesha is someone else
+    r = logged_in.post("/people/answer", data={"all": keys, "keys": ticked, "answer": "same", "name": "Ritesh S"})
+    assert "Joined 2 names into one person (Ritesh S)" in r.text
+    with session_scope() as s:
+        names = sorted(p.name for p in people.active_people(s))
+        assert "Ritesh S" in names and "Ritesha" in names and "Mohan" in names and len(names) == 3
+        assert not [q for q in people.questions(s) if q.kind == "same?"]  # nothing left to ask

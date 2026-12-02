@@ -185,6 +185,16 @@ def questions(s: Session) -> list[Question]:
     names: dict[int, set[str]] = defaultdict(set)
     for a in s.scalars(select(PersonAliasRow).where(PersonAliasRow.kind == "name")):
         names[a.person_id].add(a.value)
+    # names that look alike, grouped: "Ritesh", "Ritesha" and "Ritesh S" are ONE question, not three pairs
+    parent = {p.id: p.id for p in people}
+
+    def root(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    linked: set[int] = set()
     for i, p in enumerate(people):
         for q in people[i + 1 :]:
             if _known("different", p.key, q.key):
@@ -192,7 +202,19 @@ def questions(s: Session) -> list[Question]:
             pn = names[p.id] | {p.name}
             qn = names[q.id] | {q.name}
             if any(similar(x, y) for x in pn for y in qn):
-                qs.append(Question("same?", [p, q], f'"{p.name}" and "{q.name}" look alike. Same person?'))
+                parent[root(p.id)] = root(q.id)
+                linked.update((p.id, q.id))
+    groups: dict[int, list[PersonRow]] = defaultdict(list)
+    for p in people:
+        if p.id in linked:
+            groups[root(p.id)].append(p)
+    for members in sorted(groups.values(), key=lambda g: g[0].name.lower()):
+        members.sort(key=lambda p: (-len(p.name), p.name.lower()))  # the most complete name first
+        if len(members) == 2:
+            why = f'"{members[0].name}" and "{members[1].name}" look alike. Same person?'
+        else:
+            why = f"{len(members)} names look alike: {', '.join(p.name for p in members)}. Same person?"
+        qs.append(Question("same?", members, why))
     return qs
 
 

@@ -50,7 +50,7 @@ ABOUT = {
     "people": "Who someone is to you sorts all their payments",
     "waiting": "The other side of a transfer or payment",
     "share": "A friend's payment: their part of a bill?",
-    "person": "Two names that may be one person",
+    "person": "Names that may be one person: join them in one step",
     "category": "Shops and payees to put in a category",
 }
 
@@ -185,7 +185,9 @@ def collect(
                 id="p" + _h(q.kind, *keys),
                 kind="person",
                 group=GROUPS["person"],
-                title=" and ".join(p.name for p in q.people[:2]) + ("…" if len(q.people) > 2 else ""),
+                title=" and ".join(p.name for p in q.people)
+                if len(q.people) == 2
+                else f"{q.people[0].name} + {len(q.people) - 1} more",
                 amount_paise=0,
                 sub="Same person?" if q.kind == "same?" else "Who is who?",
                 data=q,

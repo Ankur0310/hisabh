@@ -122,19 +122,20 @@
       <form method="post" action="/people/answer" class="stack" id="answer">
         {% for p in q.people %}
         <div class="subcard">
-          <input type="hidden" name="keys" value="{{ p.key }}">
-          <label class="muted small">Name{% if q.people|length > 1 %} {{ loop.index }}{% endif %} <span class="sr">for {{ p.name }}</span>
-            <input name="name_{{ p.key }}" value="{{ p.name }}" style="margin-top: 4px; max-width: 320px"></label>
+          <input type="hidden" name="all" value="{{ p.key }}">
+          <label class="checkbox"><input type="checkbox" name="keys" value="{{ p.key }}" checked> <strong>{{ p.name }}</strong></label>
           {% if lines.get(p.key) %}
           <div class="boxed" style="margin-top: 10px"><table class="table small"><tbody>
-            {% for day, side, amt, text in lines[p.key][:12] %}<tr><td class="nowrap">{{ day.strftime('%d %b %Y') }}</td><td class="muted">{{ side }}</td><td class="mono">{{ text }}</td><td class="num">{{ amount(amt) }}</td></tr>{% endfor %}
-          </tbody></table></div>{% endif %}
+            {% for day, side, amt, text in lines[p.key][:8] %}<tr><td class="nowrap">{{ day.strftime('%d %b %Y') }}</td><td class="muted">{{ side }}</td><td class="mono">{{ text }}</td><td class="num">{{ amount(amt) }}</td></tr>{% endfor %}
+          </tbody></table>{% if lines[p.key]|length > 8 %}<p class="muted small" style="margin: 6px 12px">and {{ lines[p.key]|length - 8 }} more</p>{% endif %}</div>{% endif %}
         </div>
         {% endfor %}
-        <p class="muted small" style="margin: 0">Change a name if you like; it is saved with your answer. Joining keeps the first name and puts all their lines and balances together.</p>
+        <label>Name for the joined person
+          <input name="name" value="{{ q.people[0].name }}" style="margin-top: 4px; max-width: 360px"></label>
+        <p class="muted small" style="margin: 0">Joining puts the ticked names into one person, with all their lines and balances, under this name. Untick anyone who is someone else.</p>
         <div class="row-gap">
-          <button type="submit" name="answer" value="same" class="primary" id="yes">Yes, the same person: join them</button>
-          <button type="submit" name="answer" value="different">No, different people</button>
+          <button type="submit" name="answer" value="same" class="primary" id="yes">{{ 'Yes, the same person: join them' if q.people|length == 2 else 'Join the ticked ones' }}</button>
+          <button type="submit" name="answer" value="different">{{ 'No, different people' if q.people|length == 2 else "They're all different people" }}</button>
         </div>
       </form>
 

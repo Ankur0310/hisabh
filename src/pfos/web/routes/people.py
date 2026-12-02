@@ -55,29 +55,32 @@ def same(keep: Annotated[str, Form()], drop: Annotated[str, Form()], back: Annot
 
 @router.post("/people/answer")
 async def answer(request: Request):
-    """One answer for a "same person?" or "who is who?" question: join them, or keep them apart. Names typed
-    on the card are saved with it."""
+    """One answer for a "same person?" or "who is who?" card: join the ticked names into one person (under the
+    one name typed), noting the unticked ones as someone else; or keep everyone apart."""
     f = await request.form()
-    keys = [str(k) for k in f.getlist("keys") if k]
-    if len(keys) < 2:
+    everyone = [str(k) for k in f.getlist("all") if k]
+    ticked = [str(k) for k in f.getlist("keys") if k and str(k) in everyone]
+    name = str(f.get("name", "")).strip()
+    if len(everyone) < 2:
         return _back("Nothing to answer.", "/inbox")
     with session_scope() as s:
         if f.get("answer") == "same":
-            name = str(f.get(f"name_{keys[0]}", "")).strip()
-            moved = sum(people.merge(s, keys[0], k) for k in keys[1:])
+            if len(ticked) < 2:
+                return _back("Tick at least two names to join.", "/inbox")
+            keep = ticked[0]
+            moved = sum(people.merge(s, keep, k) for k in ticked[1:])
             if name:
-                people.rename(s, keys[0], name)
+                people.rename(s, keep, name)
+            for k in everyone:
+                if k not in ticked:
+                    people.mark_different(s, keep, k)
             people.rebuild_obligations(s)
-            msg = f"Joined into one person: {moved} line(s) moved. You won't be asked about them again."
+            msg = f"Joined {len(ticked)} names into one person{f' ({name})' if name else ''}: {moved} line(s) moved."
         else:
-            for k in keys:
-                typed = str(f.get(f"name_{k}", "")).strip()
-                if typed:
-                    people.rename(s, k, typed)  # also notes the person as named
-                else:
-                    people._decide(s, "named", k)
-            for i, a in enumerate(keys):
-                for b in keys[i + 1 :]:
+            for k in everyone:
+                people._decide(s, "named", k)
+            for i, a in enumerate(everyone):
+                for b in everyone[i + 1 :]:
                     people.mark_different(s, a, b)
             msg = "Kept as different people. You won't be asked again."
     return _back(msg, "/inbox")
