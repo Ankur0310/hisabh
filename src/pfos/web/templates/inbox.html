@@ -80,23 +80,41 @@
       </form>
 
     {% elif it.kind == 'share' %}{% set u = it.data %}{% set best = it.extra.best %}
-      <div><span class="kind">Share of a bill?</span>
-        <h2>{{ u.person_name }} sent you {{ u.amount_paise|inr0 }} on {{ u.date.strftime('%d %b') }}. Is it their share of a bill?</h2></div>
+      {% macro share_label(b) -%}
+        {%- if b.mine < 0 -%}Paying you back: you paid them {{ b.mine_paise|inr0 }} on {{ b.date.strftime('%d %b') }} ({{ b.category }})
+        {%- elif b.mine > 0 -%}They lent it to you: you paid them {{ b.mine_paise|inr0 }} back on {{ b.date.strftime('%d %b') }} ({{ b.category }})
+        {%- else -%}Their share of {{ b.name }}, {{ b.date.strftime('%d %b') }}, {{ b.total_paise|inr0 }} ({{ b.category }}){% if b.ways %}, split {{ b.ways }} ways{% endif %}
+        {%- endif %}
+      {%- endmacro %}
+      <div><span class="kind">Money from a friend</span>
+        <h2>{{ u.person_name }} sent you {{ u.amount_paise|inr0 }} on {{ u.date.strftime('%d %b %Y') }}. What was it for?</h2></div>
       <div class="boxed"><table class="table small"><tbody><tr><td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td></tr></tbody></table></div>
       <form method="post" action="/people/shares" class="stack" id="answer">
         <input type="hidden" name="next" value="/inbox"><input type="hidden" name="entry_id" value="{{ u.entry_id }}">
         {% if best %}
         <div class="guess">
-          <div><div class="muted small">Best guess</div><div>{{ best.text }} on {{ best.date.strftime('%d %b') }} was {{ best.total_paise|inr0 }}, paid from {{ best.paid_from }}. Split {{ best.ways }} ways, that is about {{ (best.total_paise // best.ways)|inr0 }} each.</div></div>
-          <div><button type="submit" name="choice" value="bill:{{ best.entry_id }}" class="primary" id="yes">Yes, their share of this bill</button></div>
+          <div><div class="muted small">Best guess</div><div>{{ share_label(best) }}.</div></div>
+          <div><button type="submit" name="choice" value="bill:{{ best.entry_id }}" class="primary" id="yes">Yes, that's it</button></div>
         </div>
         {% endif %}
+        {% set own = it.extra.bills|selectattr('mine')|rejectattr('entry_id', 'equalto', best.entry_id if best else 0)|list %}
+        {% set strong = it.extra.bills|rejectattr('mine')|selectattr('strong')|rejectattr('entry_id', 'equalto', best.entry_id if best else 0)|list %}
+        {% set weak = it.extra.bills|rejectattr('mine')|rejectattr('strong')|list %}
         <fieldset class="stack" style="gap: 8px"><legend>{{ 'Or another answer' if best else 'Pick an answer' }}</legend>
-          {% for b in it.extra.bills if not best or b.entry_id != best.entry_id %}
-            <label class="checkbox"><input type="radio" name="choice" value="bill:{{ b.entry_id }}"> Share of {{ b.text }}, {{ b.date.strftime('%d %b') }}, {{ b.total_paise|inr0 }} ({{ b.category }}){% if b.ways %}, split {{ b.ways }} ways{% endif %}</label>
+          {% for b in own + strong %}
+            <label class="checkbox"><input type="radio" name="choice" value="bill:{{ b.entry_id }}"> {{ share_label(b) }}</label>
           {% endfor %}
-          <label class="checkbox"><input type="radio" name="choice" value="before_history"> Not a share: paying back a loan from before my statements</label>
-          <label class="checkbox"><input type="radio" name="choice" value="income"> Not a share: a gift or other income</label>
+          <label class="checkbox"><input type="radio" name="choice" value="income"> A gift or other income</label>
+          <label class="checkbox"><input type="radio" name="choice" value="before_history"> Paying back a loan from before my statements</label>
+          {% if weak %}
+          <details><summary class="muted small">Their share of another bill I paid (no clear match)</summary>
+            <div class="stack" style="gap: 8px; margin-top: 8px">
+            {% for b in weak %}
+              <label class="checkbox"><input type="radio" name="choice" value="bill:{{ b.entry_id }}"> {{ share_label(b) }}</label>
+            {% endfor %}
+            </div>
+          </details>
+          {% endif %}
           <div><button type="submit" {% if not best %}id="yes" class="primary"{% endif %}>Save answer</button></div>
         </fieldset>
       </form>

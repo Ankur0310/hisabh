@@ -173,3 +173,73 @@ def test_paying_back_months_later_still_asks(db):
     with db.session_scope() as s:
         [u] = shares.unexplained(s)
         assert u.amount_paise == 1000_00
+
+
+def _spent_on_rahul(day, fp="lunch"):
+
+    return dict(
+        date=day,
+        amount_paise=1000_00,
+        direction="out",
+        txn_type="expense",  # tagged as my spending, though it went to Rahul
+        category_id=None,
+        counterparty_key="RAHULK",
+        counterparty_name="Rahul K",
+        fingerprint=fp,
+        raw_narration="UPI/DR/5/RAHUL K/SBIN/rahulk01/x",
+    )
+
+
+def test_my_own_payment_to_the_friend_comes_first_and_settles_it(db):
+    from pfos.db.models import Category
+
+    with db.session_scope() as s:
+        cat = s.query(Category).filter_by(name="Restaurants", kind="expense").one().id
+    with_lines(db, [{**_spent_on_rahul(date(2026, 10, 20)), "category_id": cat}])
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        bills = shares.suggestions(s, u)
+        best = shares.best_guess(bills)
+        assert best is not None and best.mine == -1 and best.mine_paise == 1000_00
+        shares.answer(s, u, "share", best)
+    with db.session_scope() as s:
+        assert shares.unexplained(s) == []
+        rahul = people.resolve(s, "", "rahulk01")
+        assert store.account_balances(s).get(f"Assets:Receivable:{rahul.key}", 0) == 0
+        assert all(p.ok for p in v0.parity(s)) and store.unbalanced_entries(s) == []
+
+
+def test_payback_answer_is_replayed_by_the_converter(db):
+    from pfos.db.ledger_tables import ShareAnswerRow
+    from pfos.db.models import Category
+
+    with db.session_scope() as s:
+        cat = s.query(Category).filter_by(name="Restaurants", kind="expense").one().id
+        s.add(ShareAnswerRow(payment_fp="pay", kind="payback", bill_fp="lunch", amount_paise=1000_00))
+    with_lines(db, [{**_spent_on_rahul(date(2026, 10, 20)), "category_id": cat}])
+    with db.session_scope() as s:
+        assert shares.unexplained(s) == []
+        assert all(p.ok for p in v0.parity(s)) and store.unbalanced_entries(s) == []
+
+
+def test_rent_is_never_a_clear_bill_match(db):
+    from pfos.db.models import Category
+
+    with db.session_scope() as s:
+        rent = s.query(Category).filter_by(name="Rent & Housing", kind="expense").one().id
+    rent_row = dict(
+        date=date(2026, 11, 6),
+        amount_paise=2000_00,
+        direction="out",
+        txn_type="expense",
+        category_id=rent,
+        fingerprint="rent",
+        raw_narration="UPI/DR/6/LANDLORD CO/YESB/landlord/x",
+    )
+    with_lines(db, [rent_row])
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        bills = shares.suggestions(s, u)
+        rent_bill = next(b for b in bills if b.text.startswith("UPI/DR/6"))
+        assert rent_bill.ways == 2 and not rent_bill.strong
+        assert shares.best_guess(bills).text.startswith("UPI/DR/1/TOIT")  # the dinner, split 3 ways

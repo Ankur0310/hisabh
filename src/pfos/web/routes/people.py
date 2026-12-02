@@ -132,7 +132,10 @@ def shares_answer(
             if bill is None:
                 return RedirectResponse(base + "?msg=" + quote("That bill is no longer a match."), status_code=303)
             shares.answer(s, u, "share", bill)
-            msg = f"Saved: {u.person_name}'s share of the {bill.date.strftime('%d %b')} bill. Your spend on it went down by the same amount."
+            if bill.mine:
+                msg = f"Saved: money between you and {u.person_name}, settled by your {bill.date.strftime('%d %b')} payment."
+            else:
+                msg = f"Saved: {u.person_name}'s share of the {bill.date.strftime('%d %b')} bill. Your spend on it went down by the same amount."
         else:
             shares.answer(s, u, choice)
             msg = "Saved: " + (

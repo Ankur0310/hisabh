@@ -159,12 +159,15 @@ def collect(
             )
         )
     open_shares = shares.unexplained(s)
-    share_ctx = (  # the bills they could belong to, read once for the whole list, not once per question
-        shares.context(s, min(u.date for u in open_shares) - timedelta(days=shares.WINDOW_DAYS)) if open_shares else []
+    share_ctx = (  # my payments they could belong to, read once for the whole list, not once per question
+        shares.context(s, min(u.date for u in open_shares) - timedelta(days=people.PAID_BACK_DAYS))
+        if open_shares
+        else []
     )
+    share_to = shares.payees(s, share_ctx) if open_shares else {}
     for u in open_shares:
-        bills = shares.suggestions(s, u, ctx=share_ctx)
-        best = next((b for b in bills if b.ways), None)
+        bills = shares.suggestions(s, u, ctx=share_ctx, to=share_to)
+        best = shares.best_guess(bills)
         items.append(
             Item(
                 id=f"s{u.entry_id}",
@@ -172,8 +175,7 @@ def collect(
                 group=GROUPS["share"],
                 title=u.person_name,
                 amount_paise=u.amount_paise,
-                sub=u.date.strftime("%d %b %Y")
-                + (f", fits a bill split {best.ways} ways" if best else ", no matching bill"),
+                sub=u.date.strftime("%d %b %Y") + ", " + _share_hint(best, bills),
                 data=u,
                 extra={"bills": bills, "best": best},
             )
@@ -212,6 +214,17 @@ def collect(
     items.sort(key=lambda i: (-top[i.group], i.group, -abs(i.amount_paise)))
     _remember(len(items))
     return items
+
+
+def _share_hint(best: shares.Bill | None, bills: list[shares.Bill]) -> str:
+    """One line for the list: the strongest evidence for a friend's payment, or that there is none."""
+    if best is not None and best.mine:
+        return f"you paid them the same {'before' if best.mine < 0 else 'after'}"
+    if best is not None:
+        return f"fits a bill split {best.ways} ways"
+    if any(b.mine for b in bills):
+        return "you paid them other amounts around then"
+    return "no clear match"
 
 
 def find(s: Session, items: list[Item], entry: int = 0, txn: int = 0, person: str = "") -> Item | None:

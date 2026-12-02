@@ -25,8 +25,8 @@
       <tbody>
       {% for b in it.bills %}
         <tr>
-          <td><input type="radio" name="choice" value="bill:{{ b.entry_id }}" {% if loop.first and b.ways %}checked{% endif %}></td>
-          <td class="mono">{{ b.text }}</td>
+          <td><input type="radio" name="choice" value="bill:{{ b.entry_id }}" {% if loop.first and b.strong %}checked{% endif %}></td>
+          <td>{% if b.mine %}<strong>Your payment to them</strong> ({{ "before" if b.mine < 0 else "after" }}): {% endif %}{{ b.name }}</td>
           <td class="nowrap">{{ b.date.strftime('%d %b') }}</td>
           <td>{{ b.paid_from }}</td>
           <td class="num">{{ b.total_paise|inr }}</td>
@@ -34,7 +34,7 @@
           <td class="muted">{% if b.ways %}÷{{ b.ways }}{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td></td><td colspan="6" class="muted">No bill of yours in the 14 days before fits.</td></tr>
+        <tr><td></td><td colspan="6" class="muted">No payment of yours to them, or bill in the 14 days before, fits.</td></tr>
       {% endfor %}
         <tr><td><input type="radio" name="choice" value="before_history"></td><td colspan="6">Not a share: they were paying back a loan from before my statements start</td></tr>
         <tr><td><input type="radio" name="choice" value="income"></td><td colspan="6">Not a share: a gift / other income</td></tr>
