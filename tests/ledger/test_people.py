@@ -83,10 +83,10 @@ def test_people_balances_and_who_owes_what(db):
         assert v[sharma.key].owes_me == 5000_00 and v[singh.key].owes_me == 0
         assert all(p.ok for p in v0.parity(s)) and store.unbalanced_entries(s) == []
         assert rep.obligations == {
-            "open": 3,
+            "open": 4,
             "settled": 1,
             "repaid_more_than_recorded": 1,
-        }  # Rahul Kumar: repaid, no lending under that UPI
+        }  # Rahul Kumar: repaid, no lending under that UPI, so it stays open as money I may owe back
 
 
 def test_questions_name_shared_and_ask_about_similar(db):

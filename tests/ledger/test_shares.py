@@ -57,12 +57,15 @@ def seed(s):
     )
 
 
-def with_lines(db):
-    """Convert, giving the rows statement lines (fingerprints) like real imports."""
+def with_lines(db, extra=()):
+    """Convert, giving the rows statement lines (fingerprints) like real imports. extra: more rows (kwargs)."""
     from pfos.db.models import ImportBatch, ImportFile
 
     with db.session_scope() as s:
         seed(s)
+        sbi = s.query(Account).one()
+        for kw in extra:
+            s.add(Transaction(account_id=sbi.id, **kw))
         b = ImportBatch(mode="initial", status="committed")
         s.add(b)
         s.flush()
@@ -141,3 +144,32 @@ def test_shares_page(logged_in):
         "/people/shares", data={"entry_id": u.entry_id, "choice": f"bill:{bill.entry_id}"}, follow_redirects=True
     )
     assert "share of the 05 Nov bill" in r.text and "Every payment from a friend is explained" in r.text
+
+
+def _paid_rahul(day, fp="back"):
+    return dict(
+        date=day,
+        amount_paise=1000_00,
+        direction="out",
+        txn_type="lent",  # the old app's guess: a new loan
+        counterparty_key="RAHULK",
+        counterparty_name="Rahul K",
+        fingerprint=fp,
+        raw_narration="UPI/DR/4/RAHUL K/SBIN/rahulk01/x",
+    )
+
+
+def test_friend_paid_first_and_i_paid_back_soon_is_not_asked(db):
+    with_lines(db, [_paid_rahul(date(2026, 11, 20))])
+    with db.session_scope() as s:
+        assert shares.unexplained(s) == []  # my payment settles his: he lent it, I returned it
+        rahul = people.resolve(s, "", "rahulk01")
+        v = {x.person.key: x for x in people.views(s)}[rahul.key]
+        assert v.open_items == 0
+
+
+def test_paying_back_months_later_still_asks(db):
+    with_lines(db, [_paid_rahul(date(2027, 4, 1))])
+    with db.session_scope() as s:
+        [u] = shares.unexplained(s)
+        assert u.amount_paise == 1000_00

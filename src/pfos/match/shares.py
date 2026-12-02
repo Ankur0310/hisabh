@@ -113,15 +113,26 @@ def unexplained(s: Session) -> list[Unexplained]:
         for eid, amt in s.execute(q).tuples():
             if eid not in live:
                 continue
-            covered = s.scalar(
+            covered = s.scalar(  # it paid back what they owed me
                 select(func.coalesce(func.sum(SettlementRow.amount_paise), 0))
                 .join(ObligationRow, ObligationRow.id == SettlementRow.obligation_id)
                 .where(SettlementRow.entry_id == eid, ObligationRow.person_id == p.id)
             )
-            left = -amt - int(covered or 0)
+            e = s.get(EntryRow, eid)
+            assert e is not None
+            returned = s.scalar(  # they paid first and I paid them back soon after: they lent it to me
+                select(func.coalesce(func.sum(SettlementRow.amount_paise), 0))
+                .join(ObligationRow, ObligationRow.id == SettlementRow.obligation_id)
+                .join(EntryRow, EntryRow.id == SettlementRow.entry_id)
+                .where(
+                    ObligationRow.source_entry_id == eid,
+                    ObligationRow.person_id == p.id,
+                    ObligationRow.direction == "i_owe",
+                    EntryRow.date <= e.date + timedelta(days=people.PAID_BACK_DAYS),
+                )
+            )
+            left = -amt - int(covered or 0) - int(returned or 0)
             if left > 0:
-                e = s.get(EntryRow, eid)
-                assert e is not None
                 out.append(Unexplained(eid, p.key, p.name, e.date, left, e.description, _fp(s, e)))
     return sorted(out, key=lambda u: u.date, reverse=True)
 

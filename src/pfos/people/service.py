@@ -317,60 +317,73 @@ def views(s: Session) -> list[PersonView]:
     return sorted(out, key=lambda v: -(abs(v.owes_me) + abs(v.i_owe)))
 
 
+PAID_BACK_DAYS = 90  # a friend's extra payment, returned by me this soon after, was them lending it to me
+
+
 def rebuild_obligations(s: Session) -> dict[str, int]:
-    """Who owes what, from the ledger: each lending line opens an obligation, repayments clear them oldest first."""
+    """Who owes what, from the ledger, as one running balance per person in both directions.
+
+    Money to a person first clears what I owe them, and only the rest makes them owe me; money from a person
+    first clears what they owe me, and only the rest makes me owe them. So when a friend pays first and I pay
+    them back later, the later payment settles their payment instead of looking like a new loan. Whatever a
+    payment opens beyond what the books recorded (more back than was lent) is kind "overpayment".
+    """
     s.execute(delete(SettlementRow))
     s.execute(delete(ObligationRow))
     live = store.live_entry_ids(s)
     out = {"open": 0, "settled": 0, "repaid_more_than_recorded": 0}
     next_id = 1
     for p in active_people(s):
-        for code, direction in (
-            (receivable_code(p.key), Direction.THEY_OWE_ME),
-            (payable_code(p.key), Direction.I_OWE),
-        ):
-            acct = store.get_account(s, code)
-            if acct is None:
+        rcv, pay = (store.get_account(s, c) for c in (receivable_code(p.key), payable_code(p.key)))
+        ids = [a.id for a in (rcv, pay) if a is not None]
+        if not ids:
+            continue
+        q = (
+            select(EntryRow.id, EntryRow.date, PostingRow.amount_paise, PostingRow.account_id)
+            .join(PostingRow, PostingRow.entry_id == EntryRow.id)
+            .where(PostingRow.account_id.in_(ids))
+            .order_by(EntryRow.date, EntryRow.id)
+        )
+        obs: list[Obligation] = []
+        rows: dict[int, ObligationRow] = {}
+        for eid, day, amt, acct in s.execute(q).tuples():
+            if eid not in live or not amt:
                 continue
-            q = (
-                select(EntryRow.id, EntryRow.date, PostingRow.amount_paise)
-                .join(PostingRow, PostingRow.entry_id == EntryRow.id)
-                .where(PostingRow.account_id == acct.id)
-                .order_by(EntryRow.date, EntryRow.id)
+            # amt > 0: money went to them (on either account); amt < 0: money came from them
+            clears, opens = (
+                (Direction.I_OWE, Direction.THEY_OWE_ME) if amt > 0 else (Direction.THEY_OWE_ME, Direction.I_OWE)
             )
-            obs: list[Obligation] = []
-            rows: dict[int, ObligationRow] = {}
-            for eid, day, amt in s.execute(q).tuples():
-                if eid not in live:
-                    continue
-                opens = amt > 0 if direction is Direction.THEY_OWE_ME else amt < 0
-                if opens:
-                    o = Obligation(next_id, p.key, direction, ObligationKind.LOAN, abs(amt), day)
-                    next_id += 1
-                    obs.append(o)
-                    row = ObligationRow(
-                        person_id=p.id,
-                        direction=direction.value,
-                        kind="loan",
-                        amount_paise=abs(amt),
-                        opened_on=day,
-                        source_entry_id=eid,
-                    )
-                    s.add(row)
-                    s.flush()
-                    rows[o.id] = row
-                else:
-                    r = apply_payment(obs, p.key, abs(amt), direction)
-                    for al in r.allocations:
-                        s.add(
-                            SettlementRow(
-                                obligation_id=rows[al.obligation_id].id, entry_id=eid, amount_paise=al.amount_paise
-                            )
-                        )
-                    if r.overpayment_paise:
-                        out["repaid_more_than_recorded"] += 1
-            for o in obs:
-                rows[o.id].status = o.status.value
-                out["open" if o.outstanding_paise else "settled"] += 1
+            # an overpayment nobody returned within PAID_BACK_DAYS is a question (share? gift?), not a debt to clear
+            fresh = [
+                o for o in obs if o.kind is not ObligationKind.OVERPAYMENT or (day - o.opened_on).days <= PAID_BACK_DAYS
+            ]
+            r = apply_payment(fresh, p.key, abs(amt), clears)
+            for al in r.allocations:
+                s.add(
+                    SettlementRow(obligation_id=rows[al.obligation_id].id, entry_id=eid, amount_paise=al.amount_paise)
+                )
+            if not r.overpayment_paise:
+                continue
+            natural = (acct == (rcv.id if rcv else -1)) == (opens is Direction.THEY_OWE_ME)  # lending, or borrowing
+            kind = ObligationKind.LOAN if natural else ObligationKind.OVERPAYMENT
+            if not natural:
+                out["repaid_more_than_recorded"] += 1
+            o = Obligation(next_id, p.key, opens, kind, r.overpayment_paise, day)
+            next_id += 1
+            obs.append(o)
+            row = ObligationRow(
+                person_id=p.id,
+                direction=opens.value,
+                kind=kind.value,
+                amount_paise=r.overpayment_paise,
+                opened_on=day,
+                source_entry_id=eid,
+            )
+            s.add(row)
+            s.flush()
+            rows[o.id] = row
+        for o in obs:
+            rows[o.id].status = o.status.value
+            out["open" if o.outstanding_paise else "settled"] += 1
     s.flush()
     return out
