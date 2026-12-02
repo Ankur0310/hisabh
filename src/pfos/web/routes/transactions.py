@@ -343,7 +343,9 @@ def _back(nxt, msg):
 @router.post("/{txn_id}/edit")
 async def save_txn(request: Request, txn_id: int):
     inp = None
-    nxt = (await request.form()).get("next", "")
+    form = await request.form()
+    nxt = form.get("next", "")
+    only_this = form.get("scope") == "line"  # "only this line, or every line from this payee?" (default: the rule)
     try:
         inp = await _read(request)
         with session_scope() as s:
@@ -360,7 +362,11 @@ async def save_txn(request: Request, txn_id: int):
                     learned.fill_counterparty(r)
             s.flush()
             for r in rows:
-                if r.import_id:
+                if r.import_id and only_this:
+                    from pfos.parakh.record import record_answer
+
+                    record_answer(s, r, "L8", "owner", "Your answer (this line only)", 1.0)
+                elif r.import_id:
                     similar += learned.learn(s, r)
     except (forms.FormError, svc.ValidationError) as e:
         with session_scope() as s:

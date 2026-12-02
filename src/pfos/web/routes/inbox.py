@@ -23,8 +23,21 @@ router = APIRouter()
 
 def queue(s) -> list[inbox.Item]:
     skipped = train.skipped()
-    cats = [g for g in train.groups(s) if g["gid"] not in skipped]
-    return inbox.collect(s, cats, l5_recurring.cards(s))
+    series = l5_recurring.cards(s)
+    in_series = {i for sr in series for i in sr.ids}
+    cats = []
+    for g in train.groups(s):  # a line in a series is asked about on the series card, not again here
+        if g["gid"] in skipped:
+            continue
+        if in_series & set(g["ids"]):
+            keep = [r for r in g["rows"] if r["id"] not in in_series]
+            if not keep:
+                continue
+            g = {**g, "rows": keep, "ids": [r["id"] for r in keep], "count": len(keep),
+                 "total": sum(r["amount"] for r in keep)}  # fmt: skip
+        cats.append(g)
+    people_cards, cats = inbox.person_cards(cats)
+    return inbox.collect(s, cats, series, people_cards)
 
 
 @router.get("/inbox")
@@ -57,6 +70,7 @@ def inbox_page(request: Request, q: str = "", msg: str = ""):
                 if cur is not None and cur.kind == "person"
                 else {},
                 "msg": msg,
+                "person_choices": inbox.PERSON_CHOICES,
                 "ai_setup": ai_setup,
                 "run": dict(engine.STATUS),
             },
@@ -100,4 +114,57 @@ async def series_answer(request: Request):
         n, more = l5_recurring.save_answer(s, sr, value, remember=f.get("remember") == "1", key=key)
     inbox.forget()
     msg = f"Saved for {n} payment{'s' if n != 1 else ''}." + (f" The rule also sorted {more} more." if more else "")
+    return RedirectResponse("/inbox?msg=" + quote(msg), status_code=303)
+
+
+@router.post("/inbox/person")
+async def person_answer(request: Request):
+    """A person card: who this person is to you decides every line with them, both ways."""
+    from sqlalchemy import select
+
+    from pfos.db.models import Transaction
+    from pfos.parakh.record import record_answer
+    from pfos.tagging.learned import PROTECTED, learn
+    from pfos.web.routes.transactions import _apply_setas
+
+    f = await request.form()
+    key, choice = str(f.get("key", "")), str(f.get("choice", ""))
+    pick = next((c for c in inbox.PERSON_CHOICES if c[0] == choice), None)
+    ids = {int(x) for x in str(f.get("ids", "")).split(",") if x.isdigit()}
+    if not key or pick is None or not ids:
+        return RedirectResponse("/inbox?msg=" + quote("Pick an answer first."), status_code=303)
+    with session_scope() as s:
+        lines = [
+            t
+            for t in s.scalars(select(Transaction).where(Transaction.id.in_(ids), Transaction.counterparty_key == key))
+            if t.review_status != "reviewed" and t.tag_source not in PROTECTED
+        ]
+        if choice == "shop":  # not a person after all: the card comes back as a shop's category card
+            for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == key)):
+                t.counterparty_kind = "business"
+            msg = "Marked as a shop. Pick its category on the next card."
+        else:
+            values = {"out": l5_recurring.value_for(s, pick[2]), "in": l5_recurring.value_for(s, pick[3])}
+            done = 0
+            first: dict[str, Transaction] = {}
+            for t in lines:
+                value = values[t.direction]
+                if not _apply_setas(s, t, value):
+                    if f"{t.txn_type}|{t.category_id or ''}" != value:
+                        continue
+                    t.review_status, t.tag_source, t.tag_confidence = "reviewed", "owner", 1.0
+                t.ai_suggestion = ""
+                record_answer(s, t, "L8", "owner", f"Your answer: {pick[1]}", 1.0,
+                              key=pick[2] if t.direction == "out" else pick[3])  # fmt: skip
+                first.setdefault(t.direction, t)
+                done += 1
+            s.flush()
+            more = 0
+            if f.get("remember") == "1":
+                for t in first.values():
+                    more += learn(s, t, note_answer=False)
+            msg = f"Saved for {done} line{'s' if done != 1 else ''}." + (
+                f" Your rule sorted {more} more." if more else ""
+            )
+    inbox.forget()
     return RedirectResponse("/inbox?msg=" + quote(msg), status_code=303)

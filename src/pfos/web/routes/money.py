@@ -6,6 +6,7 @@ from fastapi.responses import RedirectResponse
 from pfos.db.ledger_tables import LedgerAccountRow
 from pfos.db.session import session_scope
 from pfos.services import loans
+from pfos.services import recurring as rec_svc
 from pfos.store import ledger as store
 from pfos.views import ledger_view as lv
 from pfos.web.templating import templates
@@ -42,6 +43,7 @@ def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
             if row is not None and row.legacy_account_id is not None:
                 loan = loans.summary(s, row.legacy_account_id)
         points = [(x.date.isoformat(), x.balance_paise) for x in reversed(lines)]
+        coming = rec_svc.upcoming(s)
         return templates.TemplateResponse(
             request,
             "money.html",
@@ -58,6 +60,7 @@ def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
                 "owe": owe,
                 "loan": loan,
                 "points": points,
+                "coming": coming,
                 "msg": msg,
             },
         )

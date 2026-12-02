@@ -21,6 +21,18 @@
     {% set nw = total + owed - owe %}
     <div class="line" style="margin: 14px 14px 0; border-top: 1px solid var(--line)"><span class="strong">Net worth</span><span class="amt" style="font-size: 1.35rem">{{ nw|inr0 }}</span></div>
     <p class="muted small" style="margin: 0 14px">Accounts{% if owed %} plus {{ owed|inr0 }} friends owe you{% endif %}{% if owe %}, minus {{ owe|inr0 }} you owe{% endif %}. Investments at the money put in.</p>
+    {% if coming %}
+    <h2 class="group-label" style="margin-top: 22px">Coming up</h2>
+    <div class="pickable">
+      {% for x in coming[:8] %}
+      <a class="pick" href="/budgets#recurring">
+        <span style="min-width: 0"><span style="display: block">{{ x.item.name }}</span>
+          <span class="sub">{% if x.state == 'missing' %}<strong>Not seen yet</strong>, was due {{ x.date.strftime('%d %b') }}{% else %}Expected {{ x.date.strftime('%d %b') }}{% endif %}</span></span>
+        <span class="amt {{ 'pos' if x.item.direction == 'in' else '' }}">{{ x.item.amount_paise|inr0 }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
   </section>
 
   <section class="detail card flush" aria-label="Account lines">

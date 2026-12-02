@@ -273,6 +273,7 @@ class RecurringItem(Timestamps, Base):
     # "plan": saved on the Plan page (expected only); "inbox": a series answered in the Inbox, which is also a
     # rule for its payee, bounded by amount (Parakh L5 -> L1)
     source: Mapped[str] = mapped_column(String(10), default="plan")
+    key: Mapped[str] = mapped_column(String(40), default="")  # taxonomy key of the answer: housing.rent
 
     @property
     def counterparty_name(self) -> str:  # so a series rule reads like a payee rule

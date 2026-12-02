@@ -166,6 +166,32 @@
       });
       </script>
 
+    {% elif it.kind == 'people' %}{% set pc = it.data %}
+      <div><span class="kind">Who is this?</span>
+        <h2>{{ pc.name }}: {% if pc.out %}you paid {{ pc.out|inr0 }}{% endif %}{% if pc.out and pc['in'] %} and {% endif %}{% if pc['in'] %}you received {{ pc['in']|inr0 }}{% endif %}, in {{ pc.rows|length }} line{{ 's' if pc.rows|length != 1 }}. Who is this to you?</h2></div>
+      <div class="boxed"><table class="table small">
+        <thead><tr><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
+        <tbody>{% for r in pc.rows[:15] %}<tr><td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td><td class="nowrap">{{ r.account }}</td><td class="mono">{{ r.text }}</td><td class="num">{{ amount(r.amount if r.dir == 'in' else -r.amount) }}</td></tr>{% endfor %}</tbody>
+      </table>{% if pc.rows|length > 15 %}<p class="muted small" style="margin: 8px 12px">and {{ pc.rows|length - 15 }} more rows</p>{% endif %}</div>
+      <form method="post" action="/inbox/person" class="stack" id="answer">
+        <input type="hidden" name="key" value="{{ pc.key }}"><input type="hidden" name="ids" value="{{ pc.ids|join(',') }}">
+        <fieldset class="stack" style="gap: 8px"><legend>{{ pc.name }} is</legend>
+          {% for cid, label, k_out, k_in in person_choices %}
+          <label class="checkbox"><input type="radio" name="choice" value="{{ cid }}"{% if loop.first %} checked{% endif %}> <span><kbd>{{ loop.index }}</kbd> {{ label }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <p class="muted small" style="margin: 0">For anything else (a one-off gift, a shared bill), open a line from Transactions and set it there.</p>
+        <label class="checkbox"><input type="checkbox" name="remember" value="1" checked> Remember for {{ pc.name }}: future payments get the same answer</label>
+        <div><button type="submit" class="primary" id="yes">Save answer</button></div>
+      </form>
+      <script>
+      document.addEventListener('keydown', function (e) {
+        var t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+        var r = document.querySelectorAll('#answer input[name=choice]')[parseInt(e.key, 10) - 1];
+        if (r) { r.checked = true; e.preventDefault(); }
+      });
+      </script>
+
     {% elif it.kind == 'category' %}{% set c = it.data %}
       <div><span class="kind">Which category?</span>
         <h2>{{ c.name }}, {{ c.count }} payment{{ 's' if c.count != 1 }} {{ 'out' if c.dir == 'out' else 'in' }}, {{ c.total|inr0 }} in all. Which category?</h2></div>

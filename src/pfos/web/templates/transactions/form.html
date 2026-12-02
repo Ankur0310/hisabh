@@ -42,6 +42,12 @@
     </div>
   </fieldset>
   <p class="muted small full" id="hint"></p>
+  {% if txn and txn.import_id and not txn.transfer_group_id and txn.counterparty_key %}
+  <fieldset class="full row-gap" style="border: 0; padding: 0; margin: 0"><legend class="sr">Apply to</legend>
+    <label class="checkbox"><input type="radio" name="scope" value="rule" checked> Every line from {{ txn.counterparty_name or 'this payee' }} (remember as a rule)</label>
+    <label class="checkbox"><input type="radio" name="scope" value="line"> Only this line</label>
+  </fieldset>
+  {% endif %}
   <div class="full row-gap">
     <button class="primary" type="submit">Save</button>
     {% if not txn %}<button type="submit" name="again" value="1">Save &amp; add another</button>{% endif %}

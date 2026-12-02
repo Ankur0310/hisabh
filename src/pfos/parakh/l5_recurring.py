@@ -327,6 +327,7 @@ def save_answer(s, sr: Series, value: str, remember: bool = True, key: str = "")
             day=sr.day,
             is_active=True,
             source="inbox",
+            key=key,
         )
         s.add(item)
         s.flush()

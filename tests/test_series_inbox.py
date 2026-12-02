@@ -38,7 +38,10 @@ def test_series_card_answer_and_rule(env):  # noqa: F811
         [sr] = [x for x in l5_recurring.cards(s) if x.key == "RAMESHNAIR"]
         sid = l5_recurring.series_id_of(sr)
         assert sr.count == 5 and sr.suggests[0] == "housing.rent"
-    q = c.get("/inbox").text
+    import re
+
+    rid = re.search(r'href="/inbox\?q=(r[0-9a-f]+)"', page).group(1)
+    q = c.get(f"/inbox?q={rid}").text
     assert "around the 5th of each month, 5 times" in q or "₹18,000 to Ramesh Nair" in q
 
     r = c.post("/inbox/series", data={"sid": sid, "choice": "housing.rent", "remember": "1"})
@@ -63,7 +66,7 @@ def test_series_card_answer_and_rule(env):  # noqa: F811
         assert new[1850000].category_id == cats["Rent & Housing"] and new[1850000].series_id == item.id
         assert new[200000].category_id != cats["Rent & Housing"]
         d = s.scalars(select(DecisionRow).where(DecisionRow.transaction_id == new[1850000].id)).all()[-1]
-        assert (d.layer, d.source_ref) == ("L1", f"series:{item.id}")
+        assert (d.layer, d.source_ref, d.key) == ("L1", f"series:{item.id}", "housing.rent")
         assert not [x for x in l5_recurring.cards(s) if x.key == "RAMESHNAIR" and x.usual_paise == 1800000]
 
 
@@ -77,3 +80,75 @@ def test_skip_a_series(env):  # noqa: F811
     c.post("/inbox/series", data={"sid": l5_recurring.series_id_of(sr), "answer": "skip"})
     with session_scope() as s:
         assert l5_recurring.cards(s) == []
+
+
+def test_one_card_per_person_both_ways(env):  # noqa: F811
+    import re
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    rows = [
+        ("02/09/2026", "UPI/DR/600000000301/MEERA IYER/ICIC/9876511111@okicici/UPI", 4000.0, 0),
+        ("19/09/2026", "UPI/DR/600000000302/MEERA IYER/ICIC/9876511111@okicici/UPI", 6500.0, 0),
+        ("25/09/2026", "UPI/CR/600000000303/MEERA IYER/ICIC/9876511111@okicici/UPI", 0, 2500.0),
+    ]
+    imp(c, "initial", ids["SBI savings"], "p.csv", statement(rows)[0])
+    page = c.get("/inbox").text
+    assert "Money with people" in page
+    mid = re.search(r'href="/inbox\?q=(m[0-9a-f]+)"', page).group(1)
+    card = c.get(f"/inbox?q={mid}").text
+    assert "Who is this to you?" in card and "you paid ₹10,500" in card and "you received ₹2,500" in card
+    with session_scope() as s:
+        line_ids = [t.id for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "MEERAIYER"))]
+    c.post("/inbox/person", data={"key": "MEERAIYER", "ids": ",".join(map(str, line_ids)), "choice": "family",
+                                  "remember": "1"})  # fmt: skip
+    with session_scope() as s:
+        got = {
+            t.direction: t for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "MEERAIYER"))
+        }
+        assert got["out"].category_id == cats["Family support"] and got["in"].txn_type == "income"
+        d = s.scalars(select(DecisionRow).where(DecisionRow.transaction_id == got["out"].id)).all()[-1]
+        assert (d.layer, d.key) == ("L8", "people.family_support")
+
+
+def test_only_this_line_makes_no_rule(env):  # noqa: F811
+    from pfos.db.models import Rule
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    rows = [
+        ("02/09/2026", "UPI/DR/600000000401/GUPTA KIRANA/YESB/q711111111@ybl/UPI", 640.0, 0),
+        ("03/09/2026", "UPI/DR/600000000402/GUPTA KIRANA/YESB/q711111111@ybl/UPI", 380.0, 0),
+    ]
+    imp(c, "initial", ids["SBI savings"], "k.csv", statement(rows)[0])
+    with session_scope() as s:
+        t = s.scalar(select(Transaction).where(Transaction.amount_paise == 64000))
+        tid, other = t.id, s.scalar(select(Transaction).where(Transaction.amount_paise == 38000)).id
+    page = c.get(f"/transactions/{tid}/edit").text
+    assert "Only this line" in page
+    c.post(f"/transactions/{tid}/edit", data={"txn_type": "expense", "date": "2026-09-02", "amount": "640",
+           "account_id": str(ids["SBI savings"]), "category_expense": str(cats["Groceries & Quick Commerce"]),
+           "description": "", "note": "", "next": "/transactions", "scope": "line"})  # fmt: skip
+    with session_scope() as s:
+        assert s.scalar(select(Rule).where(Rule.counterparty_key == "GUPTAKIRANA")) is None
+        assert s.get(Transaction, other).category_id != cats["Groceries & Quick Commerce"]
+
+
+def test_coming_up_on_money(env):  # noqa: F811
+    from datetime import date
+
+    from pfos.services.recurring import upcoming
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    imp(c, "initial", ids["SBI savings"], "a.csv", statement(_lines(RENT))[0])
+    with session_scope() as s:
+        s.add(RecurringItem(name="Ramesh Nair", counterparty_key="RAMESHNAIR", direction="out",
+                            account_id=ids["SBI savings"], txn_type="expense", category_id=cats["Rent & Housing"],
+                            amount_paise=1800000, tolerance_pct=20, frequency="monthly", day=5, source="inbox"))  # fmt: skip
+    with session_scope() as s:
+        due = upcoming(s, today=date(2026, 11, 1))
+        assert [(x["date"], x["state"]) for x in due] == [(date(2026, 11, 5), "due")]  # no statement for Nov yet
+        seen = upcoming(s, today=date(2026, 10, 2))
+        assert all(x["date"] != date(2026, 10, 5) for x in seen)  # October's rent was paid on the 6th
+    assert c.get("/money").status_code == 200

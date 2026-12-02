@@ -132,7 +132,7 @@ def apply_series(s, item: RecurringItem, exclude_ids=()) -> int:
         if t.id is not None:
             from pfos.parakh.record import record_answer
 
-            record_answer(s, t, "L1", "auto", t.note, 1.0, f"series:{item.id}")
+            record_answer(s, t, "L1", "auto", t.note, 1.0, f"series:{item.id}", key=item.key)
         n += 1
     return n
 

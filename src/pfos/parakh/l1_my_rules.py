@@ -20,6 +20,7 @@ def decide(line: Line, rmap: dict | None, cats_by_id: dict | None = None) -> Dec
     if sr is not None:  # a series you answered in the Inbox, bounded by amount
         d = from_rule(sr, cats_by_id, "L1", 1.0, " (series)")
         d.source_ref = f"series:{sr.id}"
+        d.key = sr.key or d.key
         return d
     rule = rmap.get((line.key, line.direction))
     if rule is None or (rule.txn_type in LENDING and line.amount_paise < PERSON_REVIEW_PAISE):

@@ -40,7 +40,38 @@ GROUPS = {
     "category": "Payees to put in a category",
     "failed": "Payments that failed and came back",
     "series": "Payments that repeat",
+    "people": "Money with people",
 }
+
+# A person card's answers: (id, label, key for money out, key for money in). "shop" turns the card into a
+# category card: the payee is a shop after all.
+PERSON_CHOICES = (
+    ("family", "Family", "people.family_support", "income.gift"),
+    ("friend", "A friend: money I lent, or they paid me back", "people.lent", "people.lent_repaid"),
+    ("own", "My own account (in another bank or app)", "transfer.own_account", "transfer.own_account"),
+    ("rent", "Rent", "housing.rent", "income.rental"),
+    ("help", "Wages: maid, cook, driver (or my salary)", "housing.help", "income.salary"),
+    ("shop", "Not a person: it's a shop", "", ""),
+)
+
+
+def person_cards(category_groups: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Payee cards for people, merged into one card per person (both directions, every UPI handle); returns
+    (person cards, the other payee cards)."""
+    people: dict[str, dict[str, Any]] = {}
+    rest = []
+    for g in category_groups:
+        if g.get("kind") != "person":
+            rest.append(g)
+            continue
+        p = people.setdefault(g["key"], {"key": g["key"], "name": g["name"], "rows": [], "ids": [], "out": 0, "in": 0})
+        p["rows"] += [{**r, "dir": g["dir"]} for r in g["rows"]]
+        p["ids"] += g["ids"]
+        p[g["dir"]] += g["total"]
+    for p in people.values():
+        p["rows"].sort(key=lambda r: r["date"], reverse=True)
+        p["total"] = p["out"] + p["in"]
+    return sorted(people.values(), key=lambda p: -p["total"]), rest
 
 
 def _h(*parts: str) -> str:
@@ -52,9 +83,29 @@ def _span(a: date, b: date) -> str:
 
 
 def collect(
-    s: Session, category_groups: list[dict[str, Any]] | None = None, series: list[Any] | None = None
+    s: Session,
+    category_groups: list[dict[str, Any]] | None = None,
+    series: list[Any] | None = None,
+    people_cards: list[dict[str, Any]] | None = None,
 ) -> list[Item]:
     items: list[Item] = []
+    for pc in people_cards or []:
+        parts = [
+            f"{pc['out'] / 100:,.0f} paid" if pc["out"] else "",
+            f"{pc['in'] / 100:,.0f} received" if pc["in"] else "",
+        ]
+        items.append(
+            Item(
+                id="m" + _h(pc["key"]),
+                kind="people",
+                group=GROUPS["people"],
+                title=pc["name"],
+                amount_paise=pc["total"],
+                sub=f"{len(pc['rows'])} line{'s' if len(pc['rows']) != 1 else ''}, ₹"
+                + ", ₹".join(x for x in parts if x),
+                data=pc,
+            )
+        )
     for p in failed.questions(s):
         items.append(
             Item(
@@ -137,6 +188,11 @@ def collect(
                 data=cg,
             )
         )
+    # the question covering the most money first: groups by their biggest question, then biggest first within
+    top: dict[str, int] = {}
+    for i in items:
+        top[i.group] = max(top.get(i.group, 0), abs(i.amount_paise))
+    items.sort(key=lambda i: (-top[i.group], i.group, -abs(i.amount_paise)))
     _remember(len(items))
     return items
 

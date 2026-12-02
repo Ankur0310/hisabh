@@ -120,3 +120,30 @@ def status_for_month(s, month_start: date, today: date = None) -> list:
                 dict(item=item, date=d, seen=match, state="seen" if match else ("due" if d >= today else "missing"))
             )
     return out
+
+
+def upcoming(s, today: date = None, days: int = 30) -> list:
+    """What is due in the next `days`, and what was due this month but has not shown up (rent, EMI, salary):
+    for the Money page. Weekly and monthly items only."""
+    today = today or date.today()
+    this = date(today.year, today.month, 1)
+    nxt = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+    from sqlalchemy import func
+
+    seen_till = dict(
+        s.execute(select(Transaction.account_id, func.max(Transaction.date)).group_by(Transaction.account_id)).all()
+    )
+    latest = max(seen_till.values(), default=None)
+    rows = status_for_month(s, this, today) + status_for_month(s, nxt, today)
+    for x in rows:  # not "missing" when no statement covers that date yet: just expected
+        till = seen_till.get(x["item"].account_id, latest)
+        if x["state"] == "missing" and (till is None or till < x["date"]):
+            x["state"] = "due"
+    out = [
+        x
+        for x in rows
+        if (x["state"] == "missing" and x["date"] >= this)
+        or (x["state"] == "due" and this <= x["date"] <= today + timedelta(days=days))
+    ]
+    out.sort(key=lambda x: (x["state"] != "missing", x["date"]))
+    return out
