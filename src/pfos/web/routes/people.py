@@ -53,6 +53,36 @@ def same(keep: Annotated[str, Form()], drop: Annotated[str, Form()], back: Annot
     return _back(f"Merged: {moved} line(s) moved. You won't be asked about these two again.", back)
 
 
+@router.post("/people/answer")
+async def answer(request: Request):
+    """One answer for a "same person?" or "who is who?" question: join them, or keep them apart. Names typed
+    on the card are saved with it."""
+    f = await request.form()
+    keys = [str(k) for k in f.getlist("keys") if k]
+    if len(keys) < 2:
+        return _back("Nothing to answer.", "/inbox")
+    with session_scope() as s:
+        if f.get("answer") == "same":
+            name = str(f.get(f"name_{keys[0]}", "")).strip()
+            moved = sum(people.merge(s, keys[0], k) for k in keys[1:])
+            if name:
+                people.rename(s, keys[0], name)
+            people.rebuild_obligations(s)
+            msg = f"Joined into one person: {moved} line(s) moved. You won't be asked about them again."
+        else:
+            for k in keys:
+                typed = str(f.get(f"name_{k}", "")).strip()
+                if typed:
+                    people.rename(s, k, typed)  # also notes the person as named
+                else:
+                    people._decide(s, "named", k)
+            for i, a in enumerate(keys):
+                for b in keys[i + 1 :]:
+                    people.mark_different(s, a, b)
+            msg = "Kept as different people. You won't be asked again."
+    return _back(msg, "/inbox")
+
+
 @router.post("/people/different")
 def different(a: Annotated[str, Form()], b: Annotated[str, Form()], back: Annotated[str, Form(alias="next")] = ""):
     with session_scope() as s:

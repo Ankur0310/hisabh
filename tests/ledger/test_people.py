@@ -2,6 +2,9 @@
 
 from datetime import date
 
+from sqlalchemy import select
+
+from pfos.db.ledger_tables import PersonRow
 from pfos.db.models import Account, Transaction
 from pfos.legacy import v0
 from pfos.people import service as people
@@ -144,3 +147,45 @@ def test_people_pages(logged_in):
     assert r.status_code == 200 and "Merged" in r.text and "<h1>Inbox</h1>" in r.text
     r = logged_in.post("/people/rename", data={"key": rahul, "name": "Rahul Kumar"}, follow_redirects=True)
     assert "Rahul Kumar" in r.text
+
+
+def test_people_questions_join_or_keep_apart_and_the_inbox_stays_on_them(logged_in):
+    import re
+
+    from pfos.db.session import session_scope
+
+    with session_scope() as s:
+        seed(s)
+    with session_scope() as s:
+        v0.convert(s)
+    page = logged_in.get("/inbox?g=person").text
+    assert "Yes, the same person: join them" in page and "No, different people" in page
+    assert page.count(">Save name<") == 0  # one answer for the card, names saved with it
+    n0 = page.count('class="pick')
+    keys = re.findall(r'name="keys" value="([^"]+)"', page)
+    assert len(keys) >= 2
+    r = logged_in.post("/people/answer", data={"keys": keys, "answer": "different"} | {f"name_{k}": "" for k in keys})
+    assert "different people" in r.text
+    after = logged_in.get("/inbox").text  # back from an answer: still on the people questions
+    assert re.search(r'class="kind-card on" href="/inbox\?g=person"', after) or n0 == 1
+    with session_scope() as s:
+        assert not any({p.key for p in q.people} == set(keys) for q in people.questions(s))
+
+
+def test_join_two_people_from_the_inbox(logged_in):
+    import re
+
+    from pfos.db.session import session_scope
+
+    with session_scope() as s:
+        seed(s)
+    with session_scope() as s:
+        v0.convert(s)
+        before = len(people.active_people(s))
+    page = logged_in.get("/inbox?g=person").text
+    keys = re.findall(r'name="keys" value="([^"]+)"', page)
+    r = logged_in.post("/people/answer", data={"keys": keys, "answer": "same", f"name_{keys[0]}": "Rahul Kumar"})
+    assert "Joined into one person" in r.text
+    with session_scope() as s:
+        assert len(people.active_people(s)) == before - (len(keys) - 1)
+        assert s.scalar(select(PersonRow).where(PersonRow.key == keys[0])).name == "Rahul Kumar"

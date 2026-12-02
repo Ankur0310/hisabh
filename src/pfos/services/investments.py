@@ -131,61 +131,86 @@ def _category(s, name: str, kind: str):
     return c
 
 
+def _same_rows(old: list, wanted: list[dict], keys: tuple[str, ...]) -> bool:
+    """True when the rows already there are exactly the ones wanted (compared on `keys`)."""
+    have = sorted(tuple(getattr(t, k) for k in keys) for t in old)
+    return have == sorted(tuple(w[k] for k in keys) for w in wanted)
+
+
+def _replace(s, old: list, wanted: list[dict], keys: tuple[str, ...]) -> bool:
+    """Rebuilt rows replace the old ones only when something differs: unchanged rows keep their ids, so the
+    ledger (built from these rows) is not rebuilt on every start. Returns True if anything changed."""
+    if _same_rows(old, wanted, keys):
+        return False
+    for t in old:
+        s.delete(t)
+    s.flush()
+    for w in wanted:
+        s.add(Transaction(**w))
+    s.flush()
+    return True
+
+
+GAIN_KEYS = ("date", "amount_paise", "direction", "txn_type", "category_id", "raw_narration", "fingerprint")
+
+
 def sync_booked_gains(s) -> int:
     """D68: when you sell, the profit (or loss) vs average cost is booked as income (or expense) on the
     investment account. The account then equals the cost of what you still hold — what INDmoney / CoinDCX
-    call "invested" — and booked profit shows in your income. Rebuilt from the orders every time (idempotent)."""
+    call "invested" — and booked profit shows in your income. Worked out from the orders every time; the rows
+    are only replaced when the result changed."""
     n = 0
     for a in s.scalars(select(Account).where(Account.source_parser.in_(("indmoney_equity", "coindcx")))):
-        for t in s.scalars(
-            select(Transaction).where(Transaction.account_id == a.id, Transaction.tag_source == "booked_gain")
-        ):
-            s.delete(t)
-        s.flush()
-        orders = list(s.scalars(select(InvestmentOrder).where(InvestmentOrder.account_id == a.id)))
-        if not orders:
-            continue
-        lots = list(
+        old = list(
             s.scalars(
-                select(Transaction)
-                .where(
-                    Transaction.account_id == a.id,
-                    Transaction.tag_source == "ipo_mirror",
-                    Transaction.direction == "in",
-                )
-                .order_by(Transaction.date)
+                select(Transaction).where(Transaction.account_id == a.id, Transaction.tag_source == "booked_gain")
             )
         )
-        _, gains = avg_cost(orders, a.source_parser == "indmoney_equity", lots)
-        by_month = defaultdict(int)
-        last_day = {}
-        for d, g in gains:
-            key = (d.year, d.month)
-            by_month[key] += g
-            last_day[key] = max(last_day.get(key, d), d)
-        profit = _category(s, "Investment profit (booked)", "income")
-        loss = _category(s, "Investment loss (booked)", "expense")
-        for key, g in sorted(by_month.items()):
-            if not g:
-                continue
-            d = last_day[key]
-            s.add(
-                Transaction(
-                    account_id=a.id,
-                    date=d,
-                    amount_paise=abs(g),
-                    direction="in" if g > 0 else "out",
-                    txn_type="income" if g > 0 else "expense",
-                    category_id=profit.id if g > 0 else loss.id,
-                    raw_narration=f"{'Profit' if g > 0 else 'Loss'} booked on sales in {d:%b %Y} (vs average cost)",
-                    description="",
-                    tag_source="booked_gain",
-                    review_status="reviewed",
-                    fingerprint=hashlib.sha256(f"gain|{a.id}|{key}".encode()).hexdigest(),
-                    note="Automatic: sale price − average buying price",
+        orders = list(s.scalars(select(InvestmentOrder).where(InvestmentOrder.account_id == a.id)))
+        wanted: list[dict] = []
+        if orders:
+            lots = list(
+                s.scalars(
+                    select(Transaction)
+                    .where(
+                        Transaction.account_id == a.id,
+                        Transaction.tag_source == "ipo_mirror",
+                        Transaction.direction == "in",
+                    )
+                    .order_by(Transaction.date)
                 )
             )
-            n += 1
+            _, gains = avg_cost(orders, a.source_parser == "indmoney_equity", lots)
+            by_month: dict = defaultdict(int)
+            last_day: dict = {}
+            for d, g in gains:
+                key = (d.year, d.month)
+                by_month[key] += g
+                last_day[key] = max(last_day.get(key, d), d)
+            profit = _category(s, "Investment profit (booked)", "income")
+            loss = _category(s, "Investment loss (booked)", "expense")
+            for key, g in sorted(by_month.items()):
+                if not g:
+                    continue
+                d = last_day[key]
+                wanted.append(
+                    dict(
+                        account_id=a.id,
+                        date=d,
+                        amount_paise=abs(g),
+                        direction="in" if g > 0 else "out",
+                        txn_type="income" if g > 0 else "expense",
+                        category_id=profit.id if g > 0 else loss.id,
+                        raw_narration=f"{'Profit' if g > 0 else 'Loss'} booked on sales in {d:%b %Y} (vs average cost)",
+                        description="",
+                        tag_source="booked_gain",
+                        review_status="reviewed",
+                        fingerprint=hashlib.sha256(f"gain|{a.id}|{key}".encode()).hexdigest(),
+                        note="Automatic: sale price − average buying price",
+                    )
+                )
+        _replace(s, old, wanted, GAIN_KEYS)
+        n += len(wanted)
     s.flush()
     return n
 
@@ -199,31 +224,34 @@ def usd_rate() -> float:
 
 def sync_us_value(s) -> int:
     """D68: US stocks in rupees = cost of the US shares you hold (USD, from the orders) × your ₹/$ rate.
-    One adjustment (rebuilt each time) covers money sent from banks not in the app and exchange rates."""
+    One adjustment covers money sent from banks not in the app and exchange rates. It is replaced only when
+    the amount changes (it keeps its date otherwise), so an unchanged book is not rebuilt every day."""
     us = s.scalar(select(Account).where(Account.source_parser == "indmoney_us"))
     if not us:
         return 0
-    for t in s.scalars(
-        select(Transaction).where(Transaction.account_id == us.id, Transaction.tag_source == "us_value")
-    ):
-        s.delete(t)
-    s.flush()
+    old = list(
+        s.scalars(select(Transaction).where(Transaction.account_id == us.id, Transaction.tag_source == "us_value"))
+    )
     orders = list(s.scalars(select(InvestmentOrder).where(InvestmentOrder.account_id == us.id)))
     if not orders:
+        _replace(s, old, [], ("amount_paise",))
         return 0
     held, _ = avg_cost(orders, False)
     usd = sum(c for q, c in held.values() if q > 0) / 100  # dollars
     target = int(round(float(usd) * usd_rate() * 100))
+    old_ids = {t.id for t in old}
     flows = sum(
         (t.amount_paise if t.direction == "in" else -t.amount_paise)
         for t in s.scalars(select(Transaction).where(Transaction.account_id == us.id))
+        if t.id not in old_ids  # the adjustment itself is what we are working out
     )
     diff = target - us.opening_balance_paise - flows
+    wanted = []
     if diff:
         from datetime import date as _d
 
-        s.add(
-            Transaction(
+        wanted.append(
+            dict(
                 account_id=us.id,
                 date=_d.today(),
                 amount_paise=abs(diff),
@@ -236,7 +264,7 @@ def sync_us_value(s) -> int:
                 note="Automatic: matches INDmoney's invested $ (money sent from other banks, exchange rate)",
             )
         )
-    s.flush()
+    _replace(s, old, wanted, ("amount_paise", "direction", "txn_type", "raw_narration"))  # not the date
     return 1
 
 

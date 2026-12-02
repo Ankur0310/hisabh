@@ -351,3 +351,20 @@ def test_booked_gains_make_account_equal_cost_of_holdings_and_us_value(logged_in
         b = acct_svc.balances(s)
         assert b[ids[0]] == 1500_00  # cost of the 10 shares still held
         assert b[ids[1]] == 109388_00  # $1,189 × ₹92
+        from pfos.db.models import Transaction as T
+
+        auto = {t.id for t in s.scalars(select(T).where(T.tag_source.in_(("booked_gain", "us_value"))))}
+    from pfos.db.session import generation
+
+    g = generation()
+    with session_scope() as s:  # nothing changed: the rows are left alone (same ids), the data is unchanged
+        sync_booked_gains(s)
+        sync_us_value(s)
+    with session_scope() as s:
+        assert {t.id for t in s.scalars(select(T).where(T.tag_source.in_(("booked_gain", "us_value"))))} == auto
+    assert generation() == g
+    settings_store.set("usd_inr_rate", "95")  # a new rate: the US value row is replaced
+    with session_scope() as s:
+        sync_us_value(s)
+    with session_scope() as s:
+        assert acct_svc.balances(s)[ids[1]] == 112955_00  # $1,189 × ₹95

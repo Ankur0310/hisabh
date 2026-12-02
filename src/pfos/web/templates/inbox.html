@@ -119,27 +119,24 @@
 
     {% elif it.kind == 'person' %}{% set q = it.data %}
       <div><span class="kind">{{ 'Same person?' if q.kind == 'same?' else 'Who is who?' }}</span><h2>{{ q.why }}</h2></div>
-      {% if q.kind == 'same?' %}
-      <div class="row-gap">
-        <form method="post" action="/people/same" id="answer"><input type="hidden" name="next" value="/inbox">
-          <input type="hidden" name="keep" value="{{ q.people[0].key }}"><input type="hidden" name="drop" value="{{ q.people[1].key }}">
-          <button type="submit" class="primary" id="yes">Yes, the same person</button></form>
-        <form method="post" action="/people/different"><input type="hidden" name="next" value="/inbox">
-          <input type="hidden" name="a" value="{{ q.people[0].key }}"><input type="hidden" name="b" value="{{ q.people[1].key }}">
-          <button type="submit">No, different people</button></form>
-      </div>
-      {% endif %}
-      {% for p in q.people %}
-      <div class="subcard">
-        <form method="post" action="/people/rename" class="inline"><input type="hidden" name="next" value="/inbox">
-          <input type="hidden" name="key" value="{{ p.key }}"><label><span class="sr">Name</span><input name="name" value="{{ p.name }}"></label>
-          <button type="submit" class="small-btn">Save name</button></form>
-        {% if lines.get(p.key) %}
-        <div class="boxed" style="margin-top: 10px"><table class="table small"><tbody>
-          {% for day, side, amt, text in lines[p.key][:12] %}<tr><td class="nowrap">{{ day.strftime('%d %b %Y') }}</td><td class="muted">{{ side }}</td><td class="mono">{{ text }}</td><td class="num">{{ amount(amt) }}</td></tr>{% endfor %}
-        </tbody></table></div>{% endif %}
-      </div>
-      {% endfor %}
+      <form method="post" action="/people/answer" class="stack" id="answer">
+        {% for p in q.people %}
+        <div class="subcard">
+          <input type="hidden" name="keys" value="{{ p.key }}">
+          <label class="muted small">Name{% if q.people|length > 1 %} {{ loop.index }}{% endif %} <span class="sr">for {{ p.name }}</span>
+            <input name="name_{{ p.key }}" value="{{ p.name }}" style="margin-top: 4px; max-width: 320px"></label>
+          {% if lines.get(p.key) %}
+          <div class="boxed" style="margin-top: 10px"><table class="table small"><tbody>
+            {% for day, side, amt, text in lines[p.key][:12] %}<tr><td class="nowrap">{{ day.strftime('%d %b %Y') }}</td><td class="muted">{{ side }}</td><td class="mono">{{ text }}</td><td class="num">{{ amount(amt) }}</td></tr>{% endfor %}
+          </tbody></table></div>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="muted small" style="margin: 0">Change a name if you like; it is saved with your answer. Joining keeps the first name and puts all their lines and balances together.</p>
+        <div class="row-gap">
+          <button type="submit" name="answer" value="same" class="primary" id="yes">Yes, the same person: join them</button>
+          <button type="submit" name="answer" value="different">No, different people</button>
+        </div>
+      </form>
 
     {% elif it.kind == 'series' %}{% set sr = it.data %}
       <div><span class="kind">A payment that repeats</span>

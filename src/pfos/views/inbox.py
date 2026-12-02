@@ -280,6 +280,17 @@ def forget() -> None:
     _queues.pop(str(config.DB_PATH), None)
 
 
+_kinds: dict[str, str] = {}  # the kind of question last open, per database
+
+
+def remember_kind(kind: str) -> None:
+    _kinds[str(config.DB_PATH)] = kind
+
+
+def last_kind() -> str:
+    return _kinds.get(str(config.DB_PATH), "")
+
+
 # The question list itself, kept with the data's generation it was built at (see pfos.db.session.generation).
 _queues: dict[str, tuple[int, list[Item]]] = {}
 
