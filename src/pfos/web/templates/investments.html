@@ -5,9 +5,11 @@
   <p class="muted">This shows how much you put in (money in minus money out), not today's market value: ₹100 invested shows as ₹100.</p></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% set f = flows %}
-{% if not f.empty %}
 <div class="viz-root">
+{% if not f.empty %}
 <section class="grid hero-tiles">
+  <div class="card stat"><div class="label">Total invested</div><div class="value">{{ total|inr(decimals=False) }}</div>
+    <div class="small muted">money put in, across {{ items|length }} platform{{ 's' if items|length != 1 }}</div></div>
   <div class="card stat"><div class="label">{{ f.now.label }}{% if f.now.partial %} so far{% endif %}</div>
     <div class="value {{ 'neg' if f.now.net < 0 }}">{{ '−' if f.now.net < 0 }}{{ (f.now.net|abs)|inr(decimals=False) }}</div>
     <div class="small muted">put in {{ f.now['in']|inr(decimals=False) }} · taken out {{ f.now.out|inr(decimals=False) }}</div></div>
@@ -19,8 +21,27 @@
     <div class="value {{ 'neg' if f.gain12 < 0 }}">{{ '−' if f.gain12 < 0 }}{{ (f.gain12|abs)|inr(decimals=False) }}</div>
     <div class="small muted">gain or loss on what you sold</div></div>
 </section>
+{% else %}
+<section class="grid"><div class="card stat"><div class="label">Total invested</div><div class="value">{{ total|inr(decimals=False) }}</div></div></section>
+{% endif %}
+<div class="split">
+  <section class="list stay" aria-label="Platforms">
+    <h2 class="group-label">Platforms</h2>
+    <div class="pickable">
+      {% if not f.empty %}
+      <a class="pick{% if cur is none %} on{% endif %}" href="/investments"{% if cur is none %} aria-current="true"{% endif %}>
+        <span><span style="display: block">All platforms</span><span class="sub">Month by month, and each platform's totals</span></span></a>
+      {% endif %}
+      {% for it in items %}
+      <a class="pick{% if cur is not none and it.account.id == cur.account.id %} on{% endif %}" href="/investments?p={{ it.account.id }}"{% if cur is not none and it.account.id == cur.account.id %} aria-current="true"{% endif %}>
+        <span><span style="display: block">{{ it.account.name }}</span><span class="sub">{% if it.holdings %}{{ it.holdings|length }} holding{{ 's' if it.holdings|length != 1 }}{% else %}No holdings detail yet{% endif %}</span></span>
+        <span class="amt">{{ it.invested|inr(decimals=False) }}</span></a>
+      {% endfor %}
+    </div>
+  </section>
 
-<section class="card">
+  <section class="detail card" aria-label="{{ cur.account.name if cur is not none else 'All platforms' }}">
+  {% if cur is none and not f.empty %}
   <div class="row-between"><h2>Month by month</h2><span class="muted small">bars above the line = put in · below = taken out · dot = net</span></div>
   <div class="chart-box tall"><canvas id="c-invflow" aria-label="Money put into and taken out of each platform, by month"></canvas></div>
   <details class="small"><summary>Show as table</summary>
@@ -34,9 +55,6 @@
       <th class="num">{{ f.platforms|sum(attribute='in')|inr(decimals=False) }}</th><th class="num">{{ f.platforms|sum(attribute='out')|inr(decimals=False) }}</th>
       <th class="num">{{ f.platforms|sum(attribute='net')|inr(decimals=False) }}</th></tr></tfoot>
   </table></div></details>
-</section>
-
-<section class="card">
   <h2>By platform, all months</h2>
   <table class="table compact">
     <thead><tr><th>Platform</th><th class="num">Put in</th><th class="num">Taken out</th><th class="num">Net added</th><th class="num">Profit booked</th></tr></thead>
@@ -46,8 +64,42 @@
   </table>
   <p class="muted small">Taken out = what you got back when you sold. Updates by itself whenever you import a platform report or CAS.
   {% for x in f.not_flows %}{{ x.name }}: {{ x.amount|inr(decimals=False) }} is a value line, not a dated payment, so it isn't in the months. {% endfor %}</p>
-</section>
+  {% elif cur is not none %}{% set it = cur %}
+  <div class="row-between"><h2>{{ it.account.name }}</h2><span class="num strong">{{ it.invested|inr }}</span></div>
+  {% if it.note %}<p class="muted small">{{ it.note }}</p>{% endif %}
+  {% if it.cost_held is defined %}
+  <p class="small">Cost of what you still hold (what {{ 'CoinDCX' if it.account.kind == 'crypto' else 'INDmoney' }} calls “invested”):
+    <strong>{% if it.currency == 'INR' %}{{ it.cost_held|inr }}{% else %}${{ '%.2f'|format(it.cost_held/100) }}{% endif %}</strong>
+    · profit already booked on sales: {% if it.currency == 'INR' %}{{ it.booked|inr }}{% else %}${{ '%.2f'|format(it.booked/100) }}{% endif %}
+    <span class="muted">(that money is back in your bank, so it isn't in the amount above). From the orders reports only — shares from IPOs or before your first report aren't in this list.</span></p>
+  {% endif %}
+  {% if it.account.source_parser == 'indmoney_us' %}
+  <form method="post" action="/investments/us" class="inline"><input type="hidden" name="p" value="{{ it.account.id }}">
+    <label>₹ per $ <input name="rate" value="{{ '%g'|format(rate) }}" inputmode="decimal" style="width:6em"></label>
+    <label>Bank payments for US stocks contain <input name="handle" value="{{ handle }}" placeholder="e.g. finzoome"></label>
+    <button type="submit">Update{% if us_pending %} ({{ us_pending }} new payments){% endif %}</button>
+    <p class="muted small">Value = cost of the US shares you hold ($, from the orders reports) × ₹ per $.</p>
+  </form>
+  {% endif %}
+  {% if it.holdings %}
+  <div class="fit" style="--fit-top: 460px">
+  <table class="table compact">
+    <thead><tr><th>Holding</th><th class="num">Quantity</th><th class="num">Invested{% if it.currency != 'INR' %} ({{ it.currency }}){% endif %}</th>{% if it.as_of %}<th class="num">Report value</th>{% endif %}</tr></thead>
+    {% for h in it.holdings %}
+    <tr><td class="small">{{ h.name }} <span class="code-tag">{{ h.id }}</span></td><td class="num small">{{ '%g'|format(h.qty|float) }}</td>
+      <td class="num">{% if it.currency == 'INR' %}{{ h.invested|inr }}{% else %}${{ '%.2f'|format(h.invested/100) }}{% endif %}</td>
+      {% if it.as_of %}<td class="num muted small">{{ h.current|inr }}</td>{% endif %}</tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% if it.as_of %}<p class="muted small">Holdings as on {{ it.as_of.strftime('%d %b %Y') }}. "Report value" is shown for reference only.</p>{% endif %}
+  {% else %}<p class="muted small">No holdings detail yet.</p>{% endif %}
+  {% else %}<p class="muted">No investment accounts yet. Add one from Money, then import its report.</p>
+  {% endif %}
+  </section>
 </div>
+</div>
+{% if cur is none and not f.empty %}
 <script src="{{ asset('vendor/chart.umd.js') }}"></script>
 <script>
 (function () {
@@ -89,39 +141,4 @@
 })();
 </script>
 {% endif %}
-<section class="grid">
-  <div class="card stat"><div class="label">Total invested</div><div class="value">{{ total|inr }}</div></div>
-  {% for it in items %}<div class="card stat"><div class="label">{{ it.account.name }}</div><div class="value small-value">{{ it.invested|inr }}</div></div>{% endfor %}
-</section>
-{% for it in items %}
-<section class="card">
-  <div class="row-between"><h2>{{ it.account.name }}</h2><span class="num strong">{{ it.invested|inr }}</span></div>
-  {% if it.note %}<p class="muted small">{{ it.note }}</p>{% endif %}
-  {% if it.cost_held is defined %}
-  <p class="small">Cost of what you still hold (what {{ 'CoinDCX' if it.account.kind == 'crypto' else 'INDmoney' }} calls “invested”):
-    <strong>{% if it.currency == 'INR' %}{{ it.cost_held|inr }}{% else %}${{ '%.2f'|format(it.cost_held/100) }}{% endif %}</strong>
-    · profit already booked on sales: {% if it.currency == 'INR' %}{{ it.booked|inr }}{% else %}${{ '%.2f'|format(it.booked/100) }}{% endif %}
-    <span class="muted">(that money is back in your bank, so it isn't in the amount above). From the orders reports only — shares from IPOs or before your first report aren't in this list.</span></p>
-  {% endif %}
-  {% if it.account.source_parser == 'indmoney_us' %}
-  <form method="post" action="/investments/us" class="inline">
-    <label>₹ per $ <input name="rate" value="{{ '%g'|format(rate) }}" inputmode="decimal" style="width:6em"></label>
-    <label>Bank payments for US stocks contain <input name="handle" value="{{ handle }}" placeholder="e.g. finzoome"></label>
-    <button type="submit">Update{% if us_pending %} ({{ us_pending }} new payments){% endif %}</button>
-    <p class="muted small">Value = cost of the US shares you hold ($, from the orders reports) × ₹ per $.</p>
-  </form>
-  {% endif %}
-  {% if it.holdings %}
-  <table class="table compact">
-    <thead><tr><th>Holding</th><th class="num">Quantity</th><th class="num">Invested{% if it.currency != 'INR' %} ({{ it.currency }}){% endif %}</th>{% if it.as_of %}<th class="num">Report value</th>{% endif %}</tr></thead>
-    {% for h in it.holdings %}
-    <tr><td class="small">{{ h.name }}<div class="muted mono">{{ h.id }}</div></td><td class="num small">{{ '%g'|format(h.qty|float) }}</td>
-      <td class="num">{% if it.currency == 'INR' %}{{ h.invested|inr }}{% else %}${{ '%.2f'|format(h.invested/100) }}{% endif %}</td>
-      {% if it.as_of %}<td class="num muted small">{{ h.current|inr }}</td>{% endif %}</tr>
-    {% endfor %}
-  </table>
-  {% if it.as_of %}<p class="muted small">Holdings as on {{ it.as_of.strftime('%d %b %Y') }}. "Report value" is shown for reference only.</p>{% endif %}
-  {% else %}<p class="muted small">No holdings detail yet.</p>{% endif %}
-</section>
-{% endfor %}
 {% endblock %}

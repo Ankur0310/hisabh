@@ -7,7 +7,7 @@
 </header>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
 <div class="split">
-  <section class="list" aria-label="Accounts">
+  <section class="list stay" aria-label="Accounts">
     {% for g, accs in groups %}
       <h2 class="group-label">{{ g }}</h2>
       <div class="pickable">
@@ -78,14 +78,14 @@
     <nav class="pad filter-pills" aria-label="Show" style="margin-bottom: 12px">
       {% for label, key in filters %}<a href="/money?acct={{ cur.code|urlencode }}{% if key %}&f={{ key }}{% endif %}"{% if f == key %} class="on" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
-    <div class="table-scroll">
-      <table class="table">
+    <div class="fit" style="--fit-top: {{ 470 if points|length > 2 else 300 }}px">
+      <table class="table compact">
         <thead><tr><th>Date</th><th>What it was</th><th>Goes to</th><th class="num">Amount</th><th class="num">Balance</th></tr></thead>
         <tbody>
         {% for x in lines %}
           <tr>
             <td class="nowrap">{{ x.date.strftime('%d %b %Y') }}</td>
-            <td>{{ x.title }}<span class="sub mono">{{ x.text }}</span></td>
+            <td class="clip-cell">{{ x.title }}<span class="sub mono clip" title="{{ x.text }}">{{ x.text }}</span></td>
             <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox?e={{ x.entry_id }}">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}{% if x.interest_paise %}<span class="sub">plus {{ x.interest_paise|inr }} interest</span>{% endif %}</td>
             <td class="num"><span class="amt {{ 'pos' if x.amount_paise > 0 and x.kind == 'in' else ('neg' if x.amount_paise < 0 and x.kind == 'out' else '') }}">{{ '+' if x.amount_paise > 0 else '−' }}{{ (x.amount_paise|abs)|inr if cur.currency == 'INR' else (x.amount_paise|abs)|money(cur.currency) }}</span></td>
             <td class="num">{{ x.balance_paise|inr if cur.currency == 'INR' else x.balance_paise|money(cur.currency) }}</td>
@@ -96,7 +96,16 @@
         </tbody>
       </table>
     </div>
-    {% if n_all >= 300 %}<p class="pad muted small">Showing the latest 300 lines. <a href="/transactions">All transactions</a> has search and filters.</p>{% endif %}
+    {% if n_shown %}{% set base = '/money?acct=' ~ (cur.code|urlencode) ~ ('&f=' ~ f if f else '') %}
+    <nav class="pager" aria-label="Pages of lines">
+      <span class="muted small">Lines {{ (pg - 1) * per_page + 1 }} to {{ [pg * per_page, n_shown]|min }} of {{ n_shown }}, newest first. <a href="/transactions">All transactions</a> has search.</span>
+      {% if pages > 1 %}<span class="row-gap small">
+        {% if pg > 1 %}<a href="{{ base }}&pg={{ pg - 1 }}" rel="prev">Newer</a>{% endif %}
+        {% for n in range(1, pages + 1) %}{% if n == 1 or n == pages or (n - pg)|abs <= 2 %}<a href="{{ base }}&pg={{ n }}"{% if n == pg %} class="on" aria-current="page"{% endif %}>{{ n }}</a>{% elif (n - pg)|abs == 3 %}<span class="muted">…</span>{% endif %}{% endfor %}
+        {% if pg < pages %}<a href="{{ base }}&pg={{ pg + 1 }}" rel="next">Older</a>{% endif %}
+      </span>{% endif %}
+    </nav>
+    {% endif %}
     {% else %}<div class="pad"><p class="empty">No accounts in the ledger yet.</p></div>{% endif %}
   </section>
 </div>

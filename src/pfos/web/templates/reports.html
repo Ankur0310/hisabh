@@ -22,6 +22,7 @@
   <div class="card stat"><div class="label">Savings</div><div class="value {% if rep.cur.savings < 0 %}neg{% endif %}">{{ rep.cur.savings|inr }}</div>
     <div class="sub">{% if rep.cur.savings_rate is not none %}{{ (rep.cur.savings_rate*100)|round|int }}% of income{% endif %}</div></div>
 </section>
+<div class="cols two">
 <section class="card">
   <h2>By category</h2>
   <table class="table compact">
@@ -37,37 +38,43 @@
   <h2>Largest expenses</h2>
   <table class="table compact">{% for t in rep.largest %}<tr><td class="nowrap small">{{ t.date.strftime('%d %b') }}</td><td class="small"><a href="/transactions/{{ t.id }}/edit?next=/transactions">{{ t.description or t.counterparty_name or t.raw_narration }}</a></td><td class="small muted">{{ t.category.full_name if t.category else '' }}</td><td class="num">{{ t.amount_paise|inr }}</td></tr>{% endfor %}</table>
 </section>
+</div>
 {% endif %}
 
 {% if view == 'yearly' %}
 <form method="get" class="inline tight" style="margin-bottom:12px"><input type="hidden" name="view" value="yearly">
   <select name="fy" onchange="this.form.submit()">{% for y in fys %}<option value="{{ y }}" {% if y == fy %}selected{% endif %}>FY {{ y }}–{{ (y+1) % 100 }}</option>{% endfor %}</select></form>
+<div class="cols two">
 <section class="card"><div class="chart-box"><canvas id="chart"></canvas></div></section>
-<section class="card">
+<section class="card"><div class="fit" style="--fit-top: 300px">
   <table class="table compact">
     <thead><tr><th>Month</th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Savings</th><th class="num">Rate</th></tr></thead>
     {% for r in rows %}<tr><td><a href="/reports?view=monthly&month={{ r.y }}-{{ '%02d'|format(r.m) }}">{{ r.label }}</a></td><td class="num pos">{{ r.income|inr(decimals=False) }}</td><td class="num">{{ r.expenses|inr(decimals=False) }}</td>
       <td class="num {% if r.savings < 0 %}neg{% endif %}">{{ r.savings|inr(decimals=False) }}</td><td class="num muted">{% if r.rate is not none %}{{ (r.rate*100)|round|int }}%{% endif %}</td></tr>{% endfor %}
     <tr><td><strong>Total</strong></td><td class="num strong">{{ total.income|inr(decimals=False) }}</td><td class="num strong">{{ total.expenses|inr(decimals=False) }}</td><td class="num strong">{{ total.savings|inr(decimals=False) }}</td><td></td></tr>
   </table>
-</section>
+</div></section>
+</div>
 {% set chart = {'labels': rows|map(attribute='label')|list, 'sets': [['Income', rows|map(attribute='income')|list], ['Expenses', rows|map(attribute='expenses')|list]], 'type': 'bar'} %}
 {% endif %}
 
 {% if view == 'category' %}
 <form method="get" class="inline tight" style="margin-bottom:12px"><input type="hidden" name="view" value="category">
   <select name="cat" onchange="this.form.submit()">{% for c in cats %}<option value="{{ c.id }}" {% if c.id == cid %}selected{% endif %}>{{ c.name }} ({{ c.kind }})</option>{% endfor %}</select></form>
+<div class="cols two">
 <section class="card"><h2>{{ cat.full_name }} — last 12 months</h2><div class="chart-box"><canvas id="chart"></canvas></div></section>
-<section class="card">
+<section class="card"><div class="fit" style="--fit-top: 300px">
   <table class="table compact">{% for t in rows %}<tr><td class="nowrap small">{{ t.date.strftime('%d %b %Y') }}</td><td class="small"><a href="/transactions/{{ t.id }}/edit?next=/transactions">{{ t.description or t.counterparty_name or t.raw_narration }}</a></td><td class="small muted">{{ t.txn_type }}</td><td class="num">{{ t.amount_paise|inr }}</td></tr>{% endfor %}</table>
-</section>
+</div></section>
+</div>
 {% set chart = {'labels': series|map(attribute='label')|list, 'sets': [[cat.name, series|map(attribute='amount')|list]], 'type': 'bar'} %}
 {% endif %}
 
 {% if view == 'networth' %}
+<div class="cols two">
 <section class="card"><h2>Net worth — month ends</h2><div class="chart-box"><canvas id="chart"></canvas></div>
   <p class="muted small">Net worth = bank + cash + FDs + investments (invested amount) + crypto + money lent − money borrowed − card dues. Recomputed from your data, so it updates if a past month changes.</p></section>
-<section class="card">
+<section class="card"><div class="fit" style="--fit-top: 300px">
   <table class="table compact">
     <thead><tr><th>Month end</th><th class="num">Net worth</th><th class="num">Bank + cash</th><th class="num">Investments</th><th class="num">Card dues</th><th></th></tr></thead>
     {% for h in hist %}<tr><td>{{ h.as_of.strftime('%d %b %Y') }}</td><td class="num strong">{{ h.value|inr(decimals=False) }}</td>
@@ -76,7 +83,8 @@
       <td class="num small">{{ h.parts.get('credit_card_outstanding',0)|inr(decimals=False) }}</td>
       <td class="small">{% if not h.complete %}<span class="badge">incomplete</span>{% endif %}</td></tr>{% endfor %}
   </table>
-</section>
+</div></section>
+</div>
 {% set chart = {'labels': hist|map(attribute='label')|list, 'sets': [['Net worth', hist|map(attribute='value')|list]], 'type': 'line'} %}
 {% endif %}
 

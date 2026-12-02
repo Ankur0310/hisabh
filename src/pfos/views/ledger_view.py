@@ -222,11 +222,8 @@ def _other_side(code: str, name: str) -> tuple[str, str]:
     return "Transfer, " + name, "move"
 
 
-def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
-    """The account's lines, newest first: the running balance over its whole history, the details (other
-    side, statement words, payee) only for the `limit` lines shown, each kind read in one query."""
-    from sqlalchemy.orm import selectinload
-
+def _account_rows(s: Session, code: str) -> list[tuple[int, int, int, int, int | None, date]]:
+    """(posting, entry, amount, running balance, statement line, date) for every live line, oldest first."""
     acct = store.get_account(s, code)
     if acct is None:
         return []
@@ -234,20 +231,35 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
     live = store.live_entry_ids(s)
     q = (
         select(PostingRow.id, PostingRow.entry_id, PostingRow.amount_paise, PostingRow.currency,
-               PostingRow.foreign_amount_minor, PostingRow.statement_line_id)
+               PostingRow.foreign_amount_minor, PostingRow.statement_line_id, EntryRow.date)
         .join(EntryRow, EntryRow.id == PostingRow.entry_id)
         .where(PostingRow.account_id == acct.id)
         .order_by(EntryRow.date, EntryRow.id)
     )  # fmt: skip
     rows = []
     running = 0
-    for pid, eid, amount, currency, foreign, sl_id in s.execute(q).tuples():
+    for pid, eid, amount, currency, foreign, sl_id, day in s.execute(q).tuples():
         if eid not in live:
             continue
         own = foreign if currency != "INR" and foreign is not None else amount
         running += -own if liab else own  # what you have, or what you owe on a card
-        rows.append((pid, eid, own, running, sl_id))
-    shown = rows[-limit:]
+        rows.append((pid, eid, own, running, sl_id, day))
+    return rows
+
+
+def balance_points(s: Session, code: str) -> list[tuple[date, int]]:
+    """The running balance after each line, oldest first (for the chart and the line count)."""
+    return [(r[5], r[3]) for r in _account_rows(s, code)]
+
+
+def account_lines(s: Session, code: str, limit: int = 300, offset: int = 0) -> list[Line]:
+    """The account's lines, newest first, skipping the newest `offset`: the running balance over its whole
+    history, the details (other side, statement words, payee) only for the `limit` lines shown."""
+    from sqlalchemy.orm import selectinload
+
+    rows = _account_rows(s, code)
+    end = len(rows) - max(0, offset)
+    shown = [r[:5] for r in rows[max(0, end - limit) : max(0, end)]]
     if not shown:
         return []
     names = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.name)).tuples().all())

@@ -5,16 +5,10 @@
   <p class="muted">Hidden categories stay on old transactions but aren't offered for new ones.</p></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
-<form method="post" action="/settings/categories/add" class="card inline">
-  <label>New category <input name="name" required placeholder="e.g. Café fund"></label>
-  <label>Inside <select name="parent_id"><option value="">— top level —</option>
-    {% for p in parents %}<option value="{{ p.id }}">{{ p.name }} ({{ p.kind }})</option>{% endfor %}</select></label>
-  <label>Kind (top level) <select name="kind"><option value="expense">Expense</option><option value="income">Income</option></select></label>
-  <button class="primary" type="submit">Add</button>
-</form>
-{% for kind in ('expense', 'income') %}
+{% macro cat_table(kind, fit) %}
 <section class="card">
   <h2>{{ kind|title }}</h2>
+  {% if fit %}<div class="fit" style="--fit-top: 300px">{% endif %}
   <table class="table compact">
     {% for c, children in tree[kind] %}
       {% for item in [c] + children %}
@@ -29,6 +23,23 @@
       {% endfor %}
     {% endfor %}
   </table>
+  {% if fit %}</div>{% endif %}
 </section>
-{% endfor %}
+{% endmacro %}
+<div class="cols wide">
+{{ cat_table('expense', true) }}
+<div>
+<section class="card">
+  <h2>New category</h2>
+  <form method="post" action="/settings/categories/add" class="stack" style="gap: 10px">
+    <label>Name <input name="name" required placeholder="e.g. Café fund"></label>
+    <label>Inside <select name="parent_id"><option value="">Top level</option>
+      {% for p in parents %}<option value="{{ p.id }}">{{ p.name }} ({{ p.kind }})</option>{% endfor %}</select></label>
+    <label>Kind (for a top-level one) <select name="kind"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+    <div><button class="primary" type="submit">Add</button></div>
+  </form>
+</section>
+{{ cat_table('income', false) }}
+</div>
+</div>
 {% endblock %}

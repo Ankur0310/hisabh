@@ -16,9 +16,10 @@
     <div class="small muted">transfers, investments and lending not counted</div></div>
 </section>
 
+<div class="cols two">
 <section class="card">
   <div class="row-between"><h2>Net worth over time</h2><span class="muted small">month ends</span></div>
-  <div class="chart-box tall"><canvas id="c-nw" aria-label="Net worth by month"></canvas></div>
+  <div class="chart-box short"><canvas id="c-nw" aria-label="Net worth by month"></canvas></div>
   <p class="muted small">Mutual funds move only when a holdings report is imported, so they show up as one step on the report date.</p>
   <details class="small"><summary>Show as table</summary><table class="table compact"><thead><tr><th>Month</th><th class="num">Net worth</th><th class="num">Cash &amp; banks</th><th class="num">Investments</th></tr></thead>
     {% for r in d.rows %}<tr><td>{{ r.label }}{% if r.partial %} <span class="muted">(so far)</span>{% endif %}</td><td class="num">{{ r.networth|inr(decimals=False) }}</td><td class="num">{{ r.cash|inr(decimals=False) }}</td><td class="num">{{ r.investments|inr(decimals=False) }}</td></tr>{% endfor %}</table></details>
@@ -26,13 +27,14 @@
 
 <section class="card">
   <div class="row-between"><h2>Money in vs money out</h2><span class="muted small">per month</span></div>
-  <div class="chart-box tall"><canvas id="c-flow" aria-label="Income, spending and investing by month"></canvas></div>
+  <div class="chart-box short"><canvas id="c-flow" aria-label="Income, spending and investing by month"></canvas></div>
   {% if d.rows[-1].partial %}<p class="muted small">* {{ d.rows[-1].label }} so far — statements up to {{ d.data_to.strftime('%d %b') }}.</p>{% endif %}
   <details class="small"><summary>Show as table</summary><table class="table compact"><thead><tr><th>Month</th><th class="num">Came in</th><th class="num">Spent</th><th class="num">Invested</th><th class="num">Saved</th></tr></thead>
     {% for r in d.rows %}<tr><td>{{ r.label }}{% if r.partial %} <span class="muted">(so far)</span>{% endif %}</td><td class="num">{{ r.income|inr(decimals=False) }}</td><td class="num">{{ r.spending|inr(decimals=False) }}</td><td class="num">{{ r.invested|inr(decimals=False) }}</td><td class="num {{ 'neg' if r.saved < 0 }}">{{ r.saved|inr(decimals=False) }}</td></tr>{% endfor %}</table></details>
 </section>
+</div>
 
-<div class="two-col">
+<div class="cols three">
 <section class="card">
   <h2>Where the money goes</h2><p class="muted small">Spending by category, 12 months · total {{ d.where_total|inr(decimals=False) }}</p>
   <div class="chart-box" style="height: {{ 60 + 34 * d.where|length }}px"><canvas id="c-where" aria-label="Spending by category"></canvas></div>
@@ -44,7 +46,6 @@
   {% else %}<p class="muted">No investments imported yet.</p>{% endif %}
   <details class="small"><summary>Show as table</summary><table class="table compact">{% for k, v in d.built %}<tr><td>{{ k }}</td><td class="num">{{ v|inr(decimals=False) }}</td></tr>{% endfor %}</table></details>
 </section>
-</div>
 
 <section class="card">
   <h2>Highlights</h2>
@@ -55,6 +56,7 @@
   {% endfor %}
   </div>
 </section>
+</div>
 </div>
 <script src="{{ asset('vendor/chart.umd.js') }}"></script>
 <script>

@@ -70,7 +70,7 @@ code, .mono { font-family: var(--mono); font-size: .8rem; }
 .menu .count { background: var(--need); color: #1B1F2A; border-radius: 999px; padding: 0 9px; font-size: .85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .menu.foot { margin-top: auto; }
 .menu-btn { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
-.content { flex: 1 1 560px; min-width: 0; padding: 28px 48px 72px; max-width: 1320px; }
+.content { flex: 1 1 560px; min-width: 0; padding: 28px 40px 40px; max-width: 1640px; }
 @media (max-width: 900px) {
   .sidebar { flex: 1 1 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 12px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .menu { flex-direction: row; flex-wrap: wrap; } .menu.foot { margin-top: 0; }
@@ -458,3 +458,30 @@ details.numbers table { margin-top: 8px; }
 .kind-about { color: var(--muted); font-size: .85rem; line-height: 1.35; }
 .inbox-list { max-height: 70vh; overflow-y: auto; padding-right: 2px; }
 @media (max-width: 640px) { .inbox-kinds { grid-template-columns: 1fr 1fr; } .kind-about { display: none; } }
+
+/* One screen per page: a long list scrolls inside its own box with its header row kept in view, so the page
+   itself barely scrolls; columns sit side by side and fall back to one column on narrow screens. */
+.fit { max-height: calc(100vh - var(--fit-top, 240px)); min-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.fit thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line); }
+.fit tfoot th { position: sticky; bottom: 0; background: var(--surface); box-shadow: inset 0 1px 0 var(--line); }
+.split > .list.stay { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.cols { display: grid; gap: 20px; align-items: start; margin-bottom: 20px; }
+.cols.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.cols.wide { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.cols.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols > .card, .cols > div > .card { margin-bottom: 0; } .cols > div { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.tabs.in-page { margin: 0 0 14px; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px 6px; }
+.pager .row-gap a.on { font-weight: 600; text-decoration: none; color: var(--text); }
+.find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.find input[type=search] { flex: 1 1 240px; min-width: 0; }
+.chart-box.short { height: 240px; }
+@media (max-width: 1100px) { .cols.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .fit { max-height: none; overflow: visible; }
+  .split > .list.stay { position: static; max-height: none; }
+  .cols.two, .cols.wide, .cols.three { grid-template-columns: minmax(0, 1fr); }
+}
+.code-tag { color: var(--muted); font-family: var(--mono); font-size: .78rem; margin-left: 4px; }
+.clip-cell { max-width: 0; width: 42%; } .clip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cols .plan-bucket-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }

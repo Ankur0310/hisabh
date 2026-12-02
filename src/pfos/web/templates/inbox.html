@@ -56,7 +56,7 @@
       <form method="post" action="/ledger/waiting" class="stack" id="answer">
         <input type="hidden" name="next" value="/inbox">
         <input type="hidden" name="key" value="{{ g.key }}"><input type="hidden" name="direction" value="{{ g.direction }}"><input type="hidden" name="label" value="">
-        <div class="boxed"><table class="table small">
+        <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small">
           <thead><tr><th><span class="sr">Pick</span></th><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
           <tbody>{% for r in g.rows %}<tr>
             <td><input type="checkbox" name="ids" value="{{ r.entry_id }}" aria-label="Only this row" onchange="if(this.checked){this.form.scope.value='ticked'}"></td>
@@ -89,7 +89,7 @@
       <div><span class="kind">Money from a friend</span>
         <h2>{{ u.person_name }} sent you {{ u.amount_paise|inr0 }} on {{ u.date.strftime('%d %b %Y') }}. What was it for?</h2></div>
       {% if it.extra.join_first %}<div class="alert">{{ u.person_name if u is defined and u.person_name is defined else it.title }} may be the same person as another name. <a href="/inbox?q={{ it.extra.join_first }}">Answer that first</a>: joining merges their payments and may answer this one.</div>{% endif %}
-      <div class="boxed"><table class="table small"><tbody><tr><td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td></tr></tbody></table></div>
+      <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small"><tbody><tr><td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td></tr></tbody></table></div>
       <form method="post" action="/people/shares" class="stack" id="answer">
         <input type="hidden" name="next" value="/inbox"><input type="hidden" name="entry_id" value="{{ u.entry_id }}">
         {% if best %}
@@ -127,7 +127,7 @@
       {% if it.extra.join_first %}<div class="alert">{{ ps.person_name }} may be the same person as another name. <a href="/inbox?q={{ it.extra.join_first }}">Answer that first</a>: joining merges their payments and may answer this one.</div>{% endif %}
       <form method="post" action="/people/shares" class="stack" id="answer">
         <input type="hidden" name="next" value="/inbox">
-        <div class="boxed"><table class="table small"><tbody>
+        <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small"><tbody>
         {% for u in ps.payments %}
           <tr><td><input type="checkbox" name="entry_ids" value="{{ u.entry_id }}" checked aria-label="Include {{ u.date.strftime('%d %b %Y') }}"></td>
             <td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td>
@@ -144,7 +144,7 @@
     {% elif it.kind == 'failed' %}{% set p = it.data %}
       <div><span class="kind">Failed payment?</span>
         <h2>{{ p.amount_paise|inr }} left {{ p.account }} on {{ p.out_date.strftime('%d %b') }} and came back on {{ p.in_date.strftime('%d %b %Y') }}. Did the payment fail?</h2></div>
-      <div class="boxed"><table class="table small">
+      <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small">
         <thead><tr><th>Date</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
         <tbody>
           <tr><td class="nowrap">{{ p.out_date.strftime('%d %b %Y') }}</td><td class="mono">{{ p.out_text }}</td><td class="num">{{ amount(-p.amount_paise) }}</td></tr>
@@ -182,7 +182,7 @@
     {% elif it.kind == 'series' %}{% set sr = it.data %}
       <div><span class="kind">A payment that repeats</span>
         <h2>{{ sr.describe() }}. What is it?</h2></div>
-      <div class="boxed"><table class="table small">
+      <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small">
         <thead><tr><th>Date</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
         <tbody>{% for o in sr.lines|reverse %}{% if loop.index <= 12 %}<tr><td class="nowrap">{{ o.day.strftime('%d %b %Y') }}</td><td class="muted">{{ o.name }}</td><td class="num">{{ amount(o.amount_paise if sr.direction == 'in' else -o.amount_paise) }}</td></tr>{% endif %}{% endfor %}</tbody>
       </table>{% if sr.count > 12 %}<p class="muted small" style="margin: 8px 12px">and {{ sr.count - 12 }} more</p>{% endif %}</div>
@@ -214,7 +214,7 @@
     {% elif it.kind == 'people' %}{% set pc = it.data %}
       <div><span class="kind">Who is this?</span>
         <h2>{{ pc.name }}: {% if pc.out %}you paid {{ pc.out|inr0 }}{% endif %}{% if pc.out and pc['in'] %} and {% endif %}{% if pc['in'] %}you received {{ pc['in']|inr0 }}{% endif %}, in {{ pc.rows|length }} line{{ 's' if pc.rows|length != 1 }}. Who is this to you?</h2></div>
-      <div class="boxed"><table class="table small">
+      <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small">
         <thead><tr><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
         <tbody>{% for r in pc.rows[:15] %}<tr><td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td><td class="nowrap">{{ r.account }}</td><td class="mono">{{ r.text }}</td><td class="num">{{ amount(r.amount if r.dir == 'in' else -r.amount) }}</td></tr>{% endfor %}</tbody>
       </table>{% if pc.rows|length > 15 %}<p class="muted small" style="margin: 8px 12px">and {{ pc.rows|length - 15 }} more rows</p>{% endif %}</div>
@@ -240,7 +240,7 @@
     {% elif it.kind == 'category' %}{% set c = it.data %}
       <div><span class="kind">Which category?</span>
         <h2>{{ c.name }}, {{ c.count }} payment{{ 's' if c.count != 1 }} {{ 'out' if c.dir == 'out' else 'in' }}, {{ c.total|inr0 }} in all. Which category?</h2></div>
-      <div class="boxed"><table class="table small">
+      <div class="boxed fit" style="--fit-top: 560px; min-height: 120px"><table class="table small">
         <thead><tr><th>Date</th><th>Account</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
         <tbody>{% for r in c.rows[:15] %}<tr><td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td><td class="nowrap">{{ r.account }}</td><td class="mono">{{ r.text }}</td><td class="num">{{ amount(r.amount if c.dir == 'in' else -r.amount) }}</td></tr>{% endfor %}</tbody>
       </table>{% if c.rows|length > 15 %}<p class="muted small" style="margin: 8px 12px">and {{ c.rows|length - 15 }} more rows</p>{% endif %}</div>

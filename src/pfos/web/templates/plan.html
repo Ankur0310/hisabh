@@ -29,6 +29,8 @@
   </div>
 </section>
 
+<div class="cols wide">
+<div>
 <div class="row-between"><h2 class="section-title">This month · {{ d.labels[-1] }}</h2><span class="muted small">bars = last 4 months · line = budget</span></div>
 <section class="plan-bucket-grid">
   {% for b in d.budgets %}{% set now = b.actual[-1] %}
@@ -50,9 +52,10 @@
   {% endfor %}
 </section>
 
+</div>
 <section class="card">
   <div class="row-between"><h2>Investing vs plan</h2><span class="muted small">money from your banks to each platform</span></div>
-  <div class="chart-box tall"><canvas id="c-inv" aria-label="Monthly investing by platform against the plan"></canvas></div>
+  <div class="chart-box short"><canvas id="c-inv" aria-label="Monthly investing by platform against the plan"></canvas></div>
   <div class="inv-chips">
     {% for g in d.invest if g.monthly %}{% set last = g.actual[-2] %}
     <div class="inv-chip"><div class="muted small">{{ g.name }}</div><div><strong>{{ last|inr(decimals=False) }}</strong> <span class="muted small">/ {{ g.monthly|inr(decimals=False) }} plan</span></div>{{ meter(last, g.monthly) }}</div>
@@ -63,6 +66,7 @@
     {% for g in d.invest %}<tr><td>{{ g.name }}</td><td class="num">{{ g.monthly|inr(decimals=False) }}</td>{% for a in g.actual %}<td class="num">{{ a|inr(decimals=False) }}</td>{% endfor %}</tr>{% endfor %}
     <tr><td><strong>Total</strong></td><td class="num">{{ d.plan_inv|inr(decimals=False) }}</td>{% for a in d.inv_tot %}<td class="num"><strong>{{ a|inr(decimals=False) }}</strong></td>{% endfor %}</tr></table></details>
 </section>
+</div>
 
 <div class="two-col">
 <section class="card">

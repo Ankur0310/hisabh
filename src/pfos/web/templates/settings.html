@@ -4,6 +4,8 @@
 <header class="page-head row-between"><h1>Settings</h1><a class="button" href="/welcome/tour">Take the tour again</a></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+<div class="cols two">
+<div>
 <section class="card">
   <h2>Profile</h2>
   <form method="post" action="/settings/profile" class="form-grid">
@@ -27,6 +29,8 @@
     <div><button type="submit">Save rates</button></div>
   </form>
 </section>
+</div>
+<div>
 <section class="card">
   <h2>Saved statement passwords</h2>
   <p class="muted">Stored encrypted with a key made from your PIN; usable only while the app is unlocked.</p>
@@ -36,7 +40,7 @@
   {% else %}<p class="muted small">None saved yet. They're saved when you unlock a file with "Remember" ticked.</p>{% endif %}
 </section>
 <section class="card row-between">
-  <div><h2>Rules & local AI</h2><p class="muted">Rules learned from your choices; AI model and confidence.</p></div>
+  <div><h2>Rules & local AI</h2><p class="muted">Rules from your answers, add your own; AI model and confidence.</p></div>
   <a class="button" href="/settings/rules">Manage rules & AI</a>
 </section>
 <section class="card row-between">
@@ -52,5 +56,7 @@
     <button type="submit" class="primary">Change PIN</button>
   </form>
 </section>
+</div>
+</div>
 {% endblock %}
 {% block extra %}{% endblock %}

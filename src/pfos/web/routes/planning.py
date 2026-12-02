@@ -100,11 +100,15 @@ def transfers_unlink(gid: str):
 
 # ---------------------------------------------------------------- investments (M5)
 @router.get("/investments")
-def investments_page(request: Request, msg: str = ""):
+def investments_page(request: Request, msg: str = "", p: int = 0):
+    """p: one platform's account id (its holdings); none: all platforms, month by month."""
     with session_scope() as s:
         bal = acct_svc.balances(s)
         items = inv_svc.summary(s, bal)
         flows = inv_svc.monthly_flows(s)
+        cur = next((i for i in items if i["account"].id == p), None)
+        if cur is None and flows.get("empty") and items:
+            cur = items[0]  # nothing month by month to show: open the first platform
         return templates.TemplateResponse(
             request,
             "investments.html",
@@ -112,6 +116,7 @@ def investments_page(request: Request, msg: str = ""):
                 "flows": flows,
                 "active": "/investments",
                 "items": items,
+                "cur": cur,
                 "total": sum(i["invested"] for i in items),
                 "msg": msg,
                 "handle": inv_svc.us_handle(),
@@ -134,7 +139,8 @@ async def investments_us(request: Request):
     with session_scope() as s:
         n = inv_svc.sync_us(s)
         inv_svc.sync_us_value(s)
-    return _go("/investments", f"US stocks updated at ₹{inv_svc.usd_rate():g} per $ ({n} new bank payment(s)).")
+    back = f"/investments?p={f.get('p')}" if str(f.get("p") or "").isdigit() else "/investments"
+    return _go(back, f"US stocks updated at ₹{inv_svc.usd_rate():g} per $ ({n} new bank payment(s)).")
 
 
 # ---------------------------------------------------------------- lending (M5)

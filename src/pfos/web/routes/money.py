@@ -22,15 +22,29 @@ FILTERS = [
 ]
 
 
+PER_PAGE = 50  # account lines per page
+
+
 @router.get("/money")
-def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
+def money_page(request: Request, acct: str = "", f: str = "", msg: str = "", pg: int = 1):
+    """pg: which page of the account's lines, PER_PAGE at a time, newest first."""
     with session_scope() as s:
         if not lv.has_ledger(s):
             return RedirectResponse("/accounts", status_code=303)
         accts = lv.my_accounts(s)
         cur = next((a for a in accts if a.code == acct), accts[0] if accts else None)
-        lines = lv.account_lines(s, cur.code) if cur else []
-        shown = [x for x in lines if not f or x.kind == f]
+        history = lv.balance_points(s, cur.code) if cur else []
+        if f and cur:  # a kind of line is only known with its details: read them all, then page
+            every = [x for x in lv.account_lines(s, cur.code, limit=len(history)) if x.kind == f]
+            n_shown = len(every)
+        else:
+            n_shown = len(history)
+        pages = max(1, -(-n_shown // PER_PAGE))
+        pg = min(max(1, pg), pages)
+        if f and cur:
+            shown = every[(pg - 1) * PER_PAGE : pg * PER_PAGE]
+        else:
+            shown = lv.account_lines(s, cur.code, limit=PER_PAGE, offset=(pg - 1) * PER_PAGE) if cur else []
         groups: list[tuple[str, list[lv.AccountLine]]] = []
         for a in accts:
             if not groups or groups[-1][0] != a.group:
@@ -42,7 +56,7 @@ def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
             row: LedgerAccountRow | None = store.get_account(s, cur.code)
             if row is not None and row.legacy_account_id is not None:
                 loan = loans.summary(s, row.legacy_account_id)
-        points = [(x.date.isoformat(), x.balance_paise) for x in reversed(lines)]
+        points = [(d.isoformat(), b) for d, b in history]
         coming = rec_svc.upcoming(s)
         return templates.TemplateResponse(
             request,
@@ -52,7 +66,10 @@ def money_page(request: Request, acct: str = "", f: str = "", msg: str = ""):
                 "groups": groups,
                 "cur": cur,
                 "lines": shown,
-                "n_all": len(lines),
+                "n_shown": n_shown,
+                "pg": pg,
+                "pages": pages,
+                "per_page": PER_PAGE,
                 "filters": FILTERS,
                 "f": f,
                 "total": lv.total_paise(accts),
