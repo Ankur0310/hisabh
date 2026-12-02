@@ -22,6 +22,17 @@ router = APIRouter()
 
 
 def queue(s) -> list[inbox.Item]:
+    """Every open question. Kept until the data changes (pfos.db.session.generation), so moving between pages
+    costs nothing; the first page after a change builds it again."""
+    kept = inbox.kept_queue()
+    if kept is not None:
+        return kept
+    items = _build_queue(s)
+    s.info.setdefault("on_commit", []).append(lambda: inbox.keep_queue(items))
+    return items
+
+
+def _build_queue(s) -> list[inbox.Item]:
     skipped = train.skipped()
     series = l5_recurring.cards(s)
     in_series = {i for sr in series for i in sr.ids}

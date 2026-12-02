@@ -170,3 +170,24 @@ def test_links_open_the_right_question(env):  # noqa: F811
     assert "A payment that repeats" in page
     page = c.get("/inbox?t=999999").text
     assert "already answered" in page
+
+
+def test_kept_lists_refresh_after_an_answer(env):  # noqa: F811
+    """The Inbox and People lists are kept between pages, and rebuilt as soon as anything is saved."""
+    import re
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    rows = [("20/09/2026", "UPI/DR/600000000701/KAVYA RAO/ICIC/9876544444@okicici/UPI", 4000.0, 0)]
+    imp(c, "initial", ids["SBI savings"], "k.csv", statement(rows)[0])
+    first = c.get("/inbox").text
+    assert "Kavya Rao" in first and c.get("/inbox").text.count("Kavya Rao") == first.count("Kavya Rao")
+    with session_scope() as s:
+        tid = s.scalar(select(Transaction).where(Transaction.counterparty_key == "KAVYARAO")).id
+    c.post("/inbox/person", data={"key": "KAVYARAO", "ids": str(tid), "choice": "family", "remember": "1"})
+    after = c.get("/inbox").text
+    assert not re.search(r'href="/inbox\?q=m[0-9a-f]+"[^>]*>\s*<span[^>]*><span[^>]*>Kavya Rao', after)
+    with session_scope() as s:  # a change made outside any page is seen too
+        t = s.get(Transaction, tid)
+        t.txn_type, t.category_id, t.review_status, t.tag_source = "unclassified", None, "needs_review", "none"
+    assert "Kavya Rao" in c.get("/inbox").text

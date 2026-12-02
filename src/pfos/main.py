@@ -60,6 +60,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
 QUIET_PATHS = ("/status",)  # progress polled every second: never worth a rebuild
 
 
+_checked: dict[str, int] = {}  # data generation at which the ledger was last found up to date
+
+
 def _ledger_fresh() -> None:
     """Before a page is shown, bring the ledger up to date with the statement rows (see ledger_sync).
     Not while the local AI is sorting: it changes rows every few seconds, and a rebuild for each change
@@ -70,10 +73,16 @@ def _ledger_fresh() -> None:
 
     if engine.STATUS.get("state") == "running":
         return
+    from pfos import config
+    from pfos.db.session import generation
 
+    here = str(config.DB_PATH)
+    if _checked.get(here) == generation():  # nothing changed since the last check
+        return
     try:
         with session_scope() as s:
             ledger_sync.ensure_fresh(s)
+        _checked[here] = generation()
     except Exception:  # never block a page; the old ledger stays as it was (the transaction rolled back)
         logging.getLogger(__name__).exception("Could not bring the ledger up to date")
 

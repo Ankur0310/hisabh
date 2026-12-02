@@ -223,28 +223,58 @@ def _other_side(code: str, name: str) -> tuple[str, str]:
 
 
 def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
+    """The account's lines, newest first: the running balance over its whole history, the details (other
+    side, statement words, payee) only for the `limit` lines shown, each kind read in one query."""
+    from sqlalchemy.orm import selectinload
+
     acct = store.get_account(s, code)
     if acct is None:
         return []
     liab = acct.type == "liability"
     live = store.live_entry_ids(s)
-    names = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.name)).tuples().all())
-    codes = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.code)).tuples().all())
     q = (
-        select(PostingRow, EntryRow)
+        select(PostingRow.id, PostingRow.entry_id, PostingRow.amount_paise, PostingRow.currency,
+               PostingRow.foreign_amount_minor, PostingRow.statement_line_id)
         .join(EntryRow, EntryRow.id == PostingRow.entry_id)
         .where(PostingRow.account_id == acct.id)
         .order_by(EntryRow.date, EntryRow.id)
+    )  # fmt: skip
+    rows = []
+    running = 0
+    for pid, eid, amount, currency, foreign, sl_id in s.execute(q).tuples():
+        if eid not in live:
+            continue
+        own = foreign if currency != "INR" and foreign is not None else amount
+        running += -own if liab else own  # what you have, or what you owe on a card
+        rows.append((pid, eid, own, running, sl_id))
+    shown = rows[-limit:]
+    if not shown:
+        return []
+    names = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.name)).tuples().all())
+    codes = dict(s.execute(select(LedgerAccountRow.id, LedgerAccountRow.code)).tuples().all())
+    entries = {
+        e.id: e
+        for e in s.scalars(
+            select(EntryRow).where(EntryRow.id.in_([r[1] for r in shown])).options(selectinload(EntryRow.postings))
+        )
+    }
+    sls = {
+        sl.id: sl
+        for sl in s.scalars(select(StatementLineRow).where(StatementLineRow.id.in_([r[4] for r in shown if r[4]])))
+    }
+    payees = dict(
+        s.execute(
+            select(Transaction.id, Transaction.counterparty_name).where(
+                Transaction.id.in_([sl.legacy_transaction_id for sl in sls.values() if sl.legacy_transaction_id])
+            )
+        )
+        .tuples()
+        .all()
     )
     lines: list[Line] = []
-    running = 0
-    for p, e in s.execute(q).tuples():
-        if e.id not in live:
-            continue
-        own = p.foreign_amount_minor if p.currency != "INR" and p.foreign_amount_minor is not None else p.amount_paise
-        running += -own if liab else own  # what you have, or what you owe on a card
-        amt = own  # money into this account (+) or out of it (-): a card purchase is money out
-        others = [o for o in e.postings if o.id != p.id]
+    for pid, eid, amt, bal, sl_id in shown:
+        e = entries[eid]
+        others = [o for o in e.postings if o.id != pid]
         main = max(others, key=lambda o: abs(o.amount_paise), default=None)
         words, kind = ("", "move") if main is None else _other_side(codes[main.account_id], names[main.account_id])
         if kind in ("cat", "person"):
@@ -256,12 +286,10 @@ def account_lines(s: Session, code: str, limit: int = 300) -> list[Line]:
         elif loan is not None and not code.startswith(LOANS):  # an EMI seen from the paying account
             words, kind = "EMI, " + names[loan.account_id], "move"
         text, title = e.description, ""
-        if p.statement_line_id is not None:
-            sl = s.get(StatementLineRow, p.statement_line_id)
-            if sl is not None:
-                text = sl.raw_text or text
-                if sl.legacy_transaction_id is not None:
-                    t = s.get(Transaction, sl.legacy_transaction_id)
-                    title = (t.counterparty_name if t else "") or ""
-        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, running, interest))
-    return list(reversed(lines))[:limit]
+        sl = sls.get(sl_id) if sl_id else None
+        if sl is not None:
+            text = sl.raw_text or text
+            if sl.legacy_transaction_id is not None:
+                title = payees.get(sl.legacy_transaction_id) or ""
+        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, bal, interest))
+    return list(reversed(lines))

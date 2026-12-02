@@ -266,3 +266,22 @@ def badge() -> int:
 
 def forget() -> None:
     _cache.pop(str(config.DB_PATH), None)
+    _queues.pop(str(config.DB_PATH), None)
+
+
+# The question list itself, kept with the data's generation it was built at (see pfos.db.session.generation).
+_queues: dict[str, tuple[int, list[Item]]] = {}
+
+
+def kept_queue() -> list[Item] | None:
+    from pfos.db.session import generation
+
+    hit = _queues.get(str(config.DB_PATH))
+    return hit[1] if hit is not None and hit[0] == generation() else None
+
+
+def keep_queue(items: list[Item]) -> None:
+    """Called once the session that built the list has committed (its own writes counted)."""
+    from pfos.db.session import generation
+
+    _queues[str(config.DB_PATH)] = (generation(), items)

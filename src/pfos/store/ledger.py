@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pfos.db.ledger_tables import EntryRow, EventRow, LedgerAccountRow, PostingRow
+from pfos.db.session import per_generation
 from pfos.ledger.accounts import LedgerAccount, standard_chart, type_of
 from pfos.ledger.events import EventType, reverse_entry
 from pfos.ledger.journal import Entry, Posting, PostingStatus
@@ -185,6 +186,7 @@ def repost_replacing(s: Session, entry_id: int, replace: dict[str, str], why: st
     return save_entry(s, fixed)
 
 
+@per_generation
 def live_entry_ids(s: Session) -> set[int]:
     """Entries that are neither reversals nor reversed."""
     reversed_ids = {r for (r,) in s.execute(select(EntryRow.reverses_id).where(EntryRow.reverses_id.is_not(None)))}

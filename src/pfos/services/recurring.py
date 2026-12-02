@@ -13,11 +13,13 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from pfos.db.models import RecurringItem, Transaction
+from pfos.db.session import per_generation
 from pfos.tagging.learned import fill_counterparty
 
 SKIP_TYPES = {"unclassified", "emi_adjustment"}
 
 
+@per_generation
 def detect(s, today: date = None) -> list:
     today = today or date.today()
     have = {(r.counterparty_key, r.direction, r.account_id) for r in s.scalars(select(RecurringItem))}

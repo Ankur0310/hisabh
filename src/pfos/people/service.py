@@ -30,6 +30,7 @@ from pfos.db.ledger_tables import (
     SettlementRow,
 )
 from pfos.db.models import Transaction
+from pfos.db.session import per_generation
 from pfos.ledger.accounts import payable_code, receivable_code
 from pfos.ledger.events import EventType
 from pfos.ledger.obligations import Direction, Obligation, ObligationKind, apply_payment
@@ -159,6 +160,7 @@ def active_people(s: Session) -> list[PersonRow]:
     return list(s.scalars(select(PersonRow).where(PersonRow.merged_into_id.is_(None)).order_by(PersonRow.name)))
 
 
+@per_generation
 def questions(s: Session) -> list[Question]:
     qs: list[Question] = []
     # every answer already given, read once (not one query per pair of people)
@@ -253,6 +255,7 @@ class PersonView:
     lines: list[tuple[date, str, int, str]] = field(default_factory=list)  # date, account, +/- paise, text
 
 
+@per_generation
 def views(s: Session) -> list[PersonView]:
     bal = store.account_balances(s)
     live = store.live_entry_ids(s)
