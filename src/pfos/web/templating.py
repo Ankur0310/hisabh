@@ -54,7 +54,7 @@ NAV: list[tuple[str, str, tuple[str, ...]]] = [
 ]
 FOOT: list[tuple[str, str, tuple[str, ...]]] = [
     ("Import statements", "/import", ("/import",)),
-    ("Settings", "/settings", ("/settings", "/settings/rules", "/categories")),
+    ("Settings", "/settings", ("/settings",)),
     ("Feedback", "/feedback", ("/feedback",)),
 ]
 TABS: dict[str, list[tuple[str, str]]] = {
@@ -68,7 +68,7 @@ TABS: dict[str, list[tuple[str, str]]] = {
     "/people": [("People", "/people")],
     "/plan": [("My plan", "/plan"), ("Budgets", "/budgets"), ("Goals", "/goals")],
     "/reports": [("Reports", "/reports"), ("Money story", "/insights")],
-    "/settings": [("Settings", "/settings"), ("Rules", "/settings/rules"), ("Categories", "/categories")],
+    "/settings": [("Settings", "/settings"), ("Rules", "/settings/rules"), ("Categories", "/settings/categories")],
 }
 
 

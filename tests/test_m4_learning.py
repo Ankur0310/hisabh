@@ -355,3 +355,12 @@ def test_old_review_page_goes_to_the_inbox(env):
     r = c.get("/review", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/inbox?g=category"
     assert "All to review" not in c.get("/inbox").text
+
+
+def test_settings_tabs_open_and_light_up(env):
+    c, _, _ = env
+    for path in ("/settings/rules", "/settings/categories"):
+        r = c.get(path)
+        assert r.status_code == 200, path
+        assert f'href="{path}" class="on"' in r.text, path
+    assert 'href="/categories"' not in c.get("/settings").text

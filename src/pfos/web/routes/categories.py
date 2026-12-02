@@ -28,7 +28,7 @@ def cat_list(request: Request, msg: str = "", error: str = ""):
             request,
             "categories.html",
             {
-                "active": "/settings",
+                "active": "/settings/categories",
                 "tree": tree,
                 "used": used,
                 "msg": msg,

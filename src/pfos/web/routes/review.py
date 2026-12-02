@@ -98,7 +98,7 @@ def rules_page(request: Request, msg: str = ""):
             request,
             "rules.html",
             {
-                "active": "/settings",
+                "active": "/settings/rules",
                 "rules": rows,
                 "msg": msg,
                 "ai": st,
