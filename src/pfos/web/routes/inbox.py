@@ -52,9 +52,9 @@ def _build_queue(s) -> list[inbox.Item]:
 
 
 @router.get("/inbox")
-def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int = 0, p: str = ""):
+def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int = 0, p: str = "", g: str = ""):
     """q: a question's id; or e (a ledger entry, from Money), t (a statement row) or p (a person, from People):
-    the question about it opens first."""
+    the question about it opens first. g: a kind of question (its card at the top); its first question opens."""
     ai_setup = local_ai.state()  # before the session: it may save the chosen model (its own write)
     with session_scope() as s:
         items = queue(s)
@@ -63,13 +63,26 @@ def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int 
             cur = inbox.find(s, items, entry=e, txn=t, person=p)
             if cur is None and not msg:
                 msg = "That question is already answered. Here is the next one."
+        if cur is None and g:
+            cur = next((i for i in items if i.kind == g), None)
         cur = cur or (items[0] if items else None)
-        idx = items.index(cur) if cur else -1
         groups: list[tuple[str, list[inbox.Item]]] = []
         for i in items:
             if not groups or groups[-1][0] != i.group:
                 groups.append((i.group, []))
             groups[-1][1].append(i)
+        # one card per kind of question; the list shows the kind of the open question
+        tabs = [
+            dict(kind=its[0].kind, label=label, count=len(its), total=sum(abs(i.amount_paise) for i in its),
+                 about=inbox.ABOUT.get(its[0].kind, ""))
+            for label, its in groups
+        ]  # fmt: skip
+        shown = [i for i in items if cur is not None and i.group == cur.group]
+        idx = shown.index(cur) if cur in shown else -1
+        nxt_item = shown[idx + 1] if 0 <= idx < len(shown) - 1 else None
+        if nxt_item is None and cur is not None:  # the last of its kind: on to the next kind
+            later = [i for i in items if i.group != cur.group and items.index(i) > items.index(cur)]
+            nxt_item = later[0] if later else None
         return templates.TemplateResponse(
             request,
             "inbox.html",
@@ -78,8 +91,10 @@ def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int 
                 "items": items,
                 "groups": groups,
                 "cur": cur,
-                "prev": items[idx - 1].id if idx > 0 else "",
-                "next": items[idx + 1].id if 0 <= idx < len(items) - 1 else "",
+                "prev": shown[idx - 1].id if idx > 0 else "",
+                "next": nxt_item.id if nxt_item is not None else "",
+                "tabs": tabs,
+                "shown": shown,
                 "setas": setas_options(s) if cur is not None and cur.kind in ("category", "series") else None,
                 "series_values": {k: l5_recurring.value_for(s, k) for k, _ in cur.data.choices}
                 if cur is not None and cur.kind == "series"

@@ -43,6 +43,17 @@ GROUPS = {
     "people": "Money with people",
 }
 
+# One line on each kind's card: what answering it does.
+ABOUT = {
+    "failed": "Money that left and came back: count neither",
+    "series": "One answer for every month, and the months to come",
+    "people": "Who someone is to you sorts all their payments",
+    "waiting": "The other side of a transfer or payment",
+    "share": "A friend's payment: their part of a bill?",
+    "person": "Two names that may be one person",
+    "category": "Shops and payees to put in a category",
+}
+
 # A person card's answers: (id, label, key for money out, key for money in). "shop" turns the card into a
 # category card: the payee is a shop after all.
 PERSON_CHOICES = (

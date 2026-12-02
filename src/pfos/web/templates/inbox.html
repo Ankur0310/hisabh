@@ -25,20 +25,27 @@
 {% if not cur %}
 <div class="card"><h2>Nothing to answer</h2><p class="muted">Every line has both sides, every friend's payment is explained and every payee has a category. New questions appear here after the next import.</p><a class="button primary" href="/import">Import statements</a></div>
 {% else %}
+<nav class="inbox-kinds" aria-label="Kinds of question">
+  {% for t in tabs %}
+  <a class="kind-card{% if t.kind == cur.kind %} on{% endif %}" href="/inbox?g={{ t.kind }}"{% if t.kind == cur.kind %} aria-current="true"{% endif %}>
+    <span class="kind-top"><span class="kind-name">{{ t.label }}</span><span class="pill">{{ t.count }}</span></span>
+    {% if t.total %}<span class="kind-money">{{ t.total|inr0 }}</span>{% endif %}
+    <span class="kind-about">{{ t.about }}</span>
+  </a>
+  {% endfor %}
+</nav>
+
 <div class="split">
-  <section class="list" aria-label="Questions">
-    {% for g, its in groups %}
-      <h2 class="group-label">{{ g }} <span class="pill">{{ its|length }}</span></h2>
-      <div class="pickable">
-      {% for it in its[:40] %}
-        <a class="pick{% if it.id == cur.id %} on{% endif %}" href="/inbox?q={{ it.id }}"{% if it.id == cur.id %} aria-current="true"{% endif %}>
-          <span style="min-width: 0"><span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ it.title }}</span><span class="sub">{{ it.sub }}</span></span>
-          {% if it.amount_paise %}<span class="amt">{{ it.amount_paise|inr0 }}</span>{% endif %}
-        </a>
-      {% endfor %}
-      {% if its|length > 40 %}<p class="muted small" style="margin: 6px 14px">and {{ its|length - 40 }} more</p>{% endif %}
-      </div>
+  <section class="list" aria-label="{{ cur.group }}">
+    <h2 class="group-label">{{ cur.group }} <span class="pill">{{ shown|length }}</span></h2>
+    <div class="pickable inbox-list">
+    {% for it in shown %}
+      <a class="pick{% if it.id == cur.id %} on{% endif %}" href="/inbox?q={{ it.id }}"{% if it.id == cur.id %} aria-current="true"{% endif %}>
+        <span style="min-width: 0"><span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ it.title }}</span><span class="sub">{{ it.sub }}</span></span>
+        {% if it.amount_paise %}<span class="amt">{{ it.amount_paise|inr0 }}</span>{% endif %}
+      </a>
     {% endfor %}
+    </div>
   </section>
 
   <section class="detail card question stack" aria-label="Selected question" style="gap: 20px">
