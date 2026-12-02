@@ -152,3 +152,21 @@ def test_coming_up_on_money(env):  # noqa: F811
         seen = upcoming(s, today=date(2026, 10, 2))
         assert all(x["date"] != date(2026, 10, 5) for x in seen)  # October's rent was paid on the 6th
     assert c.get("/money").status_code == 200
+
+
+def test_links_open_the_right_question(env):  # noqa: F811
+    import re
+
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    rows = _lines(RENT) + [("20/09/2026", "UPI/DR/600000000601/MEERA IYER/ICIC/9876511111@okicici/UPI", 4000.0, 0)]
+    imp(c, "initial", ids["SBI savings"], "q.csv", statement(sorted(rows, key=lambda r: r[0][3:5] + r[0][:2]))[0])
+    with session_scope() as s:
+        meera = s.scalar(select(Transaction).where(Transaction.counterparty_key == "MEERAIYER")).id
+        rent = s.scalars(select(Transaction).where(Transaction.counterparty_key == "RAMESHNAIR")).first().id
+    page = c.get(f"/inbox?t={meera}").text
+    assert re.search(r'aria-current="true">\s*<span[^>]*><span[^>]*>Meera Iyer', page)
+    page = c.get(f"/inbox?t={rent}").text
+    assert "A payment that repeats" in page
+    page = c.get("/inbox?t=999999").text
+    assert "already answered" in page

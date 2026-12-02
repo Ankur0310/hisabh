@@ -86,7 +86,7 @@
           <tr>
             <td class="nowrap">{{ x.date.strftime('%d %b %Y') }}</td>
             <td>{{ x.title }}<span class="sub mono">{{ x.text }}</span></td>
-            <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}{% if x.interest_paise %}<span class="sub">plus {{ x.interest_paise|inr }} interest</span>{% endif %}</td>
+            <td>{% if x.kind == 'ask' %}<a class="tag need" href="/inbox?e={{ x.entry_id }}">{{ x.goes_to }}</a>{% else %}<span class="tag {{ 'move' if x.kind == 'move' }}">{{ x.goes_to or '—' }}</span>{% endif %}{% if x.interest_paise %}<span class="sub">plus {{ x.interest_paise|inr }} interest</span>{% endif %}</td>
             <td class="num"><span class="amt {{ 'pos' if x.amount_paise > 0 and x.kind == 'in' else ('neg' if x.amount_paise < 0 and x.kind == 'out' else '') }}">{{ '+' if x.amount_paise > 0 else '−' }}{{ (x.amount_paise|abs)|inr if cur.currency == 'INR' else (x.amount_paise|abs)|money(cur.currency) }}</span></td>
             <td class="num">{{ x.balance_paise|inr if cur.currency == 'INR' else x.balance_paise|money(cur.currency) }}</td>
           </tr>

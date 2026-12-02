@@ -20,6 +20,7 @@ from pfos.services import backup as backup_svc
 from pfos.services import fx as fx_rates
 from pfos.services import imports as import_svc
 from pfos.services import vault
+from pfos.views import inbox as inbox_view
 from pfos.views import ledger_view as lv
 from pfos.web.templating import templates
 
@@ -174,6 +175,7 @@ def today(request: Request, month: str = ""):
                 "kept": kept,
                 "pct": (lambda v: round(100 * v / d["income"]) if d["income"] > 0 else None),
                 "needs": Counter(i.group for i in items),
+                "need_first": inbox_view.first_of_groups(items),
                 "n_items": len(items),
                 "uncl_n": 0 if ledger else uncl,
                 "months": [date(a, b, 1) for a, b in months],

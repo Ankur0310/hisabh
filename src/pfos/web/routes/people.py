@@ -35,6 +35,7 @@ def people_page(request: Request, msg: str = "", p: str = ""):
                 "active": "/people",
                 "views": vs,
                 "questions": qs,
+                "asked": {p.key for q in qs for p in q.people},
                 "cur": cur,
                 "lines": lines_by_person,
                 "owes_me": sum(v.owes_me for v in vs if v.owes_me > 0),

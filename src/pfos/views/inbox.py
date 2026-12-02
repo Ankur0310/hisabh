@@ -197,6 +197,52 @@ def collect(
     return items
 
 
+def find(s: Session, items: list[Item], entry: int = 0, txn: int = 0, person: str = "") -> Item | None:
+    """The question about this ledger entry (a line on Money), statement row, or person, if one is open."""
+    from sqlalchemy import select
+
+    from pfos.db.ledger_tables import PostingRow, StatementLineRow
+
+    txns = {txn} if txn else set()
+    if entry:  # the statement rows behind a ledger entry
+        q = (
+            select(StatementLineRow.legacy_transaction_id)
+            .join(PostingRow, PostingRow.statement_line_id == StatementLineRow.id)
+            .where(PostingRow.entry_id == entry)
+        )
+        txns |= {x for (x,) in s.execute(q) if x}
+    for i in items:
+        d = i.data
+        if entry and i.kind == "waiting" and entry in d.entry_ids:
+            return i
+        if entry and i.kind == "share" and d.entry_id == entry:
+            return i
+        if txns:
+            ids = (
+                {d.out_id, d.in_id}
+                if i.kind == "failed"
+                else set(d["ids"] if isinstance(d, dict) else getattr(d, "ids", []))
+            )
+            if ids & txns:
+                return i
+        if person:
+            if i.kind == "person" and any(p.key == person for p in d.people):
+                return i
+            if i.kind == "share" and d.person_key == person:
+                return i
+            if i.kind == "people" and d["key"] == person:
+                return i
+    return None
+
+
+def first_of_groups(items: list[Item]) -> dict[str, str]:
+    """Each group's first question id, so a list of groups can link straight to it."""
+    out: dict[str, str] = {}
+    for i in items:
+        out.setdefault(i.group, i.id)
+    return out
+
+
 # Menu badge: the count from the last time a page built the queue (building it can write, and the
 # menu is drawn inside other pages' database sessions, so it never builds the queue itself).
 _cache: dict[str, tuple[float, int]] = {}

@@ -41,11 +41,18 @@ def queue(s) -> list[inbox.Item]:
 
 
 @router.get("/inbox")
-def inbox_page(request: Request, q: str = "", msg: str = ""):
+def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int = 0, p: str = ""):
+    """q: a question's id; or e (a ledger entry, from Money), t (a statement row) or p (a person, from People):
+    the question about it opens first."""
     ai_setup = local_ai.state()  # before the session: it may save the chosen model (its own write)
     with session_scope() as s:
         items = queue(s)
-        cur = next((i for i in items if i.id == q), items[0] if items else None)
+        cur = next((i for i in items if i.id == q), None)
+        if cur is None and (e or t or p):
+            cur = inbox.find(s, items, entry=e, txn=t, person=p)
+            if cur is None and not msg:
+                msg = "That question is already answered. Here is the next one."
+        cur = cur or (items[0] if items else None)
         idx = items.index(cur) if cur else -1
         groups: list[tuple[str, list[inbox.Item]]] = []
         for i in items:

@@ -123,7 +123,7 @@
     <section class="card" aria-labelledby="need-h">
       <div class="row-between" style="margin-bottom: 6px"><h2 id="need-h">Needs your answer</h2><a href="/inbox">Open Inbox</a></div>
       {% if needs %}
-      <ul class="lines">{% for g, n in needs.items() %}<li><span>{{ g }}</span><span class="pill">{{ n }}</span></li>{% endfor %}</ul>
+      <ul class="lines">{% for g, n in needs.items() %}<li><a href="/inbox{% if need_first.get(g) %}?q={{ need_first[g] }}{% endif %}" style="color: inherit">{{ g }}</a><span class="pill">{{ n }}</span></li>{% endfor %}</ul>
       {% elif ledger %}<p class="empty">Nothing to answer. Every line has both sides.</p>
       {% else %}<p class="empty">Questions appear here once statements are imported.</p>{% endif %}
     </section>

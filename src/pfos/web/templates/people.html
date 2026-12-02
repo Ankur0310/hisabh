@@ -6,7 +6,7 @@
     <h1>People</h1>
     <p class="muted" style="margin: 0">{% if owes_me %}Friends owe you <span class="amt pos">{{ owes_me|inr0 }}</span>.{% endif %}{% if i_owe %} You owe <span class="amt neg">{{ i_owe|inr0 }}</span>.{% endif %}{% if not owes_me and not i_owe %}Nobody owes anything.{% endif %}</p>
   </div>
-  {% if questions %}<a class="button primary" href="/inbox">{{ questions|length }} question{{ 's' if questions|length != 1 }} about people</a>{% endif %}
+  {% if questions %}<a class="button primary" href="/inbox?p={{ questions[0].people[0].key|urlencode }}">{{ questions|length }} question{{ 's' if questions|length != 1 }} about people</a>{% endif %}
 </header>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
 
@@ -36,7 +36,7 @@
       <div>
         <h2 style="font-size: 2rem; line-height: 1.15; font-stretch: 88%; font-weight: 500; margin: 0">
           {% if v.owes_me > 0 %}{{ v.person.name }} owes you {{ v.owes_me|inr0 }}{% elif v.i_owe > 0 %}You owe {{ v.person.name }} {{ v.i_owe|inr0 }}{% elif v.owes_me < 0 %}{{ v.person.name }} paid back {{ (-v.owes_me)|inr0 }} more than the lending on record{% else %}You and {{ v.person.name }} are all square{% endif %}</h2>
-        <span class="muted">{{ v.open_items or 'No' }} open item{{ 's' if v.open_items != 1 }}{% if v.owes_me < 0 %}. Usually a share of a bill: answer it in the Inbox.{% endif %}</span>
+        <span class="muted">{{ v.open_items or 'No' }} open item{{ 's' if v.open_items != 1 }}{% if v.owes_me < 0 %}. Usually a share of a bill: <a href="/inbox?p={{ v.person.key|urlencode }}">answer it in the Inbox</a>.{% elif v.person.key in asked %}. <a href="/inbox?p={{ v.person.key|urlencode }}">A question about {{ v.person.name }} is waiting</a>.{% endif %}</span>
       </div>
       <form method="post" action="/people/rename" class="inline">
         <input type="hidden" name="key" value="{{ v.person.key }}"><label><span class="sr">Name</span><input name="name" value="{{ v.person.name }}"></label>
