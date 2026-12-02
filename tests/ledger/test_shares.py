@@ -243,3 +243,55 @@ def test_rent_is_never_a_clear_bill_match(db):
         rent_bill = next(b for b in bills if b.text.startswith("UPI/DR/6"))
         assert rent_bill.ways == 2 and not rent_bill.strong
         assert shares.best_guess(bills).text.startswith("UPI/DR/1/TOIT")  # the dinner, split 3 ways
+
+
+def _rahul_sent(day, fp):
+    return dict(
+        date=day,
+        amount_paise=700_00,
+        direction="in",
+        txn_type="lent_repayment",
+        counterparty_key="RAHULK",
+        counterparty_name="Rahul K",
+        fingerprint=fp,
+        raw_narration=f"UPI/CR/{fp}/RAHUL K/SBIN/rahulk01/x",
+    )
+
+
+def test_one_card_for_a_friends_payments_with_nothing_to_match(db):
+    from pfos.views import inbox
+
+    with_lines(db, [_rahul_sent(date(2027, 3, 1), "p2"), _rahul_sent(date(2027, 5, 1), "p3")])
+    with db.session_scope() as s:
+        items = inbox.collect(s, [], [], [])
+        cards = [i for i in items if i.kind == "shares"]
+        assert len(cards) == 1 and len(cards[0].data.payments) == 2  # the Nov one still has the dinner to offer
+        assert [i for i in items if i.kind == "share"]
+        ids = cards[0].data.entry_ids
+        assert inbox.find(s, items, entry=ids[0]) is cards[0]
+        for u in [u for u in shares.unexplained(s) if u.entry_id in ids]:
+            shares.answer(s, u, "income")
+    with db.session_scope() as s:
+        assert {u.entry_id for u in shares.unexplained(s)}.isdisjoint(ids)
+
+
+def test_inbox_cards_for_friends_money_render_and_save(logged_in):
+    from pfos.db.session import session_scope
+
+    db = type("Db", (), {"session_scope": staticmethod(session_scope)})
+    with_lines(db, [_rahul_sent(date(2027, 3, 1), "p2"), _rahul_sent(date(2027, 5, 1), "p3")])
+    page = logged_in.get("/inbox?g=share").text
+    assert "Money from friends" in page
+    many = logged_in.get("/inbox?p=rahul-k").text  # either card; open the grouped one by its first payment
+    with session_scope() as s:
+        later = sorted(u.entry_id for u in shares.unexplained(s) if u.date.year == 2027)
+    page = logged_in.get(f"/inbox?e={later[0]}").text
+    assert "in 2 payments" in page and "Save for ticked payments" in page and many
+    r = logged_in.post(
+        "/people/shares",
+        data={"entry_ids": [str(i) for i in later], "choice": "income", "next": "/inbox"},
+        follow_redirects=True,
+    )
+    assert "Saved 2 payments as gifts / other income" in r.text
+    single = logged_in.get("/inbox?g=share").text
+    assert "What was it for?" in single and "toit" in single.lower()  # the dinner, the clear bill

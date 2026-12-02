@@ -88,6 +88,7 @@
       {%- endmacro %}
       <div><span class="kind">Money from a friend</span>
         <h2>{{ u.person_name }} sent you {{ u.amount_paise|inr0 }} on {{ u.date.strftime('%d %b %Y') }}. What was it for?</h2></div>
+      {% if it.extra.join_first %}<div class="alert">{{ u.person_name if u is defined and u.person_name is defined else it.title }} may be the same person as another name. <a href="/inbox?q={{ it.extra.join_first }}">Answer that first</a>: joining merges their payments and may answer this one.</div>{% endif %}
       <div class="boxed"><table class="table small"><tbody><tr><td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td></tr></tbody></table></div>
       <form method="post" action="/people/shares" class="stack" id="answer">
         <input type="hidden" name="next" value="/inbox"><input type="hidden" name="entry_id" value="{{ u.entry_id }}">
@@ -116,6 +117,27 @@
           </details>
           {% endif %}
           <div><button type="submit" {% if not best %}id="yes" class="primary"{% endif %}>Save answer</button></div>
+        </fieldset>
+      </form>
+
+    {% elif it.kind == 'shares' %}{% set ps = it.data %}
+      <div><span class="kind">Money from a friend</span>
+        <h2>{{ ps.person_name }} sent you {{ ps.amount_paise|inr0 }} in {{ ps.payments|length }} payments. What were they for?</h2>
+        <p class="muted small" style="margin: 4px 0 0">None of them matches a payment of yours to {{ ps.person_name }} or a bill you paid. One answer covers every ticked payment.</p></div>
+      {% if it.extra.join_first %}<div class="alert">{{ ps.person_name }} may be the same person as another name. <a href="/inbox?q={{ it.extra.join_first }}">Answer that first</a>: joining merges their payments and may answer this one.</div>{% endif %}
+      <form method="post" action="/people/shares" class="stack" id="answer">
+        <input type="hidden" name="next" value="/inbox">
+        <div class="boxed"><table class="table small"><tbody>
+        {% for u in ps.payments %}
+          <tr><td><input type="checkbox" name="entry_ids" value="{{ u.entry_id }}" checked aria-label="Include {{ u.date.strftime('%d %b %Y') }}"></td>
+            <td class="nowrap">{{ u.date.strftime('%d %b %Y') }}</td><td class="mono">{{ u.text }}</td><td class="num">{{ amount(u.amount_paise) }}</td>
+            <td><a class="small" href="/people/shares#e{{ u.entry_id }}">Answer alone</a></td></tr>
+        {% endfor %}
+        </tbody></table></div>
+        <fieldset class="stack" style="gap: 8px"><legend>Pick an answer</legend>
+          <label class="checkbox"><input type="radio" name="choice" value="income"> Gifts or other income</label>
+          <label class="checkbox"><input type="radio" name="choice" value="before_history"> Paying back loans from before my statements</label>
+          <div><button type="submit" id="yes" class="primary">Save for ticked payments</button></div>
         </fieldset>
       </form>
 

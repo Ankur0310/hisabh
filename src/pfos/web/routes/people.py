@@ -116,13 +116,27 @@ def shares_page(request: Request, msg: str = ""):
 
 @router.post("/people/shares")
 def shares_answer(
-    entry_id: Annotated[int, Form()],
+    entry_id: Annotated[int, Form()] = 0,
+    entry_ids: Annotated[list[int] | None, Form()] = None,
     choice: Annotated[str, Form()] = "",
     back: Annotated[str, Form(alias="next")] = "",
 ):
     base = "/inbox" if back == "/inbox" else "/people/shares"
     if not choice:
         return RedirectResponse(base + "?msg=" + quote("Pick an answer first."), status_code=303)
+    if entry_ids is not None or not entry_id:  # one friend, several payments, one answer
+        if choice not in ("income", "before_history") or not entry_ids:
+            return RedirectResponse(base + "?msg=" + quote("Tick at least one payment."), status_code=303)
+        with session_scope() as s:
+            open_now = {x.entry_id: x for x in shares.unexplained(s)}
+            done = [open_now[i] for i in entry_ids if i in open_now]
+            for x in done:
+                shares.answer(s, x, choice)
+        what = "a loan from before your statements" if choice == "before_history" else "gifts / other income"
+        return RedirectResponse(
+            base + "?msg=" + quote(f"Saved {len(done)} payment{'s' if len(done) != 1 else ''} as {what}."),
+            status_code=303,
+        )
     with session_scope() as s:
         u = next((x for x in shares.unexplained(s) if x.entry_id == entry_id), None)
         if u is None:

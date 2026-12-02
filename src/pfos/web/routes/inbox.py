@@ -66,7 +66,7 @@ def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int 
         if cur is None and not (q or e or t or p or g):
             g = inbox.last_kind()  # back from an answer: stay on the kind you were working on
         if cur is None and g:
-            cur = next((i for i in items if i.kind == g), None)
+            cur = next((i for i in items if inbox.family(i.kind) == g), None)
         cur = cur or (items[0] if items else None)
         groups: list[tuple[str, list[inbox.Item]]] = []
         for i in items:
@@ -75,13 +75,13 @@ def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int 
             groups[-1][1].append(i)
         # one card per kind of question; the list shows the kind of the open question
         tabs = [
-            dict(kind=its[0].kind, label=label, count=len(its), total=sum(abs(i.amount_paise) for i in its),
-                 about=inbox.ABOUT.get(its[0].kind, ""))
+            dict(kind=inbox.family(its[0].kind), label=label, count=len(its),
+                 total=sum(abs(i.amount_paise) for i in its), about=inbox.ABOUT.get(inbox.family(its[0].kind), ""))
             for label, its in groups
         ]  # fmt: skip
         shown = [i for i in items if cur is not None and i.group == cur.group]
         if cur is not None:
-            inbox.remember_kind(cur.kind)
+            inbox.remember_kind(inbox.family(cur.kind))
         idx = shown.index(cur) if cur in shown else -1
         nxt_item = shown[idx + 1] if 0 <= idx < len(shown) - 1 else None
         if nxt_item is None and cur is not None:  # the last of its kind: on to the next kind

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import groupby
@@ -22,9 +23,23 @@ from pfos.people import service as people
 
 
 @dataclass
+class PersonShares:
+    """Several payments from one friend with nothing to match them to: one question for all of them."""
+
+    person_key: str
+    person_name: str
+    payments: list[Any]  # shares.Unexplained, oldest first
+    amount_paise: int
+
+    @property
+    def entry_ids(self) -> list[int]:
+        return [u.entry_id for u in self.payments]
+
+
+@dataclass
 class Item:
     id: str  # stable within a refresh, safe in a URL
-    kind: str  # waiting | share | person | category
+    kind: str  # waiting | share | shares (one friend, several payments) | person | category
     group: str  # heading in the queue
     title: str
     amount_paise: int
@@ -33,9 +48,14 @@ class Item:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+def family(kind: str) -> str:
+    """The kind card a question sits under ("shares", one friend's several payments, is under "share")."""
+    return "share" if kind == "shares" else kind
+
+
 GROUPS = {
     "waiting": "Where money went or came from",
-    "share": "Friends paying their share",
+    "share": "Money from friends",
     "person": "People to name or join",
     "category": "Payees to put in a category",
     "failed": "Payments that failed and came back",
@@ -49,7 +69,7 @@ ABOUT = {
     "series": "One answer for every month, and the months to come",
     "people": "Who someone is to you sorts all their payments",
     "waiting": "The other side of a transfer or payment",
-    "share": "A friend's payment: their part of a bill?",
+    "share": "A friend sent money: paying back, lending, or a share?",
     "person": "Names that may be one person: join them in one step",
     "category": "Shops and payees to put in a category",
 }
@@ -158,6 +178,25 @@ def collect(
                 extra={"optgroups": [(name, list(it)) for name, it in groupby(opts, key=lambda o: o.group)]},
             )
         )
+    asks: dict[str, str] = {}  # person key -> the "same person?" question to answer before their money
+    for q in people.questions(s):
+        keys = sorted(p.key for p in q.people)
+        qid = "p" + _h(q.kind, *keys)
+        if q.kind == "same?":
+            asks.update((k, qid) for k in keys)
+        items.append(
+            Item(
+                id=qid,
+                kind="person",
+                group=GROUPS["person"],
+                title=" and ".join(p.name for p in q.people)
+                if len(q.people) == 2
+                else f"{q.people[0].name} + {len(q.people) - 1} more",
+                amount_paise=0,
+                sub="Same person?" if q.kind == "same?" else "Who is who?",
+                data=q,
+            )
+        )
     open_shares = shares.unexplained(s)
     share_ctx = (  # my payments they could belong to, read once for the whole list, not once per question
         shares.context(s, min(u.date for u in open_shares) - timedelta(days=people.PAID_BACK_DAYS))
@@ -165,9 +204,13 @@ def collect(
         else []
     )
     share_to = shares.payees(s, share_ctx) if open_shares else {}
+    plain: dict[str, list[shares.Unexplained]] = defaultdict(list)  # nothing to suggest: asked per person
     for u in open_shares:
         bills = shares.suggestions(s, u, ctx=share_ctx, to=share_to)
         best = shares.best_guess(bills)
+        if best is None and not any(b.mine for b in bills):
+            plain[u.person_key].append(u)
+            continue
         items.append(
             Item(
                 id=f"s{u.entry_id}",
@@ -177,22 +220,38 @@ def collect(
                 amount_paise=u.amount_paise,
                 sub=u.date.strftime("%d %b %Y") + ", " + _share_hint(best, bills),
                 data=u,
-                extra={"bills": bills, "best": best},
+                extra={"bills": bills, "best": best, "join_first": asks.get(u.person_key, "")},
             )
         )
-    for q in people.questions(s):
-        keys = sorted(p.key for p in q.people)
+    for key, us in plain.items():
+        if len(us) == 1:
+            u = us[0]
+            bills = shares.suggestions(s, u, ctx=share_ctx, to=share_to)
+            items.append(
+                Item(
+                    id=f"s{u.entry_id}",
+                    kind="share",
+                    group=GROUPS["share"],
+                    title=u.person_name,
+                    amount_paise=u.amount_paise,
+                    sub=u.date.strftime("%d %b %Y") + ", no clear match",
+                    data=u,
+                    extra={"bills": bills, "best": None, "join_first": asks.get(key, "")},
+                )
+            )
+            continue
+        us.sort(key=lambda u: u.date)
+        total = sum(u.amount_paise for u in us)
         items.append(
             Item(
-                id="p" + _h(q.kind, *keys),
-                kind="person",
-                group=GROUPS["person"],
-                title=" and ".join(p.name for p in q.people)
-                if len(q.people) == 2
-                else f"{q.people[0].name} + {len(q.people) - 1} more",
-                amount_paise=0,
-                sub="Same person?" if q.kind == "same?" else "Who is who?",
-                data=q,
+                id="sp" + _h(key),
+                kind="shares",
+                group=GROUPS["share"],
+                title=us[0].person_name,
+                amount_paise=total,
+                sub=f"{len(us)} payments, {_span(us[0].date, us[-1].date)}, no clear match",
+                data=PersonShares(key, us[0].person_name, us, total),
+                extra={"join_first": asks.get(key, "")},
             )
         )
     for cg in category_groups or []:
@@ -211,7 +270,8 @@ def collect(
     top: dict[str, int] = {}
     for i in items:
         top[i.group] = max(top.get(i.group, 0), abs(i.amount_paise))
-    items.sort(key=lambda i: (-top[i.group], i.group, -abs(i.amount_paise)))
+    first = GROUPS["person"]  # joining names first: it merges their history, and answers some money questions
+    items.sort(key=lambda i: (i.group != first, -top[i.group], i.group, -abs(i.amount_paise)))
     _remember(len(items))
     return items
 
@@ -247,6 +307,8 @@ def find(s: Session, items: list[Item], entry: int = 0, txn: int = 0, person: st
             return i
         if entry and i.kind == "share" and d.entry_id == entry:
             return i
+        if entry and i.kind == "shares" and entry in d.entry_ids:
+            return i
         if txns:
             ids = (
                 {d.out_id, d.in_id}
@@ -258,7 +320,7 @@ def find(s: Session, items: list[Item], entry: int = 0, txn: int = 0, person: st
         if person:
             if i.kind == "person" and any(p.key == person for p in d.people):
                 return i
-            if i.kind == "share" and d.person_key == person:
+            if i.kind in ("share", "shares") and d.person_key == person:
                 return i
             if i.kind == "people" and d["key"] == person:
                 return i

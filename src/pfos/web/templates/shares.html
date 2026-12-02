@@ -10,7 +10,7 @@
   <div class="card stat"><div class="label">Payments to explain</div><div class="value">{{ items|length }}</div><div class="sub">{{ total|inr }} in all</div></div>
 </section>
 {% for it in items %}{% set u = it.u %}
-<section class="card group">
+<section class="card group" id="e{{ u.entry_id }}">
   <form method="post" action="/people/shares">
     <input type="hidden" name="entry_id" value="{{ u.entry_id }}">
     <div class="group-head">
