@@ -134,7 +134,7 @@ def test_people_pages(logged_in):
         v0.convert(s)
     page = logged_in.get("/people")
     assert page.status_code == 200 and "about people" in page.text  # questions now live in the Inbox
-    page = logged_in.get("/inbox")
+    page = logged_in.get("/inbox?g=person")  # the "people to name or join" card
     assert page.status_code == 200 and "Same person?" in page.text
     pid = page.text.split("Same person?")[0].rsplit("/inbox?q=", 1)[1].split('"')[0]
     assert "look alike" in logged_in.get(f"/inbox?q={pid}").text

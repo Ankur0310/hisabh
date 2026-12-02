@@ -100,7 +100,8 @@ def test_new_month_reaches_money_and_today(set_up):
 
 def test_answers_survive_a_rebuild(set_up):
     client, stm = set_up
-    inbox = client.get("/inbox").text
+    inbox = client.get("/inbox?g=share").text  # the "friends paying their share" card
+    best = None
     for share in [q for q in re.findall(r"/inbox\?q=([a-z0-9]+)", inbox) if q.startswith("s")]:
         page = client.get(f"/inbox?q={share}").text
         best = re.search(r'value="(bill:\d+)" class="primary" id="yes"', page)
