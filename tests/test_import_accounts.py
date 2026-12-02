@@ -55,15 +55,29 @@ def test_add_another_account_from_the_import(env):  # noqa: F811
     assert r.headers["location"].startswith("/accounts")  # only ever back to an import
 
 
-def test_another_banks_statement_is_not_read_into_this_account(env):  # noqa: F811
+def test_a_statement_nothing_recognises_is_left_to_the_accounts_reader(env):  # noqa: F811
     c, ids, cats = env
     bid, r = _upload(c, "monthly", ids["Kotak savings"], "hdfc-sep.pdf", OTHER_BANK)
-    assert "Not read: hdfc-sep.pdf isn" in r.text and "Add another account" in r.text
+    assert "Not read" not in r.text  # a first-page test is never enough to refuse a file
     with session_scope() as s:
         f = s.scalar(select(ImportFile).where(ImportFile.original_name == "hdfc-sep.pdf"))
+        assert f.status == "stored"
+        svc.process_batch(s, f.batch)  # the Kotak reader tries it, can't read it, and says why
+        assert f.status == "failed" and f.n_rows == 0 and f.error
+
+
+def test_another_known_sources_statement_is_not_read_here(env):  # noqa: F811
+    from tests.test_m3_parsers import MF
+
+    c, ids, cats = env
+    with session_scope() as s:  # no INDmoney mutual funds account to move it to
+        s.get(Account, ids["INDmoney Mutual funds"]).is_archived = True
+    bid, r = _upload(c, "monthly", ids["Kotak savings"], "mf.pdf", text_pdf(MF))
+    assert "Not read: mf.pdf looks like it" in r.text
+    with session_scope() as s:
+        f = s.scalar(select(ImportFile).where(ImportFile.original_name == "mf.pdf"))
         assert f.status == "failed" and f.account_id == ids["Kotak savings"]
-        b = f.batch
-        svc.process_batch(s, b)  # Process does not read it either
+        svc.process_batch(s, f.batch)  # Process does not read it either
         assert f.status == "failed" and f.n_rows == 0 and f.rows_json == "[]"
 
 

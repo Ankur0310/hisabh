@@ -122,32 +122,33 @@ def _route_to_right_account(s, f: ImportFile, opened: F.OpenedFile):
 
 
 def _not_this_account(s, f: ImportFile, opened: F.OpenedFile) -> str:
-    """A PDF added to a bank or card that has its own reader, which that reader can't read and which belongs to
-    none of your other accounts: another account's statement (one not added yet). It is not read; the message
-    says so. Accounts read by the general reader can't tell one bank from another, so they take any file."""
+    """A PDF added to a bank or card with its own reader that is clearly ANOTHER known source's statement (its
+    reader recognises it) and belongs to none of your accounts: not read, with a message saying so. When the
+    file is recognised by nothing, the account's own reader decides when it reads it (a quick first-page test
+    misses some real statements, so it is never used to refuse a file). General-reader accounts take any file."""
     if opened.kind != F.PDF:
         return ""
     acct = s.get(Account, f.account_id)
-    parser = registry.PDF_PARSERS.get(acct.source_parser or "")
-    if parser is None:
+    if registry.PDF_PARSERS.get(acct.source_parser or "") is None:
         return ""
     from pfos.importers.pdf_text import first_page_text
 
     try:
-        text = first_page_text(opened.data)
-        if parser.can_parse(text):
+        if registry.PDF_PARSERS[acct.source_parser].can_parse(first_page_text(opened.data)):
             return ""
-        if not registry._not_this_report(acct.source_parser, text).startswith("This doesn't look like"):
-            return ""  # the right account, the wrong report from it (demat holdings): the reader explains
         detected = registry.detect_pdf_source(opened.data)
     except Exception:  # noqa: BLE001 — can't tell: read it as usual
         return ""
-    label = registry.LABELS.get(acct.source_parser or "", acct.name)
-    seems = f" It looks like it's from {registry.LABELS.get(detected, detected)}." if detected else ""
+    if not detected or detected == acct.source_parser:
+        return ""
     return (
-        f"Not read: {f.original_name} isn't from {label}, so it doesn't belong to {acct.name}.{seems} "
+        f"Not read: {f.original_name} looks like it's from {registry.LABELS.get(detected, detected)}, not from "
+        f"{registry.LABELS.get(acct.source_parser or '', acct.name)}, so it doesn't belong to {acct.name}. "
         "If it's from an account you haven't added yet, use “Add another account” above, then add the file there."
     )
+
+
+OTHER_ACCOUNT_HINT = " If it's from an account you haven't added yet, add that account first and add the file there."
 
 
 def _store_opened(f: ImportFile, opened: F.OpenedFile):
@@ -520,7 +521,10 @@ def read_file(s, f: ImportFile) -> str:
             return f.status
         st = registry.parse(source, opened)
     except ParseError as e:
-        f.status, f.error, f.n_rows = "failed", str(e), 0
+        msg = str(e)
+        if msg.startswith("This doesn't look like"):  # not this account's statement, it seems
+            msg += OTHER_ACCOUNT_HINT
+        f.status, f.error, f.n_rows = "failed", msg, 0
         return f.status
     except Exception as e:  # noqa: BLE001 — show any parser crash to the owner, never lose the file
         f.status, f.error, f.n_rows = "failed", f"Couldn't read this file ({type(e).__name__}: {e}).", 0
