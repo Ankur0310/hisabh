@@ -235,3 +235,17 @@ def test_eval_tool_reports_each_layer(env, capsys):  # noqa: F811
     assert "Near-identical shop names:     2 payees, rows right: 2/2 = 100%" in out
     assert "Like your past answers (letters only" in out
     assert "Left for the AI:               0 payees" in out
+
+
+def test_shop_words_and_short_brands_need_whole_words():
+    from pfos.tagging.counterparty import extract
+
+    def kind(name: str) -> str:
+        return extract(f"UPI/DR/1/{name}/HDFC/x/UPI").kind
+
+    # shop words in Indian payee names mean a shop, not a person
+    for shop in ["GAME PAL", "SITA BOOKS", "RAJ MOTORS", "NEW STAR OPTICALS", "goindigo", "UBER INDIA", "OLA"]:
+        assert kind(shop) == "business", shop
+    # short brands must not fire inside a person's name
+    for person in ["HUBERT D", "BHOLA NATH", "MILKA SINGH", "RAMESH NAIR"]:
+        assert kind(person) == "person", person
