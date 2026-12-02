@@ -95,6 +95,7 @@ class Transaction(Timestamps, Base):
     counterparty_name: Mapped[str] = mapped_column(String(80), default="")
     counterparty_kind: Mapped[str] = mapped_column(String(10), default="")
     ai_suggestion: Mapped[str] = mapped_column(String(80), default="")  # "type|category_id|confidence"
+    series_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # recurring_items.id (L5)
 
     account: Mapped[Account] = relationship()
     category: Mapped[Category | None] = relationship()
@@ -269,6 +270,13 @@ class RecurringItem(Timestamps, Base):
     frequency: Mapped[str] = mapped_column(String(10), default="monthly")  # monthly / weekly / yearly
     day: Mapped[int] = mapped_column(Integer, default=1)  # day of month, or weekday 0-6
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # "plan": saved on the Plan page (expected only); "inbox": a series answered in the Inbox, which is also a
+    # rule for its payee, bounded by amount (Parakh L5 -> L1)
+    source: Mapped[str] = mapped_column(String(10), default="plan")
+
+    @property
+    def counterparty_name(self) -> str:  # so a series rule reads like a payee rule
+        return self.name
 
     account: Mapped[Account | None] = relationship()
     category: Mapped[Category | None] = relationship()

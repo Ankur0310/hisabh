@@ -55,6 +55,7 @@ def record_answer(
     source_ref: str = "",
     txn_type: str | None = None,
     category_id: int | None = None,
+    key: str = "",
 ) -> None:
     """An answer for a line: by default what the line is now (the owner's edit, an approved suggestion, a rule
     applied); give txn_type/category_id for a suggestion that was not applied."""
@@ -65,7 +66,7 @@ def record_answer(
         DecisionRow(
             transaction_id=t.id,
             layer=layer,
-            key=key_for(txn_type, cat.name if cat else None),
+            key=key or key_for(txn_type, cat.name if cat else None),
             txn_type=txn_type,
             category_id=cat_id,
             confidence=confidence,

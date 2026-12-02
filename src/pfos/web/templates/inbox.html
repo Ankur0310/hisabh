@@ -134,6 +134,38 @@
       </div>
       {% endfor %}
 
+    {% elif it.kind == 'series' %}{% set sr = it.data %}
+      <div><span class="kind">A payment that repeats</span>
+        <h2>{{ sr.describe() }}. What is it?</h2></div>
+      <div class="boxed"><table class="table small">
+        <thead><tr><th>Date</th><th>Statement text</th><th class="num">Amount</th></tr></thead>
+        <tbody>{% for o in sr.lines|reverse %}{% if loop.index <= 12 %}<tr><td class="nowrap">{{ o.day.strftime('%d %b %Y') }}</td><td class="muted">{{ o.name }}</td><td class="num">{{ amount(o.amount_paise if sr.direction == 'in' else -o.amount_paise) }}</td></tr>{% endif %}{% endfor %}</tbody>
+      </table>{% if sr.count > 12 %}<p class="muted small" style="margin: 8px 12px">and {{ sr.count - 12 }} more</p>{% endif %}</div>
+      <form method="post" action="/inbox/series" class="stack" id="answer">
+        <input type="hidden" name="sid" value="{{ sr.key }}|{{ sr.direction }}|{{ sr.usual_paise }}">
+        <fieldset class="stack" style="gap: 8px"><legend>Pick an answer</legend>
+          {% for key, label in sr.choices %}{% set v = series_values.get(key, '') %}{% if v and not (v.endswith('|') and v.split('|')[0] in ('expense', 'income')) %}
+          <label class="checkbox"><input type="radio" name="choice" value="{{ key }}"{% if loop.first %} checked{% endif %}> <span><kbd>{{ loop.index }}</kbd> {{ label }}{% if key in sr.suggests[:1] %} <span class="muted small">(most likely)</span>{% endif %}</span></label>
+          {% endif %}{% endfor %}
+          <label class="checkbox"><input type="radio" name="choice" value="other"> Something else:
+            <select name="other" aria-label="Something else" onfocus="this.form.querySelector('[value=other]').checked=true"><option value="">Choose…</option>
+              {% for gname, opts in setas[sr.direction] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+            </select></label>
+        </fieldset>
+        <label class="checkbox"><input type="checkbox" name="remember" value="1" checked> Remember: future payments of about {{ sr.usual_paise|inr0 }} to {{ sr.name }} get the same answer (other amounts are still asked)</label>
+        <div class="row-gap">
+          <button type="submit" class="primary" id="yes">Save for all {{ sr.count }}</button>
+          <button type="submit" name="answer" value="skip" formnovalidate>Not a series, ask me line by line</button>
+        </div>
+      </form>
+      <script>
+      document.addEventListener('keydown', function (e) {
+        var t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || e.metaKey || e.ctrlKey) return;
+        var r = document.querySelectorAll('#answer input[name=choice]')[parseInt(e.key, 10) - 1];
+        if (r) { r.checked = true; e.preventDefault(); }
+      });
+      </script>
+
     {% elif it.kind == 'category' %}{% set c = it.data %}
       <div><span class="kind">Which category?</span>
         <h2>{{ c.name }}, {{ c.count }} payment{{ 's' if c.count != 1 }} {{ 'out' if c.dir == 'out' else 'in' }}, {{ c.total|inr0 }} in all. Which category?</h2></div>

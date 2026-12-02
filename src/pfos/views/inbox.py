@@ -39,6 +39,7 @@ GROUPS = {
     "person": "People to name or join",
     "category": "Payees to put in a category",
     "failed": "Payments that failed and came back",
+    "series": "Payments that repeat",
 }
 
 
@@ -50,7 +51,9 @@ def _span(a: date, b: date) -> str:
     return a.strftime("%d %b %Y") if a == b else f"{a.strftime('%d %b')} to {b.strftime('%d %b %Y')}"
 
 
-def collect(s: Session, category_groups: list[dict[str, Any]] | None = None) -> list[Item]:
+def collect(
+    s: Session, category_groups: list[dict[str, Any]] | None = None, series: list[Any] | None = None
+) -> list[Item]:
     items: list[Item] = []
     for p in failed.questions(s):
         items.append(
@@ -62,6 +65,18 @@ def collect(s: Session, category_groups: list[dict[str, Any]] | None = None) -> 
                 amount_paise=p.amount_paise,
                 sub=f"left {p.out_date:%d %b}, back {p.in_date:%d %b %Y}" + (", same reference" if p.sure else ""),
                 data=p,
+            )
+        )
+    for sr in series or []:  # one answer settles every line in the series, and the ones to come
+        items.append(
+            Item(
+                id="r" + _h(sr.key, sr.direction, str(sr.usual_paise)),
+                kind="series",
+                group=GROUPS["series"],
+                title=sr.name,
+                amount_paise=sr.total_paise,
+                sub=f"{sr.frequency}, {sr.count} times, {_span(sr.first, sr.last)}",
+                data=sr,
             )
         )
     for g in waiting.waiting_groups(s):

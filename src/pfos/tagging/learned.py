@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy import or_, select
 
 from pfos import settings_store
-from pfos.db.models import Account, Rule, Transaction
+from pfos.db.models import Account, RecurringItem, Rule, Transaction
 from pfos.tagging.counterparty import extract
 
 PROTECTED = ("owner", "manual")
@@ -48,6 +48,7 @@ class RuleMap(dict):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self._keys: dict[str, list[str]] | None = None
+        self.series: dict[tuple[str, str], list[RecurringItem]] = {}
 
     def similar(self, key: str, direction: str) -> Rule | None:
         from rapidfuzz import fuzz, process
@@ -81,13 +82,67 @@ def _rule_fits(rule: Rule, t: Transaction) -> bool:
 
 
 def rules_map(s) -> RuleMap:
-    return RuleMap(
+    rmap = RuleMap(
         {(r.counterparty_key, r.direction): r for r in s.scalars(select(Rule).where(Rule.is_enabled.is_(True)))}
     )
+    rmap.series = series_map(s)
+    return rmap
+
+
+def series_map(s) -> dict[tuple[str, str], list[RecurringItem]]:
+    """Series answered in the Inbox: (payee key, direction) -> its series rules, each bounded by amount."""
+    out: dict[tuple[str, str], list[RecurringItem]] = {}
+    q = select(RecurringItem).where(
+        RecurringItem.source == "inbox", RecurringItem.is_active.is_(True), RecurringItem.txn_type != "unclassified"
+    )
+    for it in s.scalars(q):
+        out.setdefault((it.counterparty_key, it.direction), []).append(it)
+    return out
+
+
+def series_fit(item: RecurringItem, amount_paise: int) -> bool:
+    return abs(amount_paise - item.amount_paise) <= item.amount_paise * item.tolerance_pct / 100
+
+
+def series_for(rmap, key: str, direction: str, amount_paise: int) -> RecurringItem | None:
+    """The series rule of yours this line fits, if any (a series rule comes before the payee rule)."""
+    for it in getattr(rmap, "series", {}).get((key, direction), ()):
+        if series_fit(it, amount_paise):
+            return it
+    return None
+
+
+def apply_series(s, item: RecurringItem, exclude_ids=()) -> int:
+    """A series rule on every line of its payee that fits its amounts and that you haven't set yourself."""
+    q = select(Transaction).where(
+        Transaction.counterparty_key == item.counterparty_key,
+        Transaction.direction == item.direction,
+        Transaction.transfer_group_id.is_(None),
+        or_(Transaction.tag_source.is_(None), Transaction.tag_source.notin_(PROTECTED)),
+    )
+    n = 0
+    for t in s.scalars(q):
+        if t.id in exclude_ids or t.splits or not series_fit(item, t.amount_paise):
+            continue
+        if t.series_id == item.id and t.tag_source == "learned_rule":
+            continue
+        t.txn_type, t.category_id, t.series_id = item.txn_type, item.category_id, item.id
+        t.tag_source, t.tag_confidence, t.review_status = "learned_rule", 1.0, "auto_ok"
+        t.ai_suggestion, t.note = "", f"Your rule: {item.name} (series)"
+        if t.id is not None:
+            from pfos.parakh.record import record_answer
+
+            record_answer(s, t, "L1", "auto", t.note, 1.0, f"series:{item.id}")
+        n += 1
+    return n
 
 
 def match(rmap: dict, key: str, direction: str, amount_paise: int, kind: str = ""):
-    """Your rule for this payee; for a shop, also your rule for a shop with a near-identical name."""
+    """Your rule for this payee (a series rule first, when the amount fits one); for a shop, also your rule for
+    a shop with a near-identical name."""
+    sr = series_for(rmap, key, direction, amount_paise)
+    if sr is not None:
+        return sr
     r = rmap.get((key, direction))
     if r is None and kind == "business" and isinstance(rmap, RuleMap):
         r = rmap.similar(key, direction)

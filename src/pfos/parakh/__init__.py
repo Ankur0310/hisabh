@@ -10,7 +10,7 @@
     l3_merchants.py    kinds of shop by wording, then the merchant database
     merchant_db.py     the merchant database: merchants/ in the repo, read on the laptop
     l4_near_names.py   near-identical shop names (rapidfuzz)
-    l5_recurring.py    (M3) rent, EMI, subscriptions, family support found by pattern
+    l5_recurring.py    series: rent, family support, salary, SIPs found by pattern; asked once in the Inbox
     l6_like_mine.py    like the owner's past answers (embeddings)
     l7_local_ai.py     the local model, shops only
     l8_inbox.py        what is left for the owner

@@ -701,6 +701,7 @@ def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases
             review_status=c.review_status,
             is_emi_conversion=bool((r.extra or {}).get("emi_conversion")),
             note=f"Rule: {c.rule}",
+            series_id=int(c.source_ref[7:]) if c.source_ref.startswith("series:") else None,
         )
         s.add(t)
         decided.append((t, c, cat_id))
