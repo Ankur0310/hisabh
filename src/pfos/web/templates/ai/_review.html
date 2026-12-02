@@ -22,9 +22,11 @@
             {% set cur = p.txn_type ~ '|' ~ (p.cat_id if p.cat_id else '') %}
             <label><span class="sr">Category for {{ p.name }}</span>
             <select name="c_{{ p.gid }}" class="pick" data-ai="{{ cur }}">
-              <optgroup label="{{ 'Like your past answers' if p.source == 'similar' else "The AI's answer" }}"><option value="{{ cur }}" selected>{{ p.label }}</option></optgroup>
-              {% for gname, opts in setas[p.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts if v != cur %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+              <optgroup label="{{ 'Like your past answers' if p.source == 'similar' else "The AI's answers" }}"><option value="{{ cur }}" selected>{{ p.label }}</option>{% if p.alt_value %}<option value="{{ p.alt_value }}">{{ p.alt_label }} (its second choice)</option>{% endif %}</optgroup>
+              {% for gname, opts in setas[p.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts if v != cur and v != p.alt_value %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
             </select></label>
+            {% if p.alt_value %}<button type="button" class="small-btn alt-pick" data-v="{{ p.alt_value }}">Or: {{ p.alt_label }}</button>{% endif %}
+            {% if p.reason %}<span class="sub">AI: “{{ p.reason }}”</span>{% endif %}
             <span class="sub ai-said">{% if p.why %}{{ p.why }}{% endif %}</span>
           </td>
           <td class="num">{{ (p.conf * 100)|round|int }}%</td>
@@ -43,6 +45,12 @@
 (function () {
   var all = document.getElementById('tick-all'), boxes = document.querySelectorAll('#ai-review .tick');
   if (all) all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
+  document.querySelectorAll('#ai-review .alt-pick').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var sel = b.closest('td').querySelector('select.pick');
+      sel.value = b.dataset.v; sel.dispatchEvent(new Event('change'));
+    });
+  });
   document.querySelectorAll('#ai-review select.pick').forEach(function (sel) {
     sel.addEventListener('change', function () {
       var row = sel.closest('tr'), changed = sel.value !== sel.dataset.ai;

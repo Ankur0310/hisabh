@@ -46,6 +46,7 @@ STATUS = {
     "people": 0,  # payee groups that are people: left for the owner, not asked of the AI
     "similar": 0,  # payee groups answered from your own past answers, without the AI
     "matcher": "",  # the embedding model used for that, or "" (letters)
+    "money_in": 0,  # payee groups of money coming in: left for the owner (who sent it decides what it is)
 }
 
 
@@ -124,6 +125,72 @@ def _valid(res, direction, by_name, payee_kind=""):
     if cat and cat.name == "UPI Payment":
         return None  # D73: 'UPI Payment' is the default bucket, never an AI answer
     return t, (cat.id if cat else None), conf
+
+
+NOT_FOR_AI = ("people", "loan", "transfer", "income")
+NOT_ANSWERS = ("other.small_spends", "other.upi_unknown", "other.failed")
+
+
+def ai_keys(s) -> tuple[list[tuple[str, str, str]], dict[str, tuple[str, int | None]]]:
+    """The closed list the local AI picks from (Parakh taxonomy keys for spending, with the categories you
+    have), and key -> (type, category id)."""
+    from pfos.parakh.categories import ids_by_name
+    from pfos.parakh.taxonomy import KEYS
+
+    cats = ids_by_name(s)
+    menu, to = [], {}
+    for k in KEYS:
+        if (
+            k.key.split(".")[0] in NOT_FOR_AI
+            or k.key in NOT_ANSWERS
+            or k.txn_type not in ("expense", "fee", "investment")
+        ):
+            continue
+        cid = cats.get(k.category) if k.category else None
+        if k.category and cid is None:
+            continue
+        menu.append((k.key, k.label, k.about))
+        to[k.key] = (k.txn_type, cid)
+    return menu, to
+
+
+def _choices(res: dict, keymap: dict, direction: str, by_name: dict, payee_kind: str = "") -> list:
+    """The model's answers for one item, best first: [(type, category id, confidence, key)], at most two.
+    Answers in the older {type, category} shape are read too."""
+    out: list[tuple[str, int | None, float, str]] = []
+    if isinstance(res.get("keys"), list):
+        for e in res["keys"]:
+            if not isinstance(e, dict) or str(e.get("key", "")).strip() not in keymap:
+                continue
+            k = str(e["key"]).strip()
+            try:
+                conf = max(0.0, min(1.0, float(e.get("confidence", 0))))
+            except (TypeError, ValueError):
+                conf = 0.0
+            t, c = keymap[k]
+            if all((t, c) != (x[0], x[1]) for x in out):
+                out.append((t, c, conf, k))
+    else:
+        v = _valid(res, direction, by_name, payee_kind)
+        if v:
+            out.append((*v, ""))
+    return out[:2]
+
+
+def _key_example(e: dict, keymap: dict) -> dict | None:
+    """A past decision as the AI is shown it: {text, amount, key}. Spending on shops only."""
+    from pfos.parakh.taxonomy import key_for
+
+    if e.get("dir") != "out":
+        return None
+    cat = (e.get("category") or "").split("›")[-1].strip() or None
+    k = key_for(e.get("type", ""), cat)
+    if k not in keymap:
+        return None
+    out = dict(text=e["text"], amount=e.get("amount"), key=k)
+    if e.get("common"):
+        out["common"] = True
+    return out
 
 
 MAX_EXAMPLES = 20
@@ -226,6 +293,7 @@ def run_job(recheck: bool = False):
             sure=0,
             unsure=0,
             people=0,
+            money_in=0,
             similar=0,
             matcher="",
             applied=0,
@@ -245,6 +313,9 @@ def run_job(recheck: bool = False):
             STATUS["people"] = len(people)
             reps = []
             for (key, direction), ids in groups.items():
+                if direction == "in":  # L6 and L7 are for spending only (design doc, sections 10 and 11)
+                    STATUS["money_in"] += 1
+                    continue
                 rows = [s.get(Transaction, i) for i in ids]
                 rep = max(rows, key=lambda r: r.date)
                 acct = s.get(Account, rep.account_id)
@@ -268,10 +339,12 @@ def run_job(recheck: bool = False):
                     )
                 )
             by_name, exp, inc = _cat_maps(s)
+            menu, keymap = ai_keys(s)
             pool = _examples(s, {c.id: c for c in s.scalars(select(Category))})
             # the starting layer: common examples after the owner's own (their decisions come first)
             pool += [(_words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
-            past = similar.answers(s)
+            pool = [(w, x) for w, e in pool if (x := _key_example(e, keymap)) is not None]
+            past = similar.answers(s) + similar.merchant_answers(s)
         STATUS["groups"] = len(reps)
         STATUS["examples"] = len(pool)
         limit = threshold()
@@ -286,7 +359,6 @@ def run_job(recheck: bool = False):
             if sug is None:
                 ask.append(c)
                 continue
-            like = ", ".join(sug.like)
             found.append(
                 dict(
                     gid=len(found),
@@ -301,7 +373,7 @@ def run_job(recheck: bool = False):
                     label=labels.get(sug.cat_id) if sug.cat_id else TXN_TYPES[sug.txn_type].label,
                     conf=sug.conf,
                     sure=sug.sure and not recheck,
-                    why=f"Like your answer{'s' if len(sug.like) > 1 else ''} for {like}",
+                    why=sug.why,
                     source="similar",
                 )
             )
@@ -310,9 +382,13 @@ def run_job(recheck: bool = False):
         STATUS["done"] = len(reps) - len(ask)
         for i in range(0, len(ask), BATCH):
             chunk = ask[i : i + BATCH]
-            items = [dict(c["item"], id=j) for j, c in enumerate(chunk)]
+            items = []
+            for j, c in enumerate(chunk):
+                it = {k: v for k, v in c["item"].items() if k not in ("dir", "payee_kind")}
+                hint = index.hint(c["item"]["text"])
+                items.append(dict(it, id=j, **({"hint": hint} if hint else {})))
             try:
-                results = ai.classify(items, exp, inc, _pick_examples(pool, items))
+                results = ai.classify(items, menu, _pick_examples(pool, items))
             except ai.AIUnavailable as e:
                 STATUS.update(state="error", error=str(e), finished=time.time())
                 return
@@ -323,10 +399,13 @@ def run_job(recheck: bool = False):
                 except (TypeError, ValueError):
                     continue
             for j, c in enumerate(chunk):
-                v = _valid(got.get(j, {}), c["dir"], by_name, c["item"]["payee_kind"])
-                if not v:
+                res = got.get(j, {})
+                picks = _choices(res, keymap, c["dir"], by_name, c["item"]["payee_kind"])
+                if not picks:
                     continue
-                txn_type, cat_id, conf = v
+                txn_type, cat_id, conf, key = picks[0]
+                alt = picks[1] if len(picks) > 1 else None
+                reason = " ".join(str(res.get("reason") or "").split()[:12])
                 person = c["item"]["payee_kind"] == "person"
                 why = (
                     "You asked to check again"
@@ -355,6 +434,10 @@ def run_job(recheck: bool = False):
                         sure=not why,
                         why=why,
                         source="ai",
+                        key=key,
+                        reason=reason,
+                        alt_value=f"{alt[0]}|{alt[1] or ''}" if alt else "",
+                        alt_label=(labels.get(alt[1]) if alt[1] else TXN_TYPES[alt[0]].label) if alt else "",
                     )
                 )
                 STATUS["sure" if not why else "unsure"] += 1

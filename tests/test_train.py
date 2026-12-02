@@ -57,7 +57,7 @@ def test_learning_mode_and_facts(env):
     c.post("/train/mode", data={"learning": "0"})
     assert engine.threshold() == 0.85
     c.post("/train/fact", data={"fact": "YOGESH K is my landlord: payments are Rent & Housing"})
-    assert "landlord" in ai.build_prompt([], ["Rent & Housing"], ["Salary"])
+    assert "landlord" in ai.build_prompt([], [])
     c.post("/train/fact/0/delete")
     assert ai.facts() == []
 
@@ -89,10 +89,8 @@ def test_recheck_only_suggests(env, monkeypatch):
     monkeypatch.setattr(
         ai,
         "classify",
-        lambda items, e, i, ex=None: [
-            {"id": it["id"], "type": "expense", "category": "Travel", "confidence": 0.99}
-            for it in items
-            if it["dir"] == "out"
+        lambda items, k, ex=None: [
+            {"id": it["id"], "type": "expense", "category": "Travel", "confidence": 0.99} for it in items
         ],
     )
     with session_scope() as s:

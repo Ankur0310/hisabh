@@ -190,7 +190,7 @@ def test_eval_tool_asks_the_ai_once_per_payee(env, capsys, monkeypatch):  # noqa
             )
     asked = []
 
-    def fake(items, exp, inc, examples):
+    def fake(items, keys, examples):
         asked.extend(items)
         return [dict(id=i["id"], type="expense", category="Food & Dining › Restaurants", confidence=0.9) for i in items]
 

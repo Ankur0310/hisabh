@@ -96,14 +96,14 @@ def test_try_it_on_sample_lines(logged_in, ollama, monkeypatch):
     monkeypatch.setattr(
         ai,
         "classify",
-        lambda items, e, i, examples=None: [
-            {"id": "1", "type": "expense", "category": "Food & Dining"},
-            {"id": "2", "type": "expense", "category": "Bills & Utilities"},
-            {"id": "3", "type": "income", "category": "Salary"},
+        lambda items, keys, examples=None: [
+            {"id": "1", "keys": [{"key": "food.delivery", "confidence": 0.9}], "reason": "Swiggy"},
+            {"id": "2", "keys": [{"key": "bills.electricity", "confidence": 0.9}]},
+            {"id": "3", "keys": [{"key": "health.pharmacy", "confidence": 0.7}]},
         ],
     )
     page = logged_in.post("/ai/test").text
-    assert "It works." in page and "Food &amp; Dining" in page and "Salary" in page
+    assert "It works." in page and "Food delivery" in page and "Pharmacy" in page
 
 
 def test_setup_reading_step_shows_the_setup(client, ollama):

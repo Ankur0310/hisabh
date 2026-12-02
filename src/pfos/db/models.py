@@ -4,7 +4,7 @@ import datetime as dt
 from datetime import date, datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -303,3 +303,13 @@ class Goal(Timestamps, Base):
     account_ids: Mapped[str] = mapped_column(String(200), default="")  # comma-separated account ids
     manual_paise: Mapped[int] = mapped_column(Integer, default=0)
     note: Mapped[str] = mapped_column(Text, default="")
+
+
+class EmbeddingRow(Base):
+    """Parakh L6: a cleaned payee text turned into a vector by a local embedding model, kept so the next run
+    does not work it out again. Payee words only (no amounts, dates or accounts)."""
+
+    __tablename__ = "embeddings"
+    model: Mapped[str] = mapped_column(String(60), primary_key=True)
+    text: Mapped[str] = mapped_column(String(200), primary_key=True)
+    vector: Mapped[bytes] = mapped_column(LargeBinary)

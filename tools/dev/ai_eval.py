@@ -84,6 +84,8 @@ def mine(use_ai: bool, show: bool) -> None:
         )
         rows = [t for t in rows if not t.splits]
         by_name, exp, inc = engine._cat_maps(s)
+        menu, keymap = engine.ai_keys(s)
+        known_shops = similar.merchant_answers(s)  # L6 also compares with the merchant database
     if not rows:
         sys.exit("No rows you tagged or reviewed yet.")
 
@@ -163,7 +165,7 @@ def mine(use_ai: bool, show: bool) -> None:
 
     # 2. like your past answers, at several limits, to choose them from your data
     rest = [g for g in groups if g not in fuzzy]
-    index = similar.Index(past, similar.embed_model())
+    index = similar.Index(past + known_shops, similar.embed_model())
     print(f"Like your past answers ({index.model or 'letters only; download nomic-embed-text for meaning'}):")
     grid = (0.8, 0.84, 0.88, 0.92, 0.95) if index.kind == "embed" else (0.6, 0.7, 0.75, 0.8, 0.85)
     current = similar.LIMITS[index.kind]
@@ -192,14 +194,20 @@ def mine(use_ai: bool, show: bool) -> None:
             t = groups[g][0]
             if (t.txn_type, t.category_id) != ans:
                 print(f"  like: {t.raw_narration[:70]}  →  {names.get(ans[1]) or ans[0]}")
-    ask = [g for g in rest if g not in chosen]
+    ask = [g for g in rest if g not in chosen and g[1] == "out"]  # L7 is for spending only
+    money_in = [g for g in rest if g not in chosen and g[1] == "in"]
+    print(f"Money in, left for you:        {len(money_in)} payees ({sum(len(groups[g]) for g in money_in)} rows)")
     print(f"Left for the AI:               {len(ask)} payees ({sum(len(groups[g]) for g in ask)} rows)")
     if not use_ai or not ask:
         return
     st = ai.status()
     if not st["ok"]:
         sys.exit(f"Local AI not ready: {st['error']}")
-    pool = [(engine._words(e["text"]), e) for e in starter.examples(set(exp) | set(inc))]
+    pool = [
+        (engine._words(e["text"]), x)
+        for e in starter.examples(set(exp) | set(inc))
+        if (x := engine._key_example(e, keymap)) is not None
+    ]
     limit = engine.threshold()
     tally: collections.Counter = collections.Counter()
     aw: collections.Counter = collections.Counter()
@@ -207,24 +215,27 @@ def mine(use_ai: bool, show: bool) -> None:
     for i in range(0, len(ask), engine.BATCH):
         chunk = ask[i : i + engine.BATCH]
         reps = [max(groups[g], key=lambda t: t.date) for g in chunk]
-        items = [
-            dict(
-                id=j,
-                dir=t.direction,
-                amount=round(t.amount_paise / 100, 2),
-                text=t.raw_narration[:160],
-                account=kinds.get(t.account_id, "bank"),
-                payee_kind=t.counterparty_kind or "unknown",
-                count=len(groups[g]),
+        items = []
+        for j, (g, t) in enumerate(zip(chunk, reps)):
+            hint = index.hint(t.raw_narration)
+            items.append(
+                dict(
+                    id=j,
+                    amount=round(t.amount_paise / 100, 2),
+                    text=t.raw_narration[:160],
+                    account=kinds.get(t.account_id, "bank"),
+                    count=len(groups[g]),
+                    **({"hint": hint} if hint else {}),
+                )
             )
-            for j, (g, t) in enumerate(zip(chunk, reps))
-        ]
-        found = ai.classify(items, exp, inc, engine._pick_examples(pool, items))
+        found = ai.classify(items, menu, engine._pick_examples(pool, items))
         res = {int(r["id"]): r for r in found if str(r.get("id", "")).isdigit()}
         for j, (g, rep) in enumerate(zip(chunk, reps)):
-            v = engine._valid(res.get(j, {}), rep.direction, by_name, items[j]["payee_kind"])
-            if not v:
+            picks = engine._choices(res.get(j, {}), keymap, rep.direction, by_name, rep.counterparty_kind or "")
+            if not picks:
                 continue
+            v = picks[0][:3]
+            tally["second"] += len(picks) > 1 and (picks[1][0], picks[1][1]) == (rep.txn_type, rep.category_id)
             sure = v[2] >= limit
             tally["payees"] += 1
             tally["sure"] += sure
@@ -242,6 +253,7 @@ def mine(use_ai: bool, show: bool) -> None:
     print(f"AI answered {tally['payees']} of {len(ask)} payees" + " " * 20)
     print(f"  rows right:                  {pct(tally['ok'], tally['rows'])}")
     print(f"  when sure (≥ {limit:.0%}), right:     {pct(tally['sure_ok'], tally['sure_rows'])}")
+    print(f"  wrong first, right second:   {tally['second']} payees (one click on the review screen)")
     for (a, b), n in aw.most_common(8):
         print(f"  {n:4d}  {a} → {b}")
 

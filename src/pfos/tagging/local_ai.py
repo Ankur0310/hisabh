@@ -179,28 +179,48 @@ def _pull(name: str, chat: bool = True) -> None:
 
 # ---------------------------------------------------------------- trying it
 SAMPLE = [
-    {"id": "1", "dir": "out", "amount": 640, "text": "UPI/DR/61000005/SWIGGY/ICIC/upiswiggy", "count": 1},
-    {"id": "2", "dir": "out", "amount": 1840, "text": "BBPS BESCOM ELECTRICITY BILL", "count": 1},
-    {
-        "id": "3",
-        "dir": "in",
-        "amount": 165000,
-        "text": "NEFT CR-HDFC0000240-ACME SOFTWARE PVT LTD-SALARY NOV",
-        "count": 1,
-    },
+    {"id": "1", "amount": 640, "text": "UPI/DR/61000005/SWIGGY/ICIC/upiswiggy", "count": 1},
+    {"id": "2", "amount": 1840, "text": "BBPS BESCOM ELECTRICITY BILL", "count": 1},
+    {"id": "3", "amount": 412, "text": "POS 4521XXXX1234 SHREE GANESH MEDICOS PUNE", "count": 1},
 ]
+
+
+def menu() -> list[tuple[str, str, str]]:
+    """The spending keys the AI picks from, without needing the database (for trying a model)."""
+    from pfos.parakh.taxonomy import KEYS
+    from pfos.tagging.engine import NOT_ANSWERS, NOT_FOR_AI
+
+    return [
+        (k.key, k.label, k.about)
+        for k in KEYS
+        if k.key.split(".")[0] not in NOT_FOR_AI
+        and k.key not in NOT_ANSWERS
+        and k.txn_type in ("expense", "fee", "investment")
+    ]
 
 
 def try_it(expense: list[str], income: list[str]) -> dict:
     """Sort three invented lines with the chosen model. Returns what it said and how long it took."""
+    from pfos.parakh.taxonomy import BY_KEY, key_for
+
     t0 = time.time()
+    keys = menu()
+    known = {k for k, _l, _a in keys}
+    examples = []
+    for e in starter.examples(set(expense) | set(income)):
+        cat = (e.get("category") or "").split("›")[-1].strip() or None
+        k = key_for(e["type"], cat)
+        if e["dir"] == "out" and k in known:
+            examples.append(dict(text=e["text"], amount=e["amount"], key=k, common=True))
     try:
-        out = ai.classify(SAMPLE, expense, income, starter.examples(set(expense) | set(income))[:20])
+        out = ai.classify(SAMPLE, keys, examples[:20])
     except ai.AIUnavailable as e:
         return {"ok": False, "error": str(e), "seconds": round(time.time() - t0, 1)}
     by_id = {str(r.get("id")): r for r in out if isinstance(r, dict)}
     rows = []
     for item in SAMPLE:
         got: dict = by_id.get(str(item["id"])) or {}
-        rows.append({"text": str(item["text"]), "answer": got.get("category") or got.get("type") or "no answer"})
+        first = (got.get("keys") or [{}])[0] if isinstance(got.get("keys"), list) else {}
+        k = str(first.get("key", "")) if isinstance(first, dict) else ""
+        rows.append({"text": str(item["text"]), "answer": BY_KEY[k].label if k in BY_KEY else "no answer"})
     return {"ok": bool(by_id), "rows": rows, "seconds": round(time.time() - t0, 1), "model": ai.model()}

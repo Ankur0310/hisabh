@@ -68,7 +68,8 @@ def facts() -> list:
         return []
 
 
-def build_prompt(items: list, expense_cats: list, income_cats: list, examples: list = None) -> str:
+def build_prompt(items: list, keys: list, examples: list | None = None) -> str:
+    """keys: [(key, label, about)], the closed list the model picks from (Parakh taxonomy, spending keys)."""
     shots = ""
     known = facts()
     if known:
@@ -85,34 +86,38 @@ def build_prompt(items: list, expense_cats: list, income_cats: list, examples: l
             "How common Indian merchants and kinds of money are usually sorted (the owner's own decisions "
             "above win when they differ):\n" + "\n".join(json.dumps(e, ensure_ascii=False) for e in common) + "\n"
         )
+    menu = "\n".join(f"{k}: {label}" + (f" (e.g. {about})" if about else "") for k, label, about in keys)
     return shots + (
-        "Allowed EXPENSE categories (for type expense or fee or refund): " + "; ".join(expense_cats) + "\n"
-        "Allowed INCOME categories (for type income): " + "; ".join(income_cats) + "\n"
-        "Types for money OUT: expense, fee, transfer (to own account or credit card bill), investment (SIP, stocks, crypto, "
-        "mutual fund), lent (money lent to a person).\n"
-        "Types for money IN: income (salary, interest, dividend, cashback), refund (money back for an earlier expense, "
-        "e.g. a friend paying their share), transfer (from own account), investment_withdrawal, lent_repayment, borrowed.\n"
+        "Categories. Answer only with keys from this list, written exactly:\n" + menu + "\n"
+        "Every item is money paid OUT to a shop or business the app could not place by itself. Payments to "
+        "people and money coming in are never sent to you.\n"
         "Rules:\n"
-        "- Recognise the merchant behind the text (UPI handles and short names: 'goindigo' = IndiGo airline → Travel, "
-        "'Make My' = MakeMyTrip → Travel, 'Trends' = clothing store → Shopping › Clothing, 'Redbus'/'IRCTC' → Travel, "
-        "'Wintwealth'/'Groww' → investment). Pick the most specific category that fits.\n"
-        "- Never answer 'UPI Payment' (it is only the app's default bucket). For a person whose purpose is unclear, "
-        "pick the most likely real category (e.g. Family, Food & Dining, Rent & Housing, Miscellaneous) or type "
-        "lent, with confidence below 0.5.\n"
-        "- Salary only comes from an employer company (NEFT, same amount monthly), never from a person. Money in from "
-        "a person is usually a refund (their share of a bill), lent_repayment or a transfer — give low confidence.\n"
-        "- Confidence: 0.9+ only when the merchant or purpose is obvious; 0.5–0.7 for a reasonable guess; below 0.5 "
-        "when you are guessing.\n"
-        "- Use category names exactly as listed.\n"
-        'For each item return {"id", "type", "category" (or null for transfer/investment/lent types), "confidence" 0-1}.\n'
-        'Return {"results": [...]}.\n'
+        "- Recognise the merchant behind the text (UPI handles and short names: 'goindigo' = IndiGo airline, "
+        "'Make My' = MakeMyTrip, 'Trends' = clothing store, 'Wintwealth'/'Groww' = investment). Pick the most "
+        "specific key that fits.\n"
+        "- 'hint', when given, is the type of the nearest shop the app knows. It can be wrong: use it only when "
+        "the name agrees.\n"
+        "- Give your two most likely keys, best first, each with a confidence from 0 to 1 (together at most 1). "
+        "0.9 or more only when the shop is obvious; 0.5 to 0.7 for a reasonable guess; below 0.5 when guessing.\n"
+        "- 'reason': why the first key, in 12 words or fewer, plain English.\n"
+        'Return {"results": [{"id": 0, "keys": [{"key": "health.pharmacy", "confidence": 0.8}, '
+        '{"key": "health.other", "confidence": 0.1}], "reason": "chemist in the shop name"}]}.\n'
         "Items:\n" + "\n".join(json.dumps(i, ensure_ascii=False) for i in items)
     )
 
 
-def classify(items: list, expense_cats: list, income_cats: list, examples: list = None) -> list:
-    """items: [{id, dir, amount, text, account, payee_kind, count}] → [{id, type, category, confidence}].
-    examples: the owner's own past decisions most similar to these items (D60)."""
+def _json(out: dict) -> object:
+    text = (out.get("message") or {}).get("content", "") or out.get("response", "")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.S)
+        return json.loads(m.group(0)) if m else {}
+
+
+def classify(items: list, keys: list, examples: list | None = None) -> list:
+    """items: [{id, amount, text, account, count, hint?}] -> [{id, keys: [{key, confidence}], reason}].
+    examples: the owner's own past decisions most like these items, then common ones (D60)."""
     payload = {
         "model": model(),
         "stream": False,
@@ -120,16 +125,10 @@ def classify(items: list, expense_cats: list, income_cats: list, examples: list 
         "options": {"temperature": 0, "num_ctx": 8192},
         "messages": [
             {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": build_prompt(items, expense_cats, income_cats, examples)},
+            {"role": "user", "content": build_prompt(items, keys, examples)},
         ],
     }
-    out = _call("/api/chat", payload)
-    text = (out.get("message") or {}).get("content", "") or out.get("response", "")
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        m = re.search(r"\{.*\}", text, re.S)
-        data = json.loads(m.group(0)) if m else {}
+    data = _json(_call("/api/chat", payload))
     res = data.get("results") if isinstance(data, dict) else data
     return res if isinstance(res, list) else []
 

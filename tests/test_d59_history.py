@@ -132,19 +132,20 @@ def test_ai_gets_owner_examples(setup, monkeypatch):
 
     c, ids = setup
     sbi = ids["SBI savings"]
-    run(c, [(sbi, "sep.csv", csv_statement(SEP, 50000.0), "text/csv")])
+    shop = ("20/09/2026", "UPI/DR/600000000009/MYSTERY SHOP/YESB/q123456789@ybl/UPI", 999.0, 0)
+    run(c, [(sbi, "sep.csv", csv_statement(SEP + [shop], 50000.0), "text/csv")])  # the AI only gets spending
     with session_scope() as s:
         t = s.scalar(select(Transaction).where(Transaction.raw_narration.like("%SWIGGY%")))
         t.tag_source = "manual"
     seen = {}
     monkeypatch.setattr(ai, "status", lambda: {"ok": True, "error": ""})
 
-    def fake(items, exp, inc, examples=None):
+    def fake(items, keys, examples=None):
         seen["examples"] = examples
         return []
 
     monkeypatch.setattr(ai, "classify", fake)
     engine.run_job()
     assert engine.STATUS["state"] == "done", engine.STATUS
-    assert any("SWIGGY" in e["text"] and e["type"] == "expense" for e in seen["examples"])
-    assert "owner tagged similar" in ai.build_prompt([], [], [], seen["examples"])
+    assert any("SWIGGY" in e["text"] and e["key"] for e in seen["examples"])
+    assert "owner tagged similar" in ai.build_prompt([], [], seen["examples"])

@@ -150,7 +150,7 @@ class FakeAI:
     def __init__(self, answers):
         self.answers, self.calls = answers, []
 
-    def __call__(self, items, exp, inc, examples=None):
+    def __call__(self, items, keys, examples=None):
         self.calls.append(items)
         out = []
         for it in items:
@@ -199,11 +199,12 @@ def test_ai_job_one_question_per_payee_and_threshold(env, monkeypatch):
             t.tag_source == "learned_rule" and t.category_id == cats["Cafés & Snacks"] for t in leaf
         )  # approved: a rule
         sal = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH"))
-        assert sal.txn_type == "income" and sal.category_id == cats["Salary"]
+        assert sal.tag_source != "ai" and sal.category_id != cats["Salary"]  # money in: never sent to the AI
         big = s.scalar(select(Transaction).where(Transaction.amount_paise == 600000))
         assert big.tag_source != "ai" and big.review_status == "needs_review"  # ₹3,000+ to a person: you decide
         myst = s.scalar(select(Transaction).where(Transaction.counterparty_key == "MYSTERYSHOP"))
         assert myst.tag_source != "ai" and myst.ai_suggestion.startswith("expense|")  # low confidence → suggestion
+    assert engine.STATUS["money_in"] >= 1
 
 
 def test_ai_unavailable_is_reported(env, monkeypatch):

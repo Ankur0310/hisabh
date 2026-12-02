@@ -24,11 +24,11 @@ def test_prompt_lists_owner_decisions_first_then_common_ones(logged_in):
         "category": "Groceries & Quick Commerce",
     }
     common = starter.examples({"Food & Dining › Food Delivery"})[:1]
-    p = ai.build_prompt([], ["Food & Dining › Food Delivery"], ["Salary"], [own, *common])
+    p = ai.build_prompt([], [("food.delivery", "Food delivery", "Swiggy, Zomato")], [own, *common])
     i_own, i_common = p.index("own decisions"), p.index("common Indian merchants")
     assert i_own < i_common and "CORNER BAKERY" in p[i_own:i_common] and "SWIGGY" in p[i_common:]
     assert '"common"' not in p  # the marker is not shown to the model
-    assert "common Indian merchants" not in ai.build_prompt([], [], [], [own])
+    assert "common Indian merchants" not in ai.build_prompt([], [], [own])
 
 
 def test_a_new_install_runs_with_the_common_layer(logged_in, monkeypatch):
@@ -57,7 +57,7 @@ def test_a_new_install_runs_with_the_common_layer(logged_in, monkeypatch):
         )
     seen = {}
 
-    def fake(items, exp, inc, examples=None):
+    def fake(items, keys, examples=None):
         seen["examples"] = examples or []
         return []
 
