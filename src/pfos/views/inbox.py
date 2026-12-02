@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from itertools import groupby
 from typing import Any
 
@@ -147,8 +147,12 @@ def collect(
                 extra={"optgroups": [(name, list(it)) for name, it in groupby(opts, key=lambda o: o.group)]},
             )
         )
-    for u in shares.unexplained(s):
-        bills = shares.suggestions(s, u)
+    open_shares = shares.unexplained(s)
+    share_ctx = (  # the bills they could belong to, read once for the whole list, not once per question
+        shares.context(s, min(u.date for u in open_shares) - timedelta(days=shares.WINDOW_DAYS)) if open_shares else []
+    )
+    for u in open_shares:
+        bills = shares.suggestions(s, u, ctx=share_ctx)
         best = next((b for b in bills if b.ways), None)
         items.append(
             Item(

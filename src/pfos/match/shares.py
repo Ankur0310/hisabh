@@ -12,7 +12,7 @@ Answers are keyed by statement-line fingerprints, so they are replayed after eve
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from sqlalchemy import func, select
@@ -126,43 +126,70 @@ def unexplained(s: Session) -> list[Unexplained]:
     return sorted(out, key=lambda u: u.date, reverse=True)
 
 
-def suggestions(s: Session, u: Unexplained, limit: int = 4) -> list[Bill]:
-    """Bills I paid in the WINDOW_DAYS before the payment that it could be a share of, best first."""
-    codes, types = _codes(s), _types(s)
-    live = store.live_entry_ids(s)
-    q = select(EntryRow).where(EntryRow.date.between(u.date - timedelta(days=WINDOW_DAYS), u.date))
-    bills: list[Bill] = []
+@dataclass(frozen=True)
+class _Paid:
+    """A live entry that could be a shared bill: paid from one of my accounts, with spending in it."""
+
+    entry_id: int
+    date: date
+    text: str
+    paid_from: str
+    total_paise: int
+    category: str
+    mine_paise: int
+
+
+Context = list[_Paid]
+
+
+def context(s: Session, since: date | None = None) -> Context:
+    """Every bill a share could belong to (since a date), read once for a whole list of questions."""
+    from sqlalchemy.orm import selectinload
+
+    codes, types, live = _codes(s), _types(s), store.live_entry_ids(s)
+    q = select(EntryRow).options(selectinload(EntryRow.postings))
+    if since is not None:
+        q = q.where(EntryRow.date >= since)
+    out = []
     for e in s.scalars(q):
-        if e.id not in live or e.id == u.entry_id:
+        if e.id not in live:
             continue
         outs = [p for p in e.postings if p.amount_paise < 0 and types[p.account_id] in ("asset", "liability")]
         spend = [p for p in e.postings if p.amount_paise > 0 and types[p.account_id] == "expense"]
         if len(outs) != 1 or not spend:
             continue
-        total = -outs[0].amount_paise
         mine = max(spend, key=lambda p: p.amount_paise)
-        if total <= u.amount_paise or mine.amount_paise < u.amount_paise:
+        out.append(
+            _Paid(e.id, e.date, e.description, codes[outs[0].account_id].rsplit(":", 1)[-1], -outs[0].amount_paise,
+                  codes[mine.account_id].split(":", 1)[1], mine.amount_paise)
+        )  # fmt: skip
+    return out
+
+
+def suggestions(s: Session, u: Unexplained, limit: int = 4, ctx: Context | None = None) -> list[Bill]:
+    """Bills I paid in the WINDOW_DAYS before the payment that it could be a share of, best first.
+    ctx: context(s), when asking for many payments at once."""
+    paid = ctx if ctx is not None else context(s, u.date - timedelta(days=WINDOW_DAYS))
+    start = u.date - timedelta(days=WINDOW_DAYS)
+    bills: list[Bill] = []
+    for b in paid:
+        if not (start <= b.date <= u.date) or b.entry_id == u.entry_id:
             continue
-        ratio = total / u.amount_paise
+        if b.total_paise <= u.amount_paise or b.mine_paise < u.amount_paise:
+            continue
+        ratio = b.total_paise / u.amount_paise
         n = round(ratio)
         even = 2 <= n <= 8 and abs(ratio - n) / n <= 0.03
-        cat = codes[mine.account_id].split(":", 1)[1]
-        score = (2.0 if even else 0.0) + (1.0 if any(w in cat.lower() for w in LIKELY_SHARED) else 0.0)
-        score += 1.0 - (u.date - e.date).days / (WINDOW_DAYS + 1)
-        bills.append(
-            Bill(
-                e.id,
-                e.date,
-                e.description,
-                codes[outs[0].account_id].rsplit(":", 1)[-1],
-                total,
-                cat,
-                n if even else 0,
-                score,
-                _fp(s, e),
-            )
-        )
-    return sorted(bills, key=lambda b: -b.score)[:limit]
+        score = (2.0 if even else 0.0) + (1.0 if any(w in b.category.lower() for w in LIKELY_SHARED) else 0.0)
+        score += 1.0 - (u.date - b.date).days / (WINDOW_DAYS + 1)
+        bills.append(Bill(b.entry_id, b.date, b.text, b.paid_from, b.total_paise, b.category, n if even else 0,
+                          score, ""))  # fmt: skip
+    best = sorted(bills, key=lambda x: -x.score)[:limit]
+    out = []
+    for x in best:  # the statement fingerprint, only for the bills shown
+        row = s.get(EntryRow, x.entry_id)
+        out.append(replace(x, bill_fp=_fp(s, row) if row is not None else ""))
+    return out
 
 
 def _repost(s: Session, entry_id: int, postings: list[Posting], why: str) -> EntryRow:

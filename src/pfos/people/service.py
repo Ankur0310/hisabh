@@ -161,12 +161,19 @@ def active_people(s: Session) -> list[PersonRow]:
 
 def questions(s: Session) -> list[Question]:
     qs: list[Question] = []
+    # every answer already given, read once (not one query per pair of people)
+    decided = {(d.kind, d.a, d.b) for d in s.scalars(select(PersonDecisionRow))}
+
+    def _known(kind: str, a: str, b: str = "") -> bool:
+        x, y = sorted((a, b)) if b else (a, "")
+        return (kind, x, y) in decided
+
     sights = [sighting_of(t) for t in lending_rows(s)]
     people = active_people(s)
     for k in sorted(shared_keys(sights)):
         upis = {x.upi for x in sights if x.key.upper() == k and x.upi}
         ps = {p.id: p for u in upis if (p := resolve(s, "", u))}
-        unnamed = [p for p in ps.values() if not _decided(s, "named", p.key)]
+        unnamed = [p for p in ps.values() if not _known("named", p.key)]
         if len(ps) > 1 and unnamed:
             qs.append(
                 Question(
@@ -178,7 +185,7 @@ def questions(s: Session) -> list[Question]:
         names[a.person_id].add(a.value)
     for i, p in enumerate(people):
         for q in people[i + 1 :]:
-            if _decided(s, "different", p.key, q.key):
+            if _known("different", p.key, q.key):
                 continue
             pn = names[p.id] | {p.name}
             qn = names[q.id] | {q.name}

@@ -46,14 +46,20 @@ class Hit:
     words: str  # what matched: the handle, or the name as printed
 
 
+_FOLDERS: dict[str, Path] = {}
+
+
 def folder() -> Path:
     """PFOS_MERCHANTS_DIR, else the copy inside an installed package, else merchants/ in the repo."""
-    env = os.environ.get("PFOS_MERCHANTS_DIR")
-    if env:
-        return Path(env)
-    here = Path(__file__).resolve()
-    packaged = here.parents[1] / "_merchants"
-    return packaged if packaged.is_dir() else here.parents[3] / "merchants"
+    env = os.environ.get("PFOS_MERCHANTS_DIR", "")
+    if env not in _FOLDERS:  # worked out once (a page can look a few hundred merchants up)
+        if env:
+            _FOLDERS[env] = Path(env)
+        else:
+            here = Path(__file__).resolve()
+            packaged = here.parents[1] / "_merchants"
+            _FOLDERS[env] = packaged if packaged.is_dir() else here.parents[3] / "merchants"
+    return _FOLDERS[env]
 
 
 def words(text: str) -> list[str]:

@@ -36,6 +36,15 @@ def _label(txn_type, cat_id, cats):
 
 
 def _eligible(s):
+    """Lines nobody has decided yet (cached for the rest of this database session: the Inbox asks twice)."""
+    hit = s.info.get("train_eligible")
+    if hit is not None:
+        return hit
+    s.info["train_eligible"] = out = _eligible_now(s)
+    return out
+
+
+def _eligible_now(s):
     kinds = {a.id: a for a in s.scalars(select(Account)) if a.kind in KINDS}
     q = select(Transaction).where(
         Transaction.transfer_group_id.is_(None),
@@ -43,9 +52,12 @@ def _eligible(s):
         Transaction.account_id.in_(list(kinds)),
         or_(Transaction.tag_source.is_(None), Transaction.tag_source.notin_(PROTECTED + SYSTEM_TAGS)),
     )
+    from sqlalchemy.orm import selectinload
+
     from pfos.tagging.builtin_rules import SMALL_RULE
 
     small = f"Rule: {SMALL_RULE}"  # D74: decided by your small-spends setting
+    q = q.options(selectinload(Transaction.splits))  # splits in one query, not one per line
     return [t for t in s.scalars(q) if not t.splits and t.note != small], kinds
 
 
