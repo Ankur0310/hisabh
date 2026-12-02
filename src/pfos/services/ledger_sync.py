@@ -114,14 +114,31 @@ def _store(s: Session, sig: str) -> None:
         row.value = sig
 
 
+def _from_before_the_ledger(s: Session) -> bool:
+    """An install from before the ledger, upgraded: statement rows, no ledger, and it never saw the setup
+    pages (which build the ledger at their end; no 'onboarding' setting at all)."""
+    from pfos.db.models import Transaction
+
+    step = s.get(Setting, "onboarding")
+    return (step is None or not step.value) and bool(s.scalar(select(func.count()).select_from(Transaction)))
+
+
 def ensure_fresh(s: Session) -> bool:
     """Rebuild the ledger if the statement rows changed since it was built. Returns True if it did.
 
-    A database with no ledger yet (setup not finished, or an older install) is left alone.
+    A database with no ledger yet is left alone while setup is running (setup builds it at its end). An install
+    from before the ledger gets it built once, after a backup (People, Money and the Inbox read from it).
     """
     with _lock:
         if not has_ledger(s):
-            return False
+            if not _from_before_the_ledger(s):
+                return False
+            from pfos.services.backup import make_backup
+
+            try:
+                make_backup("before-building-the-ledger")
+            except Exception:  # noqa: BLE001 — no backup, no change; it tries again on the next page
+                return False
         sig = signature(s)
         row = s.get(Setting, KEY)
         if row is not None and row.value == sig:

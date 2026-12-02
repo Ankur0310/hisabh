@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from pfos.db.ledger_tables import EntryRow, ShareAnswerRow, StatementLineRow, WaitingAnswerRow
 from pfos.db.models import Account, Category, ImportBatch, Transaction
@@ -172,3 +172,50 @@ def _ledger_story(s) -> dict:
         .order_by(EntryRow.id.desc())
     ).scalar()
     return {"answers": answers, "swiggy_to": swiggy or ""}
+
+
+def test_an_install_from_before_the_ledger_gets_it_built_once(logged_in):
+    """An upgraded older install (no 'onboarding' setting, statement rows, no ledger) is built on its own."""
+    from datetime import date
+
+    from tests.test_m4_learning import imp, statement
+
+    from pfos.db.models import Setting
+    from pfos.services import accounts as acct_svc
+
+    with session_scope() as s:
+        acct_svc.create_owner_accounts(s, date(2026, 6, 1))
+        sbi = s.scalar(select(Account).where(Account.name == "SBI savings")).id
+    rows = [("03/09/2026", "UPI/DR/600000000901/RAMESH NAIR/ICIC/9876500000@okicici/UPI", 5000.0, 0)]
+    imp(logged_in, "initial", sbi, "old.csv", statement(rows)[0])
+    with session_scope() as s:  # as an old install left it: a loan to a friend, and no ledger
+        t = s.scalar(select(Transaction).where(Transaction.counterparty_key == "RAMESHNAIR"))
+        t.txn_type, t.category_id = "lent", None
+        for table in ledger_sync.DERIVED:
+            s.execute(delete(table))
+        s.delete(s.get(Setting, "onboarding"))
+        s.query(Setting).filter(Setting.key == ledger_sync.KEY).delete()
+    with session_scope() as s:
+        assert not ledger_sync.has_ledger(s)
+    assert logged_in.get("/people").status_code == 200  # any page brings the ledger up to date
+    with session_scope() as s:
+        assert ledger_sync.has_ledger(s) and ledger_sync.ensure_fresh(s) is False
+    assert "Ramesh Nair" in logged_in.get("/people").text
+
+
+def test_setup_in_progress_is_left_alone(logged_in):
+    from datetime import date
+
+    from pfos import settings_store
+    from pfos.db.models import Account, Transaction
+    from pfos.services import ledger_sync
+
+    settings_store.set("onboarding", "statements")  # a new person, mid-setup: setup builds it at its end
+    with session_scope() as s:
+        a = Account(name="New bank", kind="bank", source_parser="generic_bank", opening_date=date(2026, 1, 1))
+        s.add(a)
+        s.flush()
+        s.add(Transaction(account_id=a.id, date=date(2026, 2, 3), amount_paise=500_00, direction="out",
+                          txn_type="expense", raw_narration="X", import_id=1))  # fmt: skip
+    with session_scope() as s:
+        assert ledger_sync.ensure_fresh(s) is False and not ledger_sync.has_ledger(s)
