@@ -20,10 +20,14 @@ CAME_BACK = re.compile(r"REFUND|REVERS|RVSL|RETURN", re.I)
 
 
 def decide(line: Line) -> Decision | None:
+    """A known merchant first (it names the shop), then a kind of shop from the wording ("PHARMACY", "SPORTS")."""
+    known = known_merchant(line)
+    if known is not None:
+        return known
     for r in RULES:
         if not is_fact(r) and (not r.direction or r.direction == line.direction) and r.rx.search(line.text):
             return Decision(r.txn_type, r.category, "auto_ok", r.confidence, r.name, key=RULE_KEYS[r.name], layer="L3")
-    return known_merchant(line)
+    return None
 
 
 BY_HANDLE, BY_NAME, UNSURE = 0.97, 0.9, 0.6
