@@ -172,6 +172,8 @@ async def upload(request: Request, batch_id: int, account_id: int):
                 f = svc.add_file(s, b, a, u.filename, data)
                 if f.status == "needs_password":
                     msgs.append(f"{u.filename}: password needed")
+                elif f.status == "failed":
+                    msgs.append(f.error)
             except svc.ImportError_ as e:
                 msgs.append(str(e))
     note = f"Added {len(uploads)} file(s) to {a.name}." + (" " + " ".join(msgs) if msgs else "")

@@ -71,7 +71,12 @@ async def quick_setup(request: Request):
     return RedirectResponse(f"/accounts?msg=Created+{n}+accounts.+Now+add+each+opening+balance.", status_code=303)
 
 
-def _form_ctx(request, account, error=None, values=None):
+def _back_to(nxt: str) -> str:
+    """Where to go after adding an account: back to the import that sent you, else the accounts list."""
+    return nxt if nxt.startswith("/import/") and "//" not in nxt else ""
+
+
+def _form_ctx(request, account, error=None, values=None, nxt=""):
     with session_scope() as s:
         fds = [a for a in svc.list_accounts(s) if a.kind == "fd" and (not account or a.id != account.id)]
     return templates.TemplateResponse(
@@ -88,6 +93,7 @@ def _form_ctx(request, account, error=None, values=None):
             "today": history_start().isoformat(),
             "currencies": list(CURRENCIES),
             "readers": [(k, registry.LABELS[k]) for k in READERS],
+            "next": _back_to(nxt),
         },
         status_code=400 if error else 200,
     )
@@ -142,8 +148,8 @@ def _apply(s, a: Account, f) -> None:
 
 
 @router.get("/new")
-def new_account(request: Request):
-    return _form_ctx(request, None)
+def new_account(request: Request, next: str = ""):
+    return _form_ctx(request, None, nxt=next)
 
 
 @router.post("/new")
@@ -154,8 +160,12 @@ async def create_account(request: Request):
             a = Account(opening_date=history_start())
             _apply(s, a, f)
             s.add(a)
+            name = a.name
     except forms.FormError as e:
-        return _form_ctx(request, None, str(e), dict(f))
+        return _form_ctx(request, None, str(e), dict(f), nxt=str(f.get("next", "")))
+    back = _back_to(str(f.get("next", "")))
+    if back:  # added from an import: back to it, with the new account's upload box ready
+        return RedirectResponse(f"{back}?msg={quote(f'{name} added. Add its statements below.')}", status_code=303)
     return RedirectResponse("/accounts?msg=Account+added.", status_code=303)
 
 

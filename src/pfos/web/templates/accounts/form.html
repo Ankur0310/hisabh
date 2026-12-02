@@ -36,9 +36,10 @@
     <select name="asset_class">{% for k, label in asset_classes.items() %}<option value="{{ k }}" {% if v.asset_class == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 
   <p class="muted small full" id="hint"></p>
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="full row-gap">
     <button class="primary" type="submit">Save</button>
-    <a class="button" href="{{ '/accounts/' ~ account.id if account else '/accounts' }}">Cancel</a>
+    <a class="button" href="{{ next or ('/accounts/' ~ account.id if account else '/accounts') }}">Cancel</a>
   </div>
 </form>
 {% if account %}

@@ -121,6 +121,35 @@ def _route_to_right_account(s, f: ImportFile, opened: F.OpenedFile):
     return None
 
 
+def _not_this_account(s, f: ImportFile, opened: F.OpenedFile) -> str:
+    """A PDF added to a bank or card that has its own reader, which that reader can't read and which belongs to
+    none of your other accounts: another account's statement (one not added yet). It is not read; the message
+    says so. Accounts read by the general reader can't tell one bank from another, so they take any file."""
+    if opened.kind != F.PDF:
+        return ""
+    acct = s.get(Account, f.account_id)
+    parser = registry.PDF_PARSERS.get(acct.source_parser or "")
+    if parser is None:
+        return ""
+    from pfos.importers.pdf_text import first_page_text
+
+    try:
+        text = first_page_text(opened.data)
+        if parser.can_parse(text):
+            return ""
+        if not registry._not_this_report(acct.source_parser, text).startswith("This doesn't look like"):
+            return ""  # the right account, the wrong report from it (demat holdings): the reader explains
+        detected = registry.detect_pdf_source(opened.data)
+    except Exception:  # noqa: BLE001 — can't tell: read it as usual
+        return ""
+    label = registry.LABELS.get(acct.source_parser or "", acct.name)
+    seems = f" It looks like it's from {registry.LABELS.get(detected, detected)}." if detected else ""
+    return (
+        f"Not read: {f.original_name} isn't from {label}, so it doesn't belong to {acct.name}.{seems} "
+        "If it's from an account you haven't added yet, use “Add another account” above, then add the file there."
+    )
+
+
 def _store_opened(f: ImportFile, opened: F.OpenedFile):
     folder = statements_dir() / str(f.account_id)
     folder.mkdir(parents=True, exist_ok=True)
@@ -156,6 +185,8 @@ def add_file(s, batch: ImportBatch, account: Account, name: str, data: bytes) ->
         _store_opened(f, opened)
         if moved:
             f.error = moved
+        elif wrong := _not_this_account(s, f, opened):
+            f.status, f.error = "failed", wrong
         return f
     except F.PasswordRequired:
         pass
@@ -170,6 +201,8 @@ def add_file(s, batch: ImportBatch, account: Account, name: str, data: bytes) ->
             _store_opened(f, opened)
             if moved:
                 f.error = moved
+            elif wrong := _not_this_account(s, f, opened):
+                f.status, f.error = "failed", wrong
             return f
         except (F.WrongPassword, F.PasswordRequired):
             continue
@@ -224,6 +257,8 @@ def submit_password(s, f: ImportFile, password: str, remember: bool = True) -> b
     _store_opened(f, opened)
     if moved:
         f.error = moved
+    elif wrong := _not_this_account(s, f, opened):
+        f.status, f.error = "failed", wrong
     try:
         locked.unlink()
     except OSError:
@@ -480,6 +515,9 @@ def read_file(s, f: ImportFile) -> str:
         if moved:
             acct = s.get(Account, f.account_id)
             source = acct.source_parser or "generic_bank"
+        elif wrong := _not_this_account(s, f, opened):  # never read into the wrong account
+            f.status, f.error, f.n_rows = "failed", wrong, 0
+            return f.status
         st = registry.parse(source, opened)
     except ParseError as e:
         f.status, f.error, f.n_rows = "failed", str(e), 0

@@ -9,7 +9,11 @@
   <p class="muted">Add last month's statement for each account, Process, check, Import. Only new transactions are added.</p>
   {% endif %}
 </header>
-{% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
+{% if msg %}<div class="alert {{ 'error' if 'Not read:' in msg else 'ok' }}">{{ msg }}</div>{% endif %}
+<div class="row-between" style="margin-bottom: 12px">
+  <p class="muted" style="margin: 0">A statement for an account that isn't listed here? Add the account first; you come straight back to this import, and files you have added here stay.</p>
+  <a class="button" href="/accounts/new?next=/import/{{ mode }}">Add another account</a>
+</div>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 
 {% include "imports/_files.html" %}
