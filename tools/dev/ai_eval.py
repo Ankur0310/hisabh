@@ -63,6 +63,7 @@ def mine(use_ai: bool, show: bool) -> None:
     from pfos.db.models import Account, Category, Transaction
     from pfos.tagging import ai, engine, learned, similar, starter
     from pfos.tagging.builtin_rules import SMALL, classify, owner_aliases
+    from pfos.tagging.counterparty import upi_note
 
     if not config.DB_PATH.exists():
         sys.exit(f"No database at {config.DB_PATH}")
@@ -226,6 +227,7 @@ def mine(use_ai: bool, show: bool) -> None:
                     account=kinds.get(t.account_id, "bank"),
                     count=len(groups[g]),
                     **({"hint": hint} if hint else {}),
+                    **({"note": nt} if (nt := upi_note(t.raw_narration)) else {}),
                 )
             )
         found = ai.classify(items, menu, engine._pick_examples(pool, items))

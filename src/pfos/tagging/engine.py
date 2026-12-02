@@ -17,6 +17,7 @@ from pfos.db.models import Account, Category, Transaction
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
 from pfos.tagging import ai, similar, starter
+from pfos.tagging.counterparty import upi_note
 from pfos.tagging.learned import LENDING, PERSON_REVIEW_PAISE, PROTECTED, fill_counterparty
 
 BATCH = 15
@@ -332,6 +333,7 @@ def run_job(recheck: bool = False):
                             dir=direction,
                             amount=round(rep.amount_paise / 100, 2),
                             text=rep.raw_narration[:160],
+                            **({"note": nt} if (nt := upi_note(rep.raw_narration)) else {}),
                             account=acct.kind,
                             payee_kind=rep.counterparty_kind or "unknown",
                             count=len(ids),

@@ -64,7 +64,7 @@ def _eligible_now(s):
 def groups(s) -> list:
     """All payee groups you haven't decided, biggest total first."""
     from pfos.db.models import ImportFile
-    from pfos.tagging.counterparty import extract
+    from pfos.tagging.counterparty import extract, upi_note
 
     rows, accts = _eligible(s)
     cats = {c.id: c for c in s.scalars(select(Category))}
@@ -129,6 +129,7 @@ def groups(s) -> list:
                 first=ts[0].date,
                 last=ts[-1].date,
                 samples=list(dict.fromkeys(t.raw_narration[:90] for t in ts))[:2],
+                note=next((n for t in reversed(ts) if (n := upi_note(t.raw_narration))), ""),
                 accounts=sorted({accts[t.account_id].name for t in ts}),
                 current=_label(cur[0], cur[1], cats),
                 value=value,

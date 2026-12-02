@@ -64,6 +64,23 @@ def _clean(name: str) -> str:
     return " ".join(name.replace("*", " ").split()).strip(" /-")
 
 
+# notes that say nothing about what was bought (apps fill them in, or they are cut to nothing)
+_EMPTY_NOTES = re.compile(
+    r"^(UPI|PAY|PAYMENT|PAID|SENT|SEND|COLLECT|REQUEST|NA|NIL|NO ?REMARKS?|TRANSFER|IMPS|OK|OR|SE|PA)\b", re.I
+)
+
+
+def upi_note(narration: str) -> str:
+    """The note typed when paying, as some banks print it last: 'UPI/DR/62646/NIAMY IN/UTIB/niamyinter/Book'
+    -> 'Book'. Cut short by the bank ('Book' may be 'Booking'); '' when there is none or it says nothing."""
+    parts = (narration or "").strip().split("/")
+    if len(parts) > 6 and parts[0].upper() == "UPI" and parts[1].upper() in ("DR", "CR", "DRC"):
+        note = " ".join("/".join(parts[6:]).split())
+        if len(note) >= 3 and not _EMPTY_NOTES.match(note) and not note.isdigit():
+            return note[:40]
+    return ""
+
+
 def extract(narration: str) -> Counterparty:
     n = (narration or "").strip()
     u = n.upper()

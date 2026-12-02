@@ -97,3 +97,22 @@ def test_ai_gets_hints_answers_two_ways_and_never_sees_money_in(env, ollama, mon
     page = c.get("/ai").text
     assert "Or: Shopping" in page and "medicos in the shop name" in page
     engine.discard()
+
+
+def test_the_payment_note_reaches_the_ai_and_the_inbox(env, monkeypatch):  # noqa: F811
+    from pfos.tagging.counterparty import upi_note
+
+    assert upi_note("UPI/DR/626468017048/SOME SHOP IN/UTIB/someshopint/Book") == "Book"
+    assert upi_note("UPI/DR/1/X/YESB/q1@ybl/UPI") == "" and upi_note("UPI/CR/1/X/SBIN/9876/Sent") == ""
+    assert "cut it short" in ai.build_prompt([], []) or "cut short" in ai.build_prompt([], [])
+    c, ids, cats = env
+    settings_store.set("small_spend_limit", "0")
+    rows = [("21/09/2026", "UPI/DR/600000000801/SOME SHOP IN/UTIB/someshopint/Book", 7373.0, 0)]
+    imp(c, "initial", ids["SBI savings"], "b.csv", statement(rows)[0])
+    asked = []
+    monkeypatch.setattr(ai, "status", lambda: {"ok": True, "error": ""})
+    monkeypatch.setattr(ai, "classify", lambda items, keys, examples=None: asked.extend(items) or [])
+    monkeypatch.setattr(similar, "embed_model", lambda: "")
+    engine.run_job()
+    assert asked and asked[0].get("note") == "Book"
+    assert "The note on the payment says <strong>“Book”" in c.get("/inbox?g=category").text
