@@ -54,9 +54,15 @@
   const seriesColour = i => 'var(--s' + ((i % 7) + 1) + ')';
 
   // ------------------------------------------------------------------ Capacitor (when running as the Android app)
-  const Cap = window.Capacitor;
+  // capacitor.js (Capacitor's runtime) gives registerPlugin; without it there is no way to reach the scanner or the
+  // back button, so the app checks for it and falls back to pasting the pairing text.
+  const core = window.capacitorExports || {};
+  const Cap = core.Capacitor || window.Capacitor;
   const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
-  const plugin = name => (native && Cap.registerPlugin ? Cap.registerPlugin(name) : null);
+  const plugin = name => {
+    const reg = core.registerPlugin || (Cap && Cap.registerPlugin);
+    return native && reg ? reg(name) : null;
+  };
 
   // ------------------------------------------------------------------ crypto: PIN and the copy's key
   async function sha256(text) {

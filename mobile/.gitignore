@@ -2,3 +2,4 @@ node_modules/
 hisabh.apk
 *.jks
 *.keystore
+www/capacitor.js

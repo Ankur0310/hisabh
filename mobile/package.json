@@ -5,7 +5,8 @@
   "description": "hisabh phone app: a read-only copy of your money, synced from your laptop over home Wi-Fi",
   "license": "MIT",
   "scripts": {
-    "sync": "cap sync android"
+    "sync": "cap sync android",
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/@capacitor/core/dist/capacitor.js','www/capacitor.js')\""
   },
   "dependencies": {
     "@capacitor/android": "9.0.0",
