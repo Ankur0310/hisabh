@@ -116,22 +116,19 @@ def _mark_seen(dev_id: str) -> None:
 
 
 def lan_addresses() -> list[str]:
-    """This laptop's addresses on the local network (no packet is sent to find them)."""
+    """This laptop's address on the local network. Asking the system which interface would reach a private
+    address answers at once and sends nothing; looking up the computer's own name can take seconds on macOS."""
     found: list[str] = []
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
-            u.connect(("10.255.255.255", 1))  # picks the Wi-Fi interface; UDP connect sends nothing
-            found.append(u.getsockname()[0])
-    except OSError:
-        pass
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = str(info[4][0])
-            if ip not in found and not ip.startswith("127."):
-                found.append(ip)
-    except OSError:
-        pass
-    return [ip for ip in found if _private(ip)]
+    for probe in ("10.255.255.255", "192.168.255.255", "172.31.255.255"):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as u:
+                u.connect((probe, 1))  # UDP connect picks the route; no packet is sent
+                ip = u.getsockname()[0]
+        except OSError:
+            continue
+        if ip not in found and _private(ip):
+            found.append(ip)
+    return found
 
 
 def _private(ip: str) -> bool:
@@ -272,7 +269,10 @@ def _budgets(s, today: date) -> list[dict[str, Any]]:
 
     start = today.replace(day=1)
     end = date(start.year + (start.month == 12), start.month % 12 + 1, 1) - timedelta(days=1)
-    txns = list(s.scalars(select(Transaction).where(Transaction.date >= start, Transaction.date <= end)))
+    from sqlalchemy.orm import selectinload
+
+    q = select(Transaction).where(Transaction.date >= start, Transaction.date <= end)
+    txns = list(s.scalars(q.options(selectinload(Transaction.splits))))
     prog = budget_svc.progress(s, txns, start, end)
     return [
         {"name": r["name"], "spent": r["spent"], "budget": r["budget"].amount_paise, "left": r["left"]}

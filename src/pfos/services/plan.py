@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from pfos import settings_store
 from pfos.db.models import Category, Goal, Transaction
@@ -43,7 +44,7 @@ def build(s, months_back: int = 4) -> dict:
     cats = {c.id: c for c in s.scalars(select(Category))}
     accts = acct_svc.list_accounts(s)
     kinds = {a.id: a.kind for a in accts}
-    txns = list(s.scalars(select(Transaction)))
+    txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
     top_of = {cid: (c.parent_id or cid) for cid, c in cats.items()}
     bucket_of = {}
     for b in p.get("budgets", []):

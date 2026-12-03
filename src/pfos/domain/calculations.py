@@ -83,8 +83,11 @@ def net_worth(accounts: Iterable, transactions: list, as_of: date | None = None)
     """Basic net worth (BR-S4): bank + cash + FDs + investments + crypto + money lent
     − money borrowed − credit card outstanding."""
     parts = defaultdict(int)
+    by_account = defaultdict(list)  # each line looked at once, not once per account (20 months x 15 accounts)
+    for t in transactions:
+        by_account[t.account_id].append(t)
     for a in accounts:
-        bal = account_balance(a, transactions, as_of)
+        bal = account_balance(a, by_account.get(a.id, ()), as_of)
         if a.kind in LIABILITY_KINDS:
             parts["credit_card_outstanding"] += bal
         else:

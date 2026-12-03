@@ -5,8 +5,10 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from pfos.db.models import Category, Transaction
+from pfos.db.session import per_generation
 from pfos.domain import calculations as calc
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as import_svc
@@ -23,10 +25,11 @@ def _months(first: date, last: date) -> list:
     return out[::-1]
 
 
+@per_generation  # kept until the data changes (only plain values inside, no database objects)
 def build(s) -> dict:
     accts = acct_svc.list_accounts(s)
     kinds = {a.id: a.kind for a in accts}
-    txns = list(s.scalars(select(Transaction)))
+    txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
     if not txns:
         return {"empty": True}
     cats = {c.id: c for c in s.scalars(select(Category))}

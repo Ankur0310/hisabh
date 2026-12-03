@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from pfos import settings_store
 from pfos.db.models import Account, Holding, InvestmentOrder, Transaction
+from pfos.db.session import per_generation
 
 
 def us_handle() -> str:
@@ -474,6 +475,7 @@ def _short(name: str) -> str:
     return n[:1].upper() + n[1:]
 
 
+@per_generation  # kept until the data changes (only plain values inside, no database objects)
 def monthly_flows(s, today=None) -> dict:
     """Per month and platform: money put in, money taken out (what you got back), net, and profit booked.
     From the platform accounts' own rows. Not flows: profit-booking rows, the US value line (cost of US shares paid

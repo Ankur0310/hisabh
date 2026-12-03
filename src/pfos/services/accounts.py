@@ -3,6 +3,7 @@
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from pfos.db.models import Account, Transaction
 from pfos.domain.calculations import account_balance
@@ -60,8 +61,11 @@ def list_accounts(s, include_archived=False):
 
 def balances(s, accounts=None, as_of=None) -> dict:
     accounts = accounts if accounts is not None else list_accounts(s, include_archived=True)
-    txns = list(s.scalars(select(Transaction)))
-    return {a.id: account_balance(a, txns, as_of) for a in accounts}
+    txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
+    by_account: dict = {}
+    for t in txns:
+        by_account.setdefault(t.account_id, []).append(t)
+    return {a.id: account_balance(a, by_account.get(a.id, ()), as_of) for a in accounts}
 
 
 def create_owner_accounts(s, opening_date: date) -> int:

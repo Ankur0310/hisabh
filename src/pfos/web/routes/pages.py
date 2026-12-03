@@ -7,6 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from pfos import config, security, settings_store
 from pfos.db.models import Category, ImportBatch, SavedPassword, Transaction
@@ -33,7 +34,7 @@ V0_GROUP = {"bank": "Bank accounts", "cash": "Cash", "fd": "Fixed deposits", "cr
 def _v0_today(s, start, end):
     """Today from the original tables, for a database whose ledger is not built yet."""
     accts = acct_svc.list_accounts(s)
-    txns = list(s.scalars(select(Transaction)))
+    txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
     bal = acct_svc.balances(s, accts)
     cov = import_svc.coverage(s)
     cats = {c.id: c for c in s.scalars(select(Category))}

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from pfos.db.ledger_tables import EntryRow, LedgerAccountRow, PostingRow, StatementLineRow
 from pfos.db.models import Account, Category, ImportFile, Setting, Transaction
@@ -350,7 +350,7 @@ class Parity:
 
 def parity(s: Session) -> list[Parity]:
     """V0 balance vs ledger balance for every V0 account, both as V0 shows them."""
-    txns = list(s.scalars(select(Transaction)))
+    txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
     bal = store.account_balances(s)
     foreign = dict(
         s.execute(

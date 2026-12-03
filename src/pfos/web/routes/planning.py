@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from pfos import settings_store
 from pfos.db.models import Budget, Category, Goal, RecurringItem, Transaction
@@ -239,7 +240,7 @@ def budgets_page(request: Request, month: str = "", msg: str = ""):
     y, m = _month(month)
     start, end = rep_svc.month_bounds(y, m)
     with session_scope() as s:
-        txns = list(s.scalars(select(Transaction)))
+        txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
         prog = budget_svc.progress(s, txns, start, end)
         cats = [
             c
@@ -387,7 +388,7 @@ def goals_delete(gid: int):
 def reports_page(request: Request, view: str = "monthly", month: str = "", fy: str = "", cat: str = ""):
     today = date.today()
     with session_scope() as s:
-        txns = list(s.scalars(select(Transaction)))
+        txns = list(s.scalars(select(Transaction).options(selectinload(Transaction.splits))))
         accts = acct_svc.list_accounts(s)
         data_to = _data_to(s)
         months = sorted({(t.date.year, t.date.month) for t in txns}, reverse=True)
