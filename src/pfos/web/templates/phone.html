@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Phone · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<header class="page-head"><p class="muted small"><a href="/settings">Settings</a></p><h1>Phone</h1>
+  <p class="muted">See your money on your Android phone without opening the laptop. The phone keeps a read-only copy and updates it whenever it is on the same Wi-Fi as this laptop. Nothing goes to the internet.</p></header>
+{% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+<div class="cols wide">
+<div>
+{% if qr %}
+<section class="card stack" style="align-items: center; text-align: center">
+  <h2 style="margin: 0">Scan this with the hisabh phone app</h2>
+  <div id="qr" aria-label="Pairing code for {{ qr_name }}" style="background: #fff; padding: 14px; border-radius: 12px; line-height: 0"></div>
+  <p class="muted small" style="margin: 0; max-width: 46ch">Open the app on your phone, tap <strong>Pair with laptop</strong>, and point it at this code. It is shown only now; it holds the key that unlocks your copy, so don't share a photo of it.</p>
+  <details class="small"><summary>Can't scan? Copy the pairing text instead</summary>
+    <textarea readonly rows="4" style="width: 100%; font-family: var(--mono); font-size: .8rem" onclick="this.select()">{{ qr }}</textarea></details>
+  <a class="button" href="/settings/phone">Done</a>
+</section>
+<script src="{{ asset('vendor/qrcode.js') }}"></script>
+<script>
+(function () {
+  var q = qrcode(0, 'M'); q.addData({{ qr|tojson }}); q.make();
+  document.getElementById('qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 0, scalable: false });
+})();
+</script>
+{% endif %}
+<section class="card">
+  <div class="row-between"><h2 style="margin: 0">Paired phones</h2>
+    {% if on %}<form method="post" action="/settings/phone/pair" class="row-gap"><input name="name" value="My phone" maxlength="40" aria-label="Phone name" style="width: 12em"><button type="submit" class="primary">Pair a phone</button></form>{% endif %}</div>
+  {% if devices %}
+  <table class="table compact" style="margin-top: 12px">
+    <thead><tr><th>Phone</th><th>Paired</th><th>Last synced</th><th></th></tr></thead>
+    {% for d in devices %}<tr><td>{{ d.name }}</td><td class="small">{{ d.added }}</td><td class="small">{{ d.seen or 'not yet' }}</td>
+      <td class="actions"><form method="post" action="/settings/phone/{{ d.id }}/forget" class="inline-form" onsubmit="return confirm('Stop this phone from syncing?');"><button class="link small">Forget</button></form></td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted" style="margin-top: 12px">{% if on %}No phone yet. Install the app on your phone, then press “Pair a phone”.{% else %}Turn phone sync on to pair a phone.{% endif %}</p>{% endif %}
+</section>
+</div>
+<div>
+<section class="card stack" style="gap: 10px">
+  <h2 style="margin: 0">Phone sync</h2>
+  {% if on %}
+    <p style="margin: 0"><strong>On.</strong> {% if running %}Phones on this Wi-Fi can sync{% if hosts %} (this laptop is {{ hosts|join(', ') }}, port {{ port }}){% endif %}.{% elif not allowed %}It starts when you open hisabh with <code>./run.sh</code>.{% else %}Waiting: port {{ port }} is busy.{% endif %}</p>
+    <form method="post" action="/settings/phone/switch"><input type="hidden" name="on" value="0"><button type="submit">Turn off</button></form>
+  {% else %}
+    <p style="margin: 0"><strong>Off.</strong> Nothing on this laptop can be reached from another device.</p>
+    <form method="post" action="/settings/phone/switch"><input type="hidden" name="on" value="1"><button type="submit" class="primary">Turn on</button></form>
+  {% endif %}
+  <p class="muted small" style="margin: 0">When on, phones you paired can fetch one locked file over your Wi-Fi: a read-only copy, encrypted with a key only the phone has. They can't open pages or change anything here. The first time, your Mac may ask to allow incoming connections for Python: allow it.</p>
+</section>
+<section class="card stack" style="gap: 8px">
+  <h2 style="margin: 0">Get the app</h2>
+  <p class="small" style="margin: 0">On your Android phone, open <a href="https://github.com/Ankur0310/hisabh/releases/tag/phone-latest">github.com/Ankur0310/hisabh/releases</a> and download <strong>hisabh.apk</strong>. Android will ask to allow installing apps from your browser: allow it once.</p>
+</section>
+</div>
+</div>
+{% endblock %}

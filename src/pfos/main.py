@@ -27,6 +27,7 @@ from pfos.web.routes import (
     money,
     pages,
     people,
+    phone,
     planning,
     review,
     train,
@@ -164,6 +165,7 @@ def create_app() -> FastAPI:
     app.include_router(feedback.router)
     app.include_router(loans.router)
     app.include_router(ai_setup.router)
+    app.include_router(phone.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(
@@ -182,6 +184,11 @@ def main():
     import uvicorn
 
     assert config.HOST == "127.0.0.1", "Refusing to run on anything but localhost"
+    from pfos.services import phone_sync
+
+    phone_sync.SERVE_ALLOWED = True  # only the real app opens the phone listener, and only if you turned it on
+    if phone_sync.start() == "running":
+        print(f"Phone sync is on: paired phones on this Wi-Fi can fetch their locked copy (port {phone_sync.port()}).")
     uvicorn.run(create_app(), host=config.HOST, port=config.PORT, log_level="warning")
 
 

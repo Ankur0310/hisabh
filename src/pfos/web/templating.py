@@ -68,7 +68,12 @@ TABS: dict[str, list[tuple[str, str]]] = {
     "/people": [("People", "/people")],
     "/plan": [("My plan", "/plan"), ("Budgets", "/budgets"), ("Goals", "/goals")],
     "/reports": [("Reports", "/reports"), ("Money story", "/insights")],
-    "/settings": [("Settings", "/settings"), ("Rules", "/settings/rules"), ("Categories", "/settings/categories")],
+    "/settings": [
+        ("Settings", "/settings"),
+        ("Rules", "/settings/rules"),
+        ("Categories", "/settings/categories"),
+        ("Phone", "/settings/phone"),
+    ],
 }
 
 
