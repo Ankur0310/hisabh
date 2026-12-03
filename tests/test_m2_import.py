@@ -6,7 +6,6 @@ import json
 from datetime import date
 
 import openpyxl
-import pikepdf
 import pytest
 from sqlalchemy import select
 
@@ -19,6 +18,17 @@ from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
 from pfos.services import vault
 from pfos.tagging.builtin_rules import classify, owner_aliases
+
+try:
+    import pikepdf
+except ImportError:  # the phone build has no PDF unlocking
+    pikepdf = None
+try:
+    import msoffcrypto
+except ImportError:
+    msoffcrypto = None
+needs_pikepdf = pytest.mark.skipif(pikepdf is None, reason="no PDF unlocking in this build (the phone)")
+needs_msoffcrypto = pytest.mark.skipif(msoffcrypto is None, reason="no Excel unlocking in this build (the phone)")
 
 HEADER = "Txn Date,Value Date,Description,Ref No./Cheque No.,Debit,Credit,Balance\n"
 
@@ -102,6 +112,7 @@ def test_xlsx_parse():
     assert st.ok and len(st.rows) == 5 and st.opening_paise == 1000_00
 
 
+@needs_msoffcrypto
 def test_password_protected_xlsx():
     data = _xlsx(SEP, "secret")
     with pytest.raises(F.PasswordRequired):
@@ -120,6 +131,7 @@ def _locked_pdf(password):
     return b.getvalue()
 
 
+@needs_pikepdf
 def test_password_protected_pdf():
     data = _locked_pdf("pw1")
     with pytest.raises(F.PasswordRequired):
@@ -263,6 +275,7 @@ def test_failed_validation_blocks_commit_unless_forced(setup):
     assert "Imported" in r.text
 
 
+@needs_pikepdf
 def test_password_flow_and_remembered_password_reused(setup):
     c, ids = setup
     kotak = ids["Kotak savings"]
@@ -332,6 +345,7 @@ def test_restart_requires_pin_again(setup):
     assert c.get("/", follow_redirects=False).headers["location"] == "/login"
 
 
+@needs_pikepdf
 def test_change_pin_keeps_saved_passwords(setup):
     c, ids = setup
     kotak = ids["Kotak savings"]
@@ -357,3 +371,24 @@ def test_start_fresh(setup):
     with session_scope() as s:
         assert s.scalar(select(Transaction)) is None and s.scalar(select(ImportBatch)) is None
         assert len(acct_svc.list_accounts(s)) == 13
+
+
+def test_without_unlocking_a_locked_pdf_says_unlock_it_first(monkeypatch):
+    """The phone build has no pikepdf: an unlocked PDF opens; a locked one gets a message to unlock it first."""
+    from reportlab.lib.pdfencrypt import StandardEncryption
+    from reportlab.pdfgen import canvas
+
+    monkeypatch.setattr(F, "pikepdf", None)
+
+    def pdf(encrypt=None):
+        b = io.BytesIO()
+        c = canvas.Canvas(b, encrypt=encrypt)
+        c.drawString(72, 720, "Invented statement")
+        c.save()
+        return b.getvalue()
+
+    assert F.open_file("a.pdf", pdf()).kind == "pdf"
+    restricted = pdf(StandardEncryption("", ownerPassword="owner", canPrint=0))  # restrictions only, no password
+    assert F.open_file("b.pdf", restricted).was_encrypted
+    with pytest.raises(F.CantUnlockHere, match="unlocked copy"):
+        F.open_file("c.pdf", pdf(StandardEncryption("pw1", ownerPassword="pw1")))

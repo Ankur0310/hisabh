@@ -3,7 +3,10 @@
 import io
 from dataclasses import dataclass
 
-import pikepdf
+try:
+    import pikepdf
+except ImportError:  # the phone app: no PDF unlocking there (pikepdf has no Android build)
+    pikepdf = None  # type: ignore[assignment]
 
 PDF, XLSX, XLS, CSV, HTML, UNKNOWN = "pdf", "xlsx", "xls", "csv", "html", "unknown"
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -15,6 +18,16 @@ class PasswordRequired(Exception):
 
 class WrongPassword(Exception):
     pass
+
+
+class CantUnlockHere(Exception):
+    """A password-protected file on a device that can't unlock files (the phone app)."""
+
+    def __str__(self) -> str:
+        return (
+            "it is password-protected, and this device can't unlock files. Save an unlocked copy first "
+            "(open it, then Print > Save as PDF), or import it on the laptop."
+        )
 
 
 @dataclass
@@ -40,7 +53,24 @@ def sniff(name: str, data: bytes) -> str:
     return UNKNOWN
 
 
+def _pdf_without_pikepdf(data: bytes) -> "OpenedFile":
+    """No pikepdf: a PDF with no password opens as it is; one marked encrypted opens only if it has no user
+    password (restrictions only), which the PDF reader handles itself; otherwise the person unlocks it first."""
+    if b"/Encrypt" not in data:
+        return OpenedFile(PDF, data, False)
+    try:
+        from pdfminer.pdfdocument import PDFDocument
+        from pdfminer.pdfparser import PDFParser
+
+        PDFDocument(PDFParser(io.BytesIO(data)), password="")
+        return OpenedFile(PDF, data, True)
+    except Exception:
+        raise CantUnlockHere() from None
+
+
 def _pdf(data: bytes, password):
+    if pikepdf is None:
+        return _pdf_without_pikepdf(data)
     try:
         with pikepdf.open(io.BytesIO(data)) as pdf:
             encrypted = pdf.is_encrypted
@@ -63,7 +93,10 @@ def _pdf(data: bytes, password):
 
 
 def _office(data: bytes, password):
-    import msoffcrypto
+    try:
+        import msoffcrypto
+    except ImportError:  # the phone app: an old .xls opens as it is; a protected one can't be unlocked here
+        return OpenedFile(XLS, data, False)
 
     try:
         office = msoffcrypto.OfficeFile(io.BytesIO(data))

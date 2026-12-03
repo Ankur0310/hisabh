@@ -18,6 +18,12 @@ def test_remote_client_rejected():
         return {"ok": True}
 
     app.add_middleware(LocalOnlyMiddleware)
+    import inspect
+
+    import pytest
+
+    if "client" not in inspect.signature(TestClient.__init__).parameters:  # the phone's older Starlette
+        pytest.skip("this Starlette's test client can't pretend to be another computer")
     remote = TestClient(app, client=("192.168.1.20", 5000))
     assert remote.get("/x").status_code == 403
     local = TestClient(app, client=("127.0.0.1", 5000))

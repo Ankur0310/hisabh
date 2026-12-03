@@ -26,6 +26,20 @@ jobs:
       - name: Tests
         run: uv run pytest --cov --cov-report=term-missing:skip-covered
 
+  phone-engine:
+    # The Android app runs this same Python engine with only phone-buildable packages
+    # (mobile/python/requirements-phone.txt): no rapidfuzz, pikepdf, msoffcrypto or pypdfium2.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the phone's package set
+        run: pip install -r mobile/python/requirements-phone.txt pytest hypothesis httpx reportlab
+      - name: Tests with the phone's packages
+        run: PYTHONPATH=src:. python -m pytest -q -p no:cacheprovider
+
   secrets:
     runs-on: ubuntu-latest
     steps:

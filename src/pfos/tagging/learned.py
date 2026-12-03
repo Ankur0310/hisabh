@@ -36,7 +36,7 @@ def _core(key: str) -> str:
 
 
 def similar_key(key: str, other: str) -> bool:
-    from rapidfuzz import fuzz
+    from pfos.compat_fuzz import fuzz
 
     a, b = _core(key), _core(other)
     return key != other and min(len(a), len(b)) >= FUZZY_LEN and fuzz.ratio(a, b, score_cutoff=FUZZY_MIN) >= FUZZY_MIN
@@ -51,7 +51,7 @@ class RuleMap(dict):
         self.series: dict[tuple[str, str], list[RecurringItem]] = {}
 
     def similar(self, key: str, direction: str) -> Rule | None:
-        from rapidfuzz import fuzz, process
+        from pfos.compat_fuzz import fuzz, process
 
         if len(key) < FUZZY_LEN:
             return None

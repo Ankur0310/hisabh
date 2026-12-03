@@ -1,0 +1,16 @@
+# The hisabh engine inside the Android app (Chaquopy). Only plain-Python packages, or ones Chaquopy builds for
+# Android (cryptography, pillow, greenlet). Not here, on purpose: rapidfuzz (pfos.compat_fuzz falls back to
+# difflib), pikepdf and msoffcrypto-tool (no unlocking on the phone), pypdfium2 (pdfplumber 0.9 doesn't need it),
+# and the local AI. Checked by running the whole test suite with exactly this set (see mobile/README.md).
+fastapi==0.115.6
+pydantic==1.10.21
+uvicorn==0.32.1
+jinja2>=3.1
+sqlalchemy>=2.0,<2.1
+alembic>=1.13
+python-multipart>=0.0.9
+itsdangerous>=2.1
+pdfplumber==0.9.0
+openpyxl>=3.1
+xlrd>=2.0
+cryptography
