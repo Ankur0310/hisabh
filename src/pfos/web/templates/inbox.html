@@ -194,7 +194,7 @@
           {% endif %}{% endfor %}
           <label class="checkbox"><input type="radio" name="choice" value="other"> Something else:
             <select name="other" aria-label="Something else" onfocus="this.form.querySelector('[value=other]').checked=true"><option value="">Choose…</option>
-              {% for gname, opts in setas[sr.direction] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+              {% for gname, opts in setas[sr.direction] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l|icon }} {{ l }}</option>{% endfor %}</optgroup>{% endfor %}
             </select></label>
         </fieldset>
         <label class="checkbox"><input type="checkbox" name="remember" value="1" checked> Remember: future payments of about {{ sr.usual_paise|inr0 }} to {{ sr.name }} get the same answer (other amounts are still asked)</label>
@@ -251,14 +251,14 @@
         <input type="hidden" name="s_0" value="{{ c.value }}"><input type="hidden" name="src_0" value="{{ c.source }}"><input type="hidden" name="lbl_0" value="{{ c.label }}">
         {% if not c.must_choose %}
         <div class="guess">
-          <div><div class="muted small">Best guess{% if c.source == 'ai' %}, from the local AI{% elif c.source == 'rule' %}, from your rules{% endif %}</div><div>{{ c.label }}</div></div>
+          <div><div class="muted small">Best guess{% if c.source == 'ai' %}, from the local AI{% elif c.source == 'rule' %}, from your rules{% endif %}</div><div><span class="ico" aria-hidden="true">{{ c.label|icon }}</span>{{ c.label }}</div></div>
           <div><button type="submit" name="v_0" value="ok" class="primary" id="yes">Yes, {{ c.label }}</button></div>
         </div>
         {% endif %}
         <div class="answer-row">
           <label>{{ 'Or choose another' if not c.must_choose else 'Choose a category' }}
             <select name="c_0" id="cat-choice"><option value="">Choose…</option>
-              {% for gname, opts in setas[c.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</optgroup>{% endfor %}
+              {% for gname, opts in setas[c.dir] %}<optgroup label="{{ gname }}">{% for v, l in opts %}<option value="{{ v }}">{{ l|icon }} {{ l }}</option>{% endfor %}</optgroup>{% endfor %}
               <optgroup label="New">{% if c.dir == 'out' %}<option value="new|expense">+ New expense category…</option>{% else %}<option value="new|income">+ New income category…</option><option value="new|refund">+ New category (refund)…</option>{% endif %}</optgroup>
             </select>
           </label>

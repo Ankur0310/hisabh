@@ -14,7 +14,7 @@
       {% for item in [c] + children %}
       <tr class="{% if item.is_hidden %}hidden-row{% endif %}">
         <td class="{% if item.parent_id %}indent{% endif %}">
-          <form method="post" action="/settings/categories/{{ item.id }}/rename" class="inline tight">
+          <form method="post" action="/settings/categories/{{ item.id }}/rename" class="inline tight"><span class="ico" aria-hidden="true">{{ item.name|icon }}</span>
             <input name="name" value="{{ item.name }}" aria-label="Name"><button class="link" type="submit">Rename</button>
           </form></td>
         <td class="muted small">{{ used.get(item.id, 0) }} txns{% if item.is_default %} · default{% endif %}</td>

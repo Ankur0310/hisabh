@@ -280,3 +280,28 @@ async def save_rates(request: Request):
             bad.append(c)
     msg = f"Check the rate for {', '.join(bad)}." if bad else "Exchange rates saved. They apply to totals from now on."
     return RedirectResponse("/settings?" + ("error=" if bad else "msg=") + msg.replace(" ", "+"), status_code=303)
+
+
+@router.get("/more")
+def more_page(request: Request):
+    """The rest of the menu, for phone screens (the bottom bar shows Today, Inbox, Money and People)."""
+    from pfos import config
+
+    items = [
+        ("📈", "Investments", "/investments", "Platforms, holdings, month by month"),
+        ("🎯", "Plan", "/plan", "Budgets, goals and your long-term path"),
+        ("📊", "Reports", "/reports", "By category, by year, net worth"),
+        ("📖", "Money story", "/insights", "Net worth, where the money goes, highlights"),
+        ("📄", "Import statements", "/import", "Add this month's PDFs"),
+        (
+            "🔄",
+            "Phone and sync",
+            "/settings/phone",
+            "Sync with your laptop" if config.DEVICE == "phone" else "Your phone app",
+        ),
+        ("⚙️", "Settings", "/settings", "Profile, rules, categories, PIN"),
+    ]
+    if config.DEVICE != "phone":
+        items.insert(5, ("🤖", "Local AI", "/ai", "The AI on this laptop, and what it knows"))
+    items.append(("💬", "Feedback", "/feedback", "Tell us what to improve"))
+    return templates.TemplateResponse(request, "more.html", {"active": "/more", "items": items})

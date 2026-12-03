@@ -49,7 +49,7 @@
     {% if kept > 0 %}<span class="kept" style="flex: {{ kept }} 0 0" title="Kept: {{ kept|inr0 }}"></span>{% endif %}
   </div>
   <div class="legend">
-    {% for name, v in d.spend %}<div><span class="k"><span class="swatch {{ colours[loop.index0] if loop.index0 < 5 and name != 'Everything else' else 'c-other' }}"></span>{{ name }}</span><span class="amt">{{ v|inr0 }}</span></div>{% endfor %}
+    {% for name, v in d.spend %}<div><span class="k"><span class="swatch {{ colours[loop.index0] if loop.index0 < 5 and name != 'Everything else' else 'c-other' }}"></span><span class="ico" aria-hidden="true">{{ name|icon }}</span>{{ name }}</span><span class="amt">{{ v|inr0 }}</span></div>{% endfor %}
     {% if d.invested %}<div><span class="k"><span class="swatch c-in"></span>Invested</span><span class="amt">{{ d.invested|inr0 }}</span></div>{% endif %}
     {% if d.repaid %}<div><span class="k"><span class="swatch c-loan"></span>Loan repaid</span><span class="amt">{{ d.repaid|inr0 }}</span></div>{% endif %}
     <div><span class="k"><span class="swatch kept" style="background: var(--accent-soft)"></span>{{ 'Kept' if kept >= 0 else 'Spent more than came in' }}</span><span class="amt">{{ kept|inr0 }}</span></div>

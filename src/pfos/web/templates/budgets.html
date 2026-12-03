@@ -15,7 +15,7 @@
   {% if prog.rows %}
   {% for r in prog.rows %}
   <div class="budget-row {{ r.level }}">
-    <div class="row-between"><strong>{{ r.name }}</strong>
+    <div class="row-between"><strong><span class="ico" aria-hidden="true">{{ r.name|icon if r.name != 'Overall' else '📊' }}</span>{{ r.name }}</strong>
       <span class="small"><span class="num">{{ r.spent|inr }}</span> of {{ r.budget.amount_paise|inr(decimals=False) }} · {% if r.left >= 0 %}{{ r.left|inr }} left{% else %}<span class="neg">{{ (-r.left)|inr }} over</span>{% endif %}</span></div>
     <div class="progress"><span style="width: {{ [100, (r.pct*100)|round]|min }}%"></span></div>
   </div>

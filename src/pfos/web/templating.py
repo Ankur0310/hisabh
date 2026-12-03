@@ -90,6 +90,10 @@ def section_of(active: str | None) -> str:
     return best
 
 
+from pfos.web.icons import category_icon  # noqa: E402
+
+templates.env.filters["icon"] = category_icon
+templates.env.globals["DEVICE"] = config.DEVICE
 templates.env.globals["NAV"] = NAV
 templates.env.globals["REPO"] = config.REPO
 templates.env.globals["FOOT"] = FOOT

@@ -28,7 +28,7 @@
   <table class="table compact">
     <thead><tr><th>Category</th><th class="num">{{ sel.strftime('%b %Y') }}</th><th class="num">Previous month</th><th class="num">Change</th></tr></thead>
     {% for r in rep.rows %}
-    <tr><td><a href="/reports?view=category&cat={{ r.cid }}">{{ r.name }}</a> <span class="muted small">{{ r.kind }}</span></td><td class="num">{{ r.now|inr }}</td><td class="num muted">{{ r.before|inr }}</td>
+    <tr><td><span class="ico" aria-hidden="true">{{ r.name|icon }}</span><a href="/reports?view=category&cat={{ r.cid }}">{{ r.name }}</a> <span class="muted small">{{ r.kind }}</span></td><td class="num">{{ r.now|inr }}</td><td class="num muted">{{ r.before|inr }}</td>
       <td class="num small {% if r.kind == 'expense' %}{{ 'delta-up' if r.now > r.before else 'delta-down' }}{% endif %}">{% if r.now != r.before %}{{ '+' if r.now > r.before }}{{ (r.now - r.before)|inr(decimals=False) }}{% endif %}</td></tr>
     {% endfor %}
   </table>

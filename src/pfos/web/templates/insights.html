@@ -38,7 +38,7 @@
 <section class="card">
   <h2>Where the money goes</h2><p class="muted small">Spending by category, 12 months · total {{ d.where_total|inr(decimals=False) }}</p>
   <div class="chart-box" style="height: {{ 60 + 34 * d.where|length }}px"><canvas id="c-where" aria-label="Spending by category"></canvas></div>
-  <details class="small"><summary>Show as table</summary><table class="table compact">{% for k, v in d.where %}<tr><td>{{ k }}</td><td class="num">{{ v|inr(decimals=False) }}</td></tr>{% endfor %}</table></details>
+  <details class="small"><summary>Show as table</summary><table class="table compact">{% for k, v in d.where %}<tr><td><span class="ico" aria-hidden="true">{{ k|icon }}</span>{{ k }}</td><td class="num">{{ v|inr(decimals=False) }}</td></tr>{% endfor %}</table></details>
 </section>
 <section class="card">
   <h2>What you've built</h2><p class="muted small">Invested amount by platform · total {{ d.built_total|inr(decimals=False) }}</p>

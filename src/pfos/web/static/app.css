@@ -485,3 +485,34 @@ details.numbers table { margin-top: 8px; }
 .code-tag { color: var(--muted); font-family: var(--mono); font-size: .78rem; margin-left: 4px; }
 .clip-cell { max-width: 0; width: 42%; } .clip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cols .plan-bucket-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.ico { display: inline-block; width: 1.5em; text-align: center; margin-right: 2px; font-style: normal; line-height: 1; }
+
+/* Phone screens: a slim top bar and a bottom tab bar (Today, Inbox, Money, People, More), like a phone app */
+.bottom-nav { display: none; }
+@media (max-width: 700px) {
+  .sidebar { padding: 10px 16px; position: sticky; top: 0; z-index: 20; }
+  .sidebar .menu { display: none; }
+  .brand { padding: 0; font-size: 1.5rem; }
+  .content { padding: 16px 14px 96px; }
+  .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: var(--surface); border-top: 1px solid var(--line); padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px); }
+  .bottom-nav a { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; min-height: 54px;
+    border-radius: 12px; color: var(--muted); text-decoration: none; font-size: .78rem; }
+  .bottom-nav a svg { width: 24px; height: 24px; }
+  .bottom-nav a.on { color: var(--accent-strong); background: var(--accent-soft); font-weight: 600; }
+  .bottom-nav .count { position: absolute; top: 2px; right: 18%; background: var(--need); color: #1B1F2A; border-radius: 999px; padding: 0 6px; font-size: .72rem; font-weight: 700; }
+  .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; margin-bottom: 14px; }
+  .tabs a { flex: 0 0 auto; }
+  h1 { font-size: 1.7rem; }
+  .page-head { margin-bottom: 14px; }
+  .grid { grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .grid .card.stat { padding: 12px 14px; }
+  .stat .value, .hero-tiles .value { font-size: 1.25rem; }
+  .card { padding: 16px; border-radius: 14px; margin-bottom: 14px; }
+  .card.flush .table th:first-child, .card.flush .table td:first-child { padding-left: 16px; }
+}
+.more-row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; color: var(--text); text-decoration: none; border-top: 1px solid var(--line-soft); min-height: 60px; }
+.more-row:first-child { border-top: 0; }
+.more-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.more-row .sub { display: block; color: var(--muted); font-size: .85rem; }
+.more-ico { font-size: 1.4rem; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); display: inline-flex; align-items: center; justify-content: center; }

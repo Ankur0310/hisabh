@@ -196,6 +196,7 @@ class Line:
     amount_paise: int  # + money into this account (a card payment), - money out (a purchase)
     balance_paise: int  # natural balance after this line
     interest_paise: int = 0  # the interest part of a loan payment (shown beside it)
+    category: bool = False  # goes_to is a category (gets its icon); not a person's name
 
 
 def _other_side(code: str, name: str) -> tuple[str, str]:
@@ -289,6 +290,7 @@ def account_lines(s: Session, code: str, limit: int = 300, offset: int = 0) -> l
         others = [o for o in e.postings if o.id != pid]
         main = max(others, key=lambda o: abs(o.amount_paise), default=None)
         words, kind = ("", "move") if main is None else _other_side(codes[main.account_id], names[main.account_id])
+        is_cat = kind == "cat"
         if kind in ("cat", "person"):
             kind = "in" if amt > 0 else "out"
         interest = sum(o.amount_paise for o in others if codes[o.account_id].startswith(LOAN_INTEREST))
@@ -303,5 +305,5 @@ def account_lines(s: Session, code: str, limit: int = 300, offset: int = 0) -> l
             text = sl.raw_text or text
             if sl.legacy_transaction_id is not None:
                 title = payees.get(sl.legacy_transaction_id) or ""
-        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, bal, interest))
+        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, bal, interest, is_cat))
     return list(reversed(lines))
