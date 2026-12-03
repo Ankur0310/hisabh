@@ -79,7 +79,7 @@
       {% for label, key in filters %}<a href="/money?acct={{ cur.code|urlencode }}{% if key %}&f={{ key }}{% endif %}"{% if f == key %} class="on" aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
     <div class="fit" style="--fit-top: {{ 470 if points|length > 2 else 300 }}px">
-      <table class="table compact">
+      <table class="table compact ph-list">
         <thead><tr><th>Date</th><th>What it was</th><th>Goes to</th><th class="num">Amount</th><th class="num ph-hide">Balance</th></tr></thead>
         <tbody>
         {% for x in lines %}

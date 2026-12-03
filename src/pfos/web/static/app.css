@@ -72,6 +72,7 @@ code, .mono { font-family: var(--mono); font-size: .8rem; }
 .menu-btn { width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
 .content { flex: 1 1 560px; min-width: 0; padding: 28px 40px 40px; max-width: 1640px; }
 @media (max-width: 900px) {
+  .shell { align-content: flex-start; }
   .sidebar { flex: 1 1 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 12px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); }
   .menu { flex-direction: row; flex-wrap: wrap; } .menu.foot { margin-top: 0; }
   .menu a, .menu-btn { min-height: 40px; padding: 8px 10px; }
@@ -546,3 +547,65 @@ button:active:not(:disabled), a.button:active, .button:active, .tabs a:active, .
 .kind-card:active { transform: scale(0.98); }
 .pick:active, .more-row:active { background-color: var(--surface-2); }
 @media (hover: hover) and (pointer: fine) { .kind-card:hover { transform: translateY(-1px); } }
+
+/* Phone: feel like an app, not a shrunk web page. One spacing rhythm (8 / 12 / 16 / 24),
+   full-width controls, lists instead of tables where people scan lines. */
+@media (max-width: 700px) {
+  .content { padding: 12px 16px 104px; }
+  .tabs:has(> a:only-child) { display: none; }
+  .tabs { margin: 0 -16px 16px; padding: 0 16px; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0; }
+  h2 { font-size: 1.12rem; }
+  .page-head { margin-bottom: 16px; gap: 6px; }
+  .page-head p { font-size: .95rem; line-height: 1.45; margin: 0; }
+  .page-head.row-between { flex-direction: column; align-items: stretch; gap: 12px; }
+  .page-head .row-gap { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
+  .page-head .row-gap > * { flex: 0 0 auto; }
+  .card { padding: 18px 16px; margin-bottom: 16px; }
+  .card.flush { padding: 0; }
+  .card.flush > .pad, .card.flush .pad { padding-left: 16px; padding-right: 16px; }
+  .stack { gap: 12px; }
+  .alert { margin-bottom: 16px; }
+  .lead { font-size: 1.7rem; line-height: 1.22; }
+  .lead.md { font-size: 1.45rem; }
+
+  /* Today: month on its own line, then search with Import beside it */
+  .today-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .today-head form.inline, .today-head label.checkbox { display: flex; width: 100%; align-items: center; gap: 10px; }
+  .today-head select { flex: 1; }
+  .today-head .row-gap { flex-wrap: nowrap; gap: 8px; }
+  .today-head .row-gap form { flex: 1; min-width: 0; }
+  .today-head input[type=search] { width: 100% !important; }
+
+  /* Inputs fill the width, at a size that does not make the phone zoom in */
+  input[type=text], input[type=search], input[type=number], input[type=date], input[type=password], select, textarea { max-width: 100%; font-size: 16px; }
+  .find input[type=search], .find select { flex: 1 1 100%; }
+  .find button { flex: 1 1 100%; }
+
+  /* Account lines as an app list: what it was and the amount on top, date and category below */
+  .ph-list thead { display: none; }
+  .ph-list, .ph-list tbody { display: block; }
+  .ph-list tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "title title amt" "date tag tag";
+    column-gap: 10px; row-gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+  .ph-list tr:last-child { border-bottom: 0; }
+  .ph-list td { display: block; padding: 0 !important; border: 0; }
+  .ph-list td:nth-child(1) { grid-area: date; color: var(--muted); font-size: .85rem; align-self: center; }
+  .ph-list td:nth-child(2) { grid-area: title; width: auto; max-width: none; }
+  .ph-list td:nth-child(3) { grid-area: tag; justify-self: start; align-self: center; }
+  .ph-list td:nth-child(4) { grid-area: amt; align-self: start; }
+  .ph-list td[colspan] { grid-column: 1 / -1; grid-row: 1; }
+  .ph-list .tag { font-size: .8rem; }
+}
+@media (max-width: 700px) {
+  .ph-list td.ph-hide { display: none; }
+  .ph-list .clip { -webkit-line-clamp: 1; font-size: .78rem; }
+}
+@media (max-width: 700px) {
+  .answer-row { flex-direction: column; align-items: stretch; }
+  .answer-row label, .answer-row select { width: 100%; min-width: 0; }
+  label > select { min-width: 0; }
+}
+@media (max-width: 700px) {
+  .filter-pills { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .filter-pills a { flex: 0 0 auto; }
+}

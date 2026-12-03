@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Rules & AI · {{ APP_NAME }}{% endblock %}
 {% block content %}
-<header class="page-head"><p class="muted small"><a href="/settings">Settings</a></p><h1>Rules & local AI</h1>
+<header class="page-head"><p class="muted small ph-hide"><a href="/settings">Settings</a></p><h1>Rules & local AI</h1>
   <p class="muted">A rule sends every line from one payee to the same category. Rules come from your answers (“Remember for this payee”), or you can add one here. They never change what you set yourself.</p></header>
 {% if msg %}<div class="alert ok">{{ msg }}</div>{% endif %}
 <div class="cols wide">

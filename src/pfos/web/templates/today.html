@@ -2,7 +2,7 @@
 {% block title %}Today · {{ APP_NAME }}{% endblock %}
 {% set colours = ['c1', 'c2', 'c3', 'c4', 'c5'] %}
 {% block content %}
-<header class="row-between" style="margin-bottom: 20px">
+<header class="row-between today-head" style="margin-bottom: 20px">
   <form method="get" class="inline tight">
     <label class="checkbox"><span>Month</span>
       <select name="month" onchange="this.form.submit()">
