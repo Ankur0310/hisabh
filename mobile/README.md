@@ -47,6 +47,13 @@ gh secret set HISABH_KEYSTORE_PASSWORD < private/phone-signing/HISABH_KEYSTORE_P
 Keep `private/phone-signing/` safe and out of git (it is git-ignored). Without the secrets the build still works,
 but debug-signed: to update you uninstall the old app first and pair again.
 
+## Updating the app
+
+In the app: More > Phone and sync > App updates > **Check for updates**, then **Update now**. It downloads the
+newest hisabh.apk from the phone-latest release and opens Android's installer; tap Update there. Your data,
+PIN and pairing stay. The first time, Android asks you to allow updates from hisabh. This works only when
+every build is signed with the same key (the two secrets above); the app says so if a build wasn't.
+
 ## Building it yourself
 
 Needs Node 24, Java 21 and the Android SDK:

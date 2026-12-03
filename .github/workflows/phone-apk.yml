@@ -71,6 +71,12 @@ jobs:
             ./gradlew --no-daemon assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../hisabh.apk
           fi
+      - name: Version file, for "Check for updates" inside the app
+        run: |
+          printf '{"code": %s, "name": "0.1.%s", "built": "%s", "commit": "%s", "signed": %s}\n' \
+            "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "$(date -u +%Y-%m-%d)" "${GITHUB_SHA::7}" \
+            "$([ "${SIGNED:-}" = "1" ] && echo true || echo false)" > version.json
+          cat version.json
       - uses: actions/upload-artifact@v6
         with:
           name: hisabh-apk
@@ -82,4 +88,4 @@ jobs:
           gh release view phone-latest >/dev/null 2>&1 || gh release create phone-latest --prerelease \
             --title "hisabh phone app" \
             --notes "Open this page on your Android phone and download hisabh.apk. Then on the laptop: Settings > Phone > Pair a phone."
-          gh release upload phone-latest hisabh.apk --clobber
+          gh release upload phone-latest hisabh.apk version.json --clobber

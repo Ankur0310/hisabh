@@ -27,11 +27,14 @@ def _common() -> dict:
             recent = engine.recent(s, 5)
     except Exception:  # an old database without the sync tables yet
         recent = []
-    return {"device": config.DEVICE, "peer": client.peer(), "recent": recent}
+    from pfos.services import app_update
+
+    version = app_update.current() if config.DEVICE == "phone" else None
+    return {"device": config.DEVICE, "peer": client.peer(), "recent": recent, "version": version}
 
 
 @router.get("/settings/phone")
-def phone_page(request: Request, msg: str = "", err: str = ""):
+def phone_page(request: Request, msg: str = "", err: str = "", update: str = ""):
     return templates.TemplateResponse(
         request,
         "phone.html",
@@ -40,6 +43,7 @@ def phone_page(request: Request, msg: str = "", err: str = ""):
             "active": "/settings/phone",
             "msg": msg,
             "err": err,
+            "update": update,
             "on": phone_sync.is_on(),
             "running": phone_sync.running(),
             "allowed": phone_sync.SERVE_ALLOWED,
@@ -133,4 +137,31 @@ def sync_now():
         msg += (
             f" {over} item{'s were' if over != 1 else ' was'} changed on both; the newer change was kept (see below)."
         )
+    return _back(msg)
+
+
+# ---------------------------------------------------------------- on the phone: update the app from inside it
+
+
+@router.post("/settings/phone/update/check")
+def update_check():
+    from pfos.services import app_update
+
+    try:
+        r = app_update.check()
+    except app_update.UpdateError as e:
+        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+    if not r["newer"]:
+        return _back(f"You have the newest version ({r['current']['name']}).")
+    return RedirectResponse(f"/settings/phone?update={quote(str(r['latest'].get('name', '')))}#update", status_code=303)
+
+
+@router.post("/settings/phone/update/install")
+def update_install():
+    from pfos.services import app_update
+
+    try:
+        msg = app_update.install()
+    except app_update.UpdateError as e:
+        return RedirectResponse("/settings/phone?err=" + quote(str(e)) + "#update", status_code=303)
     return _back(msg)

@@ -42,5 +42,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- only to scan the pairing QR code on the laptop -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- "Update now": hand a newer hisabh.apk to Android's installer (you confirm it there) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

@@ -38,7 +38,20 @@
   {% endif %}
 </section>
 </div>
-<div>{{ recent_syncs() }}</div>
+<div>
+<section class="card stack" id="update" style="gap: 10px">
+  <h2 style="margin: 0">App updates</h2>
+  <p style="margin: 0">{% if version %}This is hisabh {{ version.name }}.{% else %}Updates are checked from inside the phone app.{% endif %}</p>
+  {% if update %}
+    <p style="margin: 0"><strong>hisabh {{ update }} is ready.</strong> It installs over this one: your data, PIN and pairing stay.</p>
+    <form method="post" action="/settings/phone/update/install" onsubmit="this.querySelector('button').textContent='Downloading…'; this.querySelector('button').disabled=true;"><button type="submit" class="primary">Update now</button></form>
+  {% else %}
+    <form method="post" action="/settings/phone/update/check"><button type="submit">Check for updates</button></form>
+  {% endif %}
+  <p class="muted small" style="margin: 0">Downloads the newest app from GitHub and opens Android's installer; you tap Update there. The first time, Android asks you to allow updates from hisabh.</p>
+</section>
+{{ recent_syncs() }}
+</div>
 </div>
 {% else %}
 <div class="cols wide">
