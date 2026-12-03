@@ -3,9 +3,10 @@
 import logging
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -17,6 +18,7 @@ from pfos.services import vault
 from pfos.web.routes import (
     accounts,
     ai_setup,
+    api,
     auth,
     categories,
     feedback,
@@ -30,12 +32,13 @@ from pfos.web.routes import (
     phone,
     planning,
     review,
+    spa,
     train,
     transactions,
     welcome,
 )
 
-PUBLIC_PATHS = ("/setup", "/login", "/static")
+PUBLIC_PATHS = ("/setup", "/login", "/static", "/app/assets")
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
@@ -51,7 +54,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
             if not sess.get("auth") or idle > config.SESSION_IDLE_MINUTES * 60 or not vault.is_unlocked():
                 sess.clear()
                 vault.lock()
-                return RedirectResponse("/login", status_code=303)
+                if path.startswith("/api/"):  # the React screens show their own lock
+                    return JSONResponse({"detail": "locked"}, status_code=401)
+                return RedirectResponse("/login" if path == "/" else "/login?next=" + quote(path), status_code=303)
             sess["last_seen"] = time.time()
             if request.method == "GET" and not path.endswith(QUIET_PATHS):
                 await run_in_threadpool(_ledger_fresh)
@@ -166,6 +171,8 @@ def create_app() -> FastAPI:
     app.include_router(loans.router)
     app.include_router(ai_setup.router)
     app.include_router(phone.router)
+    app.include_router(api.router)
+    app.include_router(spa.router)
     # Order: last added runs first → LocalOnly, Session, Auth
     app.add_middleware(AuthMiddleware)
     app.add_middleware(

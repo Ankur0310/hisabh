@@ -47,15 +47,22 @@ def setup_submit(request: Request, name: str = Form(...), pin: str = Form(...), 
     return RedirectResponse("/welcome/tour", status_code=303)
 
 
+def _safe_next(path: str) -> str:
+    """Only a page of this app (no other site) to go back to after the PIN."""
+    return path if path.startswith("/") and not path.startswith("//") and "\\" not in path else "/"
+
+
 @router.get("/login")
-def login_page(request: Request):
+def login_page(request: Request, next: str = "/"):
     if not security.is_setup_done():
         return RedirectResponse("/setup", status_code=303)
-    return templates.TemplateResponse(request, "login.html", {"error": None, "wait": security.lockout.seconds_left()})
+    return templates.TemplateResponse(
+        request, "login.html", {"error": None, "wait": security.lockout.seconds_left(), "next": _safe_next(next)}
+    )
 
 
 @router.post("/login")
-def login_submit(request: Request, pin: str = Form(...)):
+def login_submit(request: Request, pin: str = Form(...), next: str = Form("/")):
     wait = security.lockout.seconds_left()
     if wait:
         return templates.TemplateResponse(
@@ -80,7 +87,7 @@ def login_submit(request: Request, pin: str = Form(...)):
                 status_code=409,
             )
         _login(request)
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse(_safe_next(next), status_code=303)
     security.lockout.record_failure()
     return templates.TemplateResponse(
         request, "login.html", {"error": "Wrong PIN.", "wait": security.lockout.seconds_left()}, status_code=401

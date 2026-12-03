@@ -41,3 +41,7 @@ build/
 # ---- Local tool output (may contain private terms) ----
 graphify-out/
 src/pfos/_merchants/
+
+# ---- New screens (frontend/) ----
+frontend/node_modules/
+src/pfos/web/spa/

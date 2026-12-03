@@ -4,6 +4,7 @@
 <h1>Unlock</h1>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 <form method="post" action="/login" class="stack">
+  <input type="hidden" name="next" value="{{ next or '/' }}">
   <label>PIN <input name="pin" type="password" required autofocus autocomplete="current-password"></label>
   <button type="submit" class="primary" {% if wait %}disabled{% endif %}>Unlock</button>
 </form>

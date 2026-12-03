@@ -5,7 +5,7 @@ name: Phone app (APK)
 on:
   push:
     branches: [main]
-    paths: ["mobile/**", "src/**", "merchants/**", ".github/workflows/phone-apk.yml"]
+    paths: ["mobile/**", "src/**", "frontend/**", "merchants/**", ".github/workflows/phone-apk.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,13 +27,18 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: |
+            mobile/package-lock.json
+            frontend/package-lock.json
       - uses: actions/setup-python@v6  # Chaquopy's build installs the engine's packages with a matching Python
         with:
           python-version: "3.12"
       - name: Put the merchant list inside the engine (it reads pfos/_merchants when packaged)
         working-directory: .
         run: rm -rf src/pfos/_merchants && cp -r merchants src/pfos/_merchants
+      - name: Build the new screens into the engine (served at /app)
+        working-directory: frontend
+        run: npm ci && npm run build
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
