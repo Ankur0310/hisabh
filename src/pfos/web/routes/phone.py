@@ -34,7 +34,7 @@ def _common() -> dict:
 
 
 @router.get("/settings/phone")
-def phone_page(request: Request, msg: str = "", err: str = "", update: str = ""):
+def phone_page(request: Request, msg: str = "", err: str = "", update: str = "", first: int = 0):
     return templates.TemplateResponse(
         request,
         "phone.html",
@@ -44,6 +44,7 @@ def phone_page(request: Request, msg: str = "", err: str = "", update: str = "")
             "msg": msg,
             "err": err,
             "update": update,
+            "first": first,
             "on": phone_sync.is_on(),
             "running": phone_sync.running(),
             "allowed": phone_sync.SERVE_ALLOWED,

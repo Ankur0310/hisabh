@@ -30,11 +30,23 @@
     <p class="muted small" style="margin: 0">Changes go both ways: statements you imported and answers you gave on either device. If the same thing was changed on both, the newer change wins and is listed under Recent syncs.</p>
     <form method="post" action="/settings/phone/peer/forget" onsubmit="return confirm('Stop syncing with this laptop? Your data here stays.');"><button type="submit" class="link small">Forget this laptop</button></form>
   {% else %}
-    <p style="margin: 0">On the laptop: Settings → Phone → Turn on → Pair a phone. Then open “Can't scan? Copy the pairing text”, copy it to this phone, and paste it here.</p>
-    <form method="post" action="/settings/phone/peer" class="stack" style="gap: 8px">
-      <textarea name="text" rows="5" required placeholder='{"v":1,"app":"hisabh",…}' style="font-family: var(--mono); font-size: .8rem"></textarea>
+    {% if first %}<p style="margin: 0; font-size: 1.1rem"><strong>Welcome! Let's bring your money here from your laptop.</strong></p>{% endif %}
+    <ol class="small" style="margin: 0; padding-left: 1.2em; line-height: 1.6">
+      <li>On the laptop, open hisabh: Settings → Phone → <strong>Turn on</strong> → <strong>Pair a phone</strong>.</li>
+      <li>Tap <strong>Scan the QR code</strong> below and point the phone at the laptop's screen. (No camera button? Point Google Lens at the QR code, copy the text it shows, and paste it below.)</li>
+      <li>Keep the phone on the same Wi-Fi as the laptop.</li>
+    </ol>
+    <p class="muted small" style="margin: 0">The code holds the key to your data: don't send it by WhatsApp or email.</p>
+    <div id="scan-box" hidden class="stack" style="gap: 8px">
+      <button type="button" class="primary" id="scan-btn">📷 Scan the QR code</button>
+      <video id="scan-video" playsinline muted style="display: none; width: 100%; max-height: 50vh; border-radius: 12px; background: #000"></video>
+      <p class="small muted" id="scan-msg" style="margin: 0"></p>
+    </div>
+    <form method="post" action="/settings/phone/peer" class="stack" style="gap: 8px" id="pair-form">
+      <textarea name="text" id="pair-text" rows="5" required placeholder='{"v":1,"app":"hisabh",…}' style="font-family: var(--mono); font-size: .8rem"></textarea>
       <div><button type="submit" class="primary">Pair and sync</button></div>
     </form>
+    {% if first %}<p class="muted small" style="margin: 0">No laptop yet? <a href="/import">Start fresh on this phone instead</a> and import statements here (PDFs that aren't password-protected).</p>{% endif %}
   {% endif %}
 </section>
 </div>
@@ -104,5 +116,34 @@
 </section>
 </div>
 </div>
+{% endif %}
+{% if device == 'phone' and not peer %}
+<script>
+(function () {
+  // The phone's own barcode reader (BarcodeDetector) through the camera; no library, nothing leaves the phone.
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  var box = document.getElementById('scan-box'), btn = document.getElementById('scan-btn'),
+      video = document.getElementById('scan-video'), msg = document.getElementById('scan-msg');
+  box.hidden = false;
+  btn.addEventListener('click', async function () {
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    } catch (e) { msg.textContent = 'The camera is not available. Allow camera access for hisabh, or use Google Lens.'; return; }
+    var detector = new BarcodeDetector({ formats: ['qr_code'] });
+    video.srcObject = stream; video.style.display = 'block'; await video.play();
+    btn.disabled = true; msg.textContent = 'Point at the QR code on the laptop…';
+    var stop = function () { stream.getTracks().forEach(function (t) { t.stop(); }); video.style.display = 'none'; btn.disabled = false; };
+    (async function look() {
+      try {
+        var codes = await detector.detect(video);
+        var hit = codes.map(function (c) { return c.rawValue; }).find(function (v) { return v.indexOf('"app":"hisabh"') !== -1; });
+        if (hit) { stop(); msg.textContent = 'Found it. Pairing…'; document.getElementById('pair-text').value = hit; document.getElementById('pair-form').submit(); return; }
+      } catch (e) { /* frame not ready yet */ }
+      if (video.style.display !== 'none') requestAnimationFrame(look);
+    })();
+  });
+})();
+</script>
 {% endif %}
 {% endblock %}

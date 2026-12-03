@@ -38,6 +38,11 @@ def setup_submit(request: Request, name: str = Form(...), pin: str = Form(...), 
     settings_store.set("owner_full_name", name)
     vault.unlock(pin)
     _login(request)
+    from pfos import config
+
+    if config.DEVICE == "phone":  # a phone starts by bringing your data from the laptop, not with the laptop's tour
+        onboarding.finish()
+        return RedirectResponse("/settings/phone?first=1", status_code=303)
     onboarding.reach("tour")
     return RedirectResponse("/welcome/tour", status_code=303)
 

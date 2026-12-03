@@ -66,3 +66,10 @@ def test_phone_page_on_a_phone_pairs_by_text(env, monkeypatch):
     monkeypatch.setattr(client, "_post", lambda *a, **k: (_ for _ in ()).throw(OSError("no laptop")))
     r = c.post("/settings/phone/peer", data={"text": ok}, follow_redirects=True).text
     assert "answer" in r and "Paired with the laptop at 10.0.0.9" in r
+
+
+def test_a_phone_starts_by_pairing_not_with_the_tour(client, monkeypatch):
+    monkeypatch.setattr(config, "DEVICE", "phone")
+    r = client.post("/setup", data={"name": "Riya", "pin": "4321", "confirm": "4321"}, follow_redirects=True)
+    assert "bring your money here from your laptop" in r.text and "Start fresh on this phone instead" in r.text
+    assert "/welcome/tour" not in str(r.url)

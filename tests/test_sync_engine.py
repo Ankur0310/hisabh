@@ -126,3 +126,18 @@ def test_settings_sync_but_the_pin_stays(two):
     with two("phone") as s:
         assert s.get(Setting, "owner_name").value == "Riya"
         assert s.get(Setting, "pin_hash") is None
+
+
+def test_a_new_phone_takes_the_laptops_name_not_the_one_typed_at_setup(two):
+    from pfos.db.models import Setting
+
+    with two("laptop") as s:
+        s.add(Setting(key="owner_name", value="Riya Kapoor"))
+    with two("phone") as s:  # set up later, so its value is newer
+        s.add(Setting(key="owner_name", value="Riya"))
+    resp, _ = _sync(two)
+    assert not resp["report"]
+    with two("phone") as s:
+        assert s.get(Setting, "owner_name").value == "Riya Kapoor"
+    with two("laptop") as s:
+        assert s.get(Setting, "owner_name").value == "Riya Kapoor"

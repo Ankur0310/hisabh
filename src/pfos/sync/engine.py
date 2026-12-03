@@ -419,6 +419,8 @@ def merge(s: Session, req: dict[str, Any], me: str = "laptop", them: str = "phon
                 report.append({"what": _describe(tbl, d), "kept": them, "why": f"deleted on {me}, changed on {them}"})
                 continue
             theirs_at, mine_at = at or "", (cur or {}).get("at") or ""
+            if b is None and req.get("first"):  # a new phone joining: the laptop's version of everything
+                continue  # (the name typed while setting the phone up must not replace the laptop's)
             if theirs_at > mine_at:
                 w.put(tbl, uid, d, at)
                 seconds.append((tbl, uid, d))
