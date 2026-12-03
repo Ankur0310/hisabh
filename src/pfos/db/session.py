@@ -111,3 +111,8 @@ def session_scope():
         raise
     finally:
         s.close()
+
+
+from pfos.sync.engine import stamp_writes  # noqa: E402 - after the session events above
+
+event.listen(Session, "after_flush", stamp_writes)  # rows you add or change get a uid and a "changed at" time
