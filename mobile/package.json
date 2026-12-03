@@ -1,0 +1,19 @@
+{
+  "name": "hisabh-phone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "hisabh phone app: a read-only copy of your money, synced from your laptop over home Wi-Fi",
+  "license": "MIT",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.0.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/barcode-scanner": "4.0.0",
+    "@capacitor/core": "9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.0.0"
+  }
+}

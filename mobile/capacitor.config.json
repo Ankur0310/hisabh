@@ -1,0 +1,11 @@
+{
+  "appId": "in.hisabh.phone",
+  "appName": "hisabh",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
