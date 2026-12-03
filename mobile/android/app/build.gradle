@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'com.chaquo.python'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
@@ -16,6 +17,9 @@ android {
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as Integer)
         versionName "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += ["arm64-v8a", "x86_64"]  // phones, and the Android emulator on a PC
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -42,6 +46,24 @@ android {
             if (System.getenv("HISABH_KEYSTORE_FILE")) {
                 signingConfig signingConfigs.release
             }
+        }
+    }
+}
+
+
+// The hisabh engine, the same Python as on the laptop (../../src), with only phone-buildable packages.
+// No local AI and no unlocking of protected files on the phone. See mobile/README.md.
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pip {
+            install("-r", "${rootDir}/../python/requirements-phone.txt")
+        }
+        extractPackages("pfos")  // templates, styles, migrations and the merchant list are read from real folders
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("${rootDir}/../../src")
         }
     }
 }

@@ -6,6 +6,14 @@
     "allowMixedContent": false
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  },
+  "server": {
+    "allowNavigation": [
+      "127.0.0.1"
+    ],
+    "cleartext": true
   }
 }

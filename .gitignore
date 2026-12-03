@@ -40,3 +40,4 @@ build/
 
 # ---- Local tool output (may contain private terms) ----
 graphify-out/
+src/pfos/_merchants/

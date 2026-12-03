@@ -440,5 +440,23 @@
       else if (App.minimizeApp) App.minimizeApp();
     });
   }
-  render();
+  // In the Android app the full hisabh engine runs inside the app: wait for it, then open it. (In a browser, this
+  // file is the read-only viewer that syncs from the laptop, as before.)
+  if (native) {
+    app.innerHTML = '<section class="gate"><div class="brand">hisabh</div><p class="muted" id="boot">Starting…</p></section>';
+    const ENGINE = 'http://127.0.0.1:8765';
+    const t0 = Date.now();
+    (async function wait() {
+      try {
+        const r = await fetchWithTimeout(ENGINE + '/login', {}, 3000);
+        if (r.status < 500) { window.location.replace(ENGINE + '/'); return; }
+      } catch (e) { /* not up yet */ }
+      const s = Math.round((Date.now() - t0) / 1000);
+      const el = document.getElementById('boot');
+      if (el) el.textContent = s < 8 ? 'Starting…' : s < 40 ? 'Starting… the first start after installing takes up to a minute.' : 'Still starting. If this stays, close the app and open it again.';
+      setTimeout(wait, 700);
+    })();
+  } else {
+    render();
+  }
 })();

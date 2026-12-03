@@ -15,6 +15,11 @@ buildscript {
     }
 }
 
+// Python inside the app: the hisabh engine (Chaquopy, https://chaquo.com/chaquopy/)
+plugins {
+    id 'com.chaquo.python' version '17.2.0' apply false
+}
+
 apply from: "variables.gradle"
 
 allprojects {
