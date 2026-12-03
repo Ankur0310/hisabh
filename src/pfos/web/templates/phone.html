@@ -4,6 +4,43 @@
 <header class="page-head"><p class="muted small"><a href="/settings">Settings</a></p><h1>Phone</h1>
   <p class="muted">See your money on your Android phone without opening the laptop. The phone keeps a read-only copy and updates it whenever it is on the same Wi-Fi as this laptop. Nothing goes to the internet.</p></header>
 {% if msg %}<div class="alert ok" role="status">{{ msg }}</div>{% endif %}
+{% if err %}<div class="alert error" role="alert">{{ err }}</div>{% endif %}
+{% macro recent_syncs() %}
+<section class="card">
+  <h2>Recent syncs</h2>
+  {% if recent %}
+  {% for r in recent %}
+  <div style="padding: 8px 0; border-top: 1px solid var(--line-soft)">
+    <div class="small"><strong>{{ r.at.strftime('%d %b, %H:%M') if r.at.strftime is defined else r.at }}</strong> with the {{ r.peer }}: {{ r.got }} change{{ 's' if r.got != 1 }} came in{% if r.sent %}, {{ r.sent }} went out{% endif %}.</div>
+    {% if r.report %}<ul class="small" style="margin: 6px 0 0">{% for o in r.report %}<li>{{ o.what }}: kept the {{ o.kept }}'s version <span class="muted">({{ o.why }})</span></li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endfor %}
+  {% else %}<p class="muted">No sync yet.</p>{% endif %}
+  <p class="muted small" style="margin: 8px 0 0">When the same thing was changed on both devices, the newer change is kept and listed here.</p>
+</section>
+{% endmacro %}
+{% if device == 'phone' %}
+<div class="cols wide">
+<div>
+<section class="card stack" style="gap: 10px">
+  <h2 style="margin: 0">Sync with your laptop</h2>
+  {% if peer %}
+    <p style="margin: 0">Paired with the laptop at {{ peer.hosts|join(', ') }}. Keep both on the same Wi-Fi, with hisabh open on the laptop.</p>
+    <form method="post" action="/settings/phone/sync-now"><button type="submit" class="primary">Sync now</button></form>
+    <p class="muted small" style="margin: 0">Changes go both ways: statements you imported and answers you gave on either device. If the same thing was changed on both, the newer change wins and is listed under Recent syncs.</p>
+    <form method="post" action="/settings/phone/peer/forget" onsubmit="return confirm('Stop syncing with this laptop? Your data here stays.');"><button type="submit" class="link small">Forget this laptop</button></form>
+  {% else %}
+    <p style="margin: 0">On the laptop: Settings → Phone → Turn on → Pair a phone. Then open “Can't scan? Copy the pairing text”, copy it to this phone, and paste it here.</p>
+    <form method="post" action="/settings/phone/peer" class="stack" style="gap: 8px">
+      <textarea name="text" rows="5" required placeholder='{"v":1,"app":"hisabh",…}' style="font-family: var(--mono); font-size: .8rem"></textarea>
+      <div><button type="submit" class="primary">Pair and sync</button></div>
+    </form>
+  {% endif %}
+</section>
+</div>
+<div>{{ recent_syncs() }}</div>
+</div>
+{% else %}
 <div class="cols wide">
 <div>
 {% if qr %}
@@ -47,10 +84,12 @@
   {% endif %}
   <p class="muted small" style="margin: 0">When on, phones you paired can fetch one locked file over your Wi-Fi: a read-only copy, encrypted with a key only the phone has. They can't open pages or change anything here. The first time, your Mac may ask to allow incoming connections for Python: allow it.</p>
 </section>
+{{ recent_syncs() }}
 <section class="card stack" style="gap: 8px">
   <h2 style="margin: 0">Get the app</h2>
   <p class="small" style="margin: 0">On your Android phone, open <a href="https://github.com/Ankur0310/hisabh/releases/tag/phone-latest">github.com/Ankur0310/hisabh/releases</a> and download <strong>hisabh.apk</strong>. Android will ask to allow installing apps from your browser: allow it once.</p>
 </section>
 </div>
 </div>
+{% endif %}
 {% endblock %}

@@ -1,0 +1,68 @@
+"""Pairing and two-way sync through the real encrypted path (the Wi-Fi hop replaced by a direct call)."""
+
+import json
+
+from sqlalchemy import select
+from tests.test_m4_learning import env  # noqa: F401
+from tests.test_sync_engine import _seed_laptop, two  # noqa: F401
+
+from pfos import config
+from pfos.db import session as dbs
+from pfos.db.models import Transaction
+from pfos.services import phone_sync
+from pfos.sync import client
+
+
+def test_pair_sync_both_ways_and_report(two, tmp_path, monkeypatch):
+    with two("laptop") as s:
+        _seed_laptop(s)
+    with two("laptop"):
+        settings = phone_sync.pair("Test phone")
+    settings["hosts"] = ["10.0.0.9"]
+
+    def as_laptop(url, p, body, timeout):
+        assert url == f"http://10.0.0.9:{settings['port']}/hisabh/sync"
+        phone_dir = config.DATA_DIR
+        monkeypatch.setattr(config, "DATA_DIR", tmp_path / "laptop")
+        monkeypatch.setattr(config, "DB_PATH", tmp_path / "laptop" / "finance.db")
+        dbs.reset_engine()
+        try:
+            out = phone_sync.handle_sync(p["id"], p["t"], body)
+            assert phone_sync.handle_sync(p["id"], "wrong", body) is None
+            return out
+        finally:
+            monkeypatch.setattr(config, "DATA_DIR", phone_dir)
+            monkeypatch.setattr(config, "DB_PATH", phone_dir / "finance.db")
+            dbs.reset_engine()
+
+    monkeypatch.setattr(client, "_post", as_laptop)
+    with two("phone"):
+        client.pair(json.dumps(settings))
+        done = client.sync_now()
+    assert done["changed"] > 0 and not done["report"]
+    with two("phone") as s:
+        t = s.scalar(select(Transaction).where(Transaction.fingerprint == "fp1"))
+        assert t is not None
+        t.note = "added on the phone"
+    with two("phone"):
+        client.sync_now()
+    with two("laptop") as s:
+        assert s.scalar(select(Transaction).where(Transaction.fingerprint == "fp1")).note == "added on the phone"
+        from pfos.sync import engine
+
+        assert engine.recent(s, 1)[0]["got"] >= 1  # the laptop's log says what came in
+
+
+def test_phone_page_on_a_phone_pairs_by_text(env, monkeypatch):
+    c, _, _ = env
+    monkeypatch.setattr(config, "DEVICE", "phone")
+    page = c.get("/settings/phone").text
+    assert "Sync with your laptop" in page and "Pair and sync" in page
+    bad = c.post("/settings/phone/peer", data={"text": "hello"}, follow_redirects=True).text
+    assert "a hisabh pairing code" in bad
+    ok = json.dumps(
+        {"v": 1, "app": "hisabh", "hosts": ["10.0.0.9"], "port": 8791, "id": "ab", "t": "tok", "k": "a" * 43}
+    )
+    monkeypatch.setattr(client, "_post", lambda *a, **k: (_ for _ in ()).throw(OSError("no laptop")))
+    r = c.post("/settings/phone/peer", data={"text": ok}, follow_redirects=True).text
+    assert "answer" in r and "Paired with the laptop at 10.0.0.9" in r

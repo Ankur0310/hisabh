@@ -16,14 +16,30 @@ def _back(msg: str) -> RedirectResponse:
     return RedirectResponse("/settings/phone?msg=" + quote(msg), status_code=303)
 
 
+def _common() -> dict:
+    """What both versions of the page show: this device's kind, its laptop (on a phone), recent syncs."""
+    from pfos import config
+    from pfos.db.session import session_scope
+    from pfos.sync import client, engine
+
+    try:
+        with session_scope() as s:
+            recent = engine.recent(s, 5)
+    except Exception:  # an old database without the sync tables yet
+        recent = []
+    return {"device": config.DEVICE, "peer": client.peer(), "recent": recent}
+
+
 @router.get("/settings/phone")
-def phone_page(request: Request, msg: str = ""):
+def phone_page(request: Request, msg: str = "", err: str = ""):
     return templates.TemplateResponse(
         request,
         "phone.html",
         {
+            **_common(),
             "active": "/settings/phone",
             "msg": msg,
+            "err": err,
             "on": phone_sync.is_on(),
             "running": phone_sync.running(),
             "allowed": phone_sync.SERVE_ALLOWED,
@@ -68,6 +84,7 @@ def phone_pair(request: Request, name: str = Form("My phone")):
             "port": phone_sync.port(),
             "hosts": qr["hosts"],
             "devices": phone_sync.devices(),
+            **_common(),
             "qr": json.dumps(qr, separators=(",", ":")),
             "qr_name": name,
         },
@@ -78,3 +95,42 @@ def phone_pair(request: Request, name: str = Form("My phone")):
 def phone_forget(dev_id: str):
     phone_sync.forget(dev_id)
     return _back("That phone can't sync any more. Its copy stays on it until you clear the app there.")
+
+
+# ---------------------------------------------------------------- on the phone: pair with a laptop and sync
+
+
+@router.post("/settings/phone/peer")
+def phone_peer(text: str = Form("")):
+    from pfos.sync import client
+
+    try:
+        client.pair(text)
+    except client.SyncError as e:
+        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+    return sync_now()
+
+
+@router.post("/settings/phone/peer/forget")
+def phone_peer_forget():
+    from pfos.sync import client
+
+    client.forget()
+    return _back("This device is no longer paired with a laptop. Your data here stays.")
+
+
+@router.post("/settings/phone/sync-now")
+def sync_now():
+    from pfos.sync import client
+
+    try:
+        done = client.sync_now()
+    except client.SyncError as e:
+        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+    n, over = done["changed"], len(done["report"])
+    msg = f"Synced with the laptop: {n} change{'s' if n != 1 else ''} came in."
+    if over:
+        msg += (
+            f" {over} item{'s were' if over != 1 else ' was'} changed on both; the newer change was kept (see below)."
+        )
+    return _back(msg)

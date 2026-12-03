@@ -18,6 +18,7 @@ SECRET_PATH = DATA_DIR / ".session_secret"
 BACKUP_DIR = DATA_DIR / "backups"
 
 APP_NAME = "hisabh"
+DEVICE = os.environ.get("PFOS_DEVICE", "laptop")  # "phone" inside the Android app: no local AI, syncs with a laptop
 BRAND = "hisabh"  # the short name in the menu
 REPO = "Ankur0310/hisabh"  # where feedback goes (as a GitHub issue the person opens themselves)
 FEEDBACK_EMAIL = os.environ.get("HISABH_FEEDBACK_EMAIL", "")  # optional second way to send feedback

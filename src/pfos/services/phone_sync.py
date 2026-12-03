@@ -32,6 +32,8 @@ from pfos import settings_store
 log = logging.getLogger(__name__)
 
 SNAPSHOT_PATH = "/hisabh/snapshot"
+SYNC_PATH = "/hisabh/sync"  # two-way: the phone's changes in, the laptop's out (both encrypted with the phone's key)
+MAX_SYNC_BYTES = 64 * 1024 * 1024
 DEFAULT_PORT = 8791
 AAD = b"hisabh-phone-v1"
 LINES_PER_ACCOUNT = 300
@@ -329,6 +331,25 @@ def sealed_for(dev_id: str, token: str) -> bytes | None:
     return json.dumps(box).encode()
 
 
+def seal(key_b64: str, data: dict[str, Any]) -> bytes:
+    return json.dumps(encrypt(key_b64, gzip.compress(json.dumps(data, default=_plain).encode()))).encode()
+
+
+def handle_sync(dev_id: str, token: str, body: bytes) -> bytes | None:
+    """Two-way sync for a paired phone: its changes are merged here, the answer says what it must change."""
+    from pfos.db.session import session_scope
+    from pfos.sync import engine
+
+    d = check(dev_id, token)
+    if d is None:
+        return None
+    req = decrypt(d["key"], json.loads(body))
+    with session_scope() as s:
+        resp = engine.merge(s, req, me="laptop", them="phone")
+    _mark_seen(dev_id)
+    return seal(d["key"], resp)
+
+
 # ---------------------------------------------------------------- the Wi-Fi listener (one path, read-only)
 
 _fails: dict[str, list[float]] = {}
@@ -374,9 +395,34 @@ class _Handler(BaseHTTPRequestHandler):
         return self._send(200, body)
 
     def do_POST(self) -> None:  # noqa: N802
-        self._send(405, b'{"error":"read only"}')
+        ip = self.client_address[0]
+        if not _private(ip) and not ip.startswith("127."):
+            return self._send(403, b'{"error":"home network only"}')
+        if self.path.split("?")[0] != SYNC_PATH:
+            return self._send(405, b'{"error":"read only"}')
+        now = time.time()
+        recent = [t for t in _fails.get(ip, []) if now - t < 600]
+        if len(recent) >= 10:
+            return self._send(429, b'{"error":"too many tries, wait a few minutes"}')
+        size = int(self.headers.get("Content-Length") or 0)
+        if size <= 0 or size > MAX_SYNC_BYTES:
+            return self._send(413, b'{"error":"bad size"}')
+        auth = self.headers.get("Authorization", "")
+        try:
+            body = handle_sync(self.headers.get("X-Hisabh-Device", ""), auth[7:] if auth.startswith("Bearer ") else "",
+                               self.rfile.read(size))  # fmt: skip
+        except Exception:
+            log.exception("phone sync failed")
+            return self._send(500, b'{"error":"sync failed on the laptop"}')
+        if body is None:
+            _fails[ip] = recent + [now]
+            return self._send(401, b'{"error":"this phone is not paired"}')
+        return self._send(200, body)
 
-    do_PUT = do_DELETE = do_PATCH = do_POST  # noqa: N815
+    def do_PUT(self) -> None:  # noqa: N802
+        self._send(405, b'{"error":"not here"}')
+
+    do_DELETE = do_PATCH = do_PUT  # noqa: N815
 
 
 def running() -> bool:
