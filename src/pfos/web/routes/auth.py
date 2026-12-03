@@ -42,9 +42,18 @@ def setup_submit(request: Request, name: str = Form(...), pin: str = Form(...), 
 
     if config.DEVICE == "phone":  # a phone starts by bringing your data from the laptop, not with the laptop's tour
         onboarding.finish()
-        return RedirectResponse("/settings/phone?first=1", status_code=303)
+        return RedirectResponse(
+            "/app/settings/phone?first=1" if _home() == "/app" else "/settings/phone?first=1", status_code=303
+        )
     onboarding.reach("tour")
     return RedirectResponse("/welcome/tour", status_code=303)
+
+
+def _home() -> str:
+    """Where the app opens: the new screens once they are built (frontend/ → web/spa), else the old pages."""
+    from pfos.web.routes.spa import SPA
+
+    return "/app" if (SPA / "index.html").is_file() else "/"
 
 
 def _safe_next(path: str) -> str:
@@ -87,7 +96,8 @@ def login_submit(request: Request, pin: str = Form(...), next: str = Form("/")):
                 status_code=409,
             )
         _login(request)
-        return RedirectResponse(_safe_next(next), status_code=303)
+        target = _safe_next(next)
+        return RedirectResponse(_home() if target == "/" else target, status_code=303)
     security.lockout.record_failure()
     return templates.TemplateResponse(
         request, "login.html", {"error": "Wrong PIN.", "wait": security.lockout.seconds_left()}, status_code=401

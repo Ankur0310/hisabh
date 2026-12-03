@@ -1,557 +1,635 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { AlertTriangle, CalendarClock, Check, Plus, Target } from 'lucide-react';
-import { AccountItem, BudgetItem, GoalItem, RecurringCandidate } from '../types/finance';
+import React, { useEffect, useState } from 'react';
+import { Pencil, Plus, Repeat, Target, Trash2 } from 'lucide-react';
+import { getJSON, postForm } from '../api/client';
+import { useLoad } from '../api/money';
+import {
+  BarsChart,
+  Btn,
+  Card,
+  CardHead,
+  dayLabel,
+  Empty,
+  ErrorNote,
+  Field,
+  inr,
+  Input,
+  Meter,
+  monthLabel,
+  Note,
+  rs,
+  Select,
+  Spinner,
+  SubTabs,
+} from '../components/ui';
 import { formatINR } from '../utils/format';
-import { CategoryIcon } from '../components/CategoryIcon';
 
-interface PlanViewProps {
+type Tab = 'plan' | 'budgets' | 'goals';
+
+interface Props {
   isMobile: boolean;
-  accounts: AccountItem[];
-  budgets: BudgetItem[];
-  recurring: RecurringCandidate[];
-  goals: GoalItem[];
-  onUpdateBudget: (id: string, limit: number) => void;
-  onToggleRecurring: (id: string) => void;
-  onAddGoal: (goal: GoalItem) => void;
+  onToast: (m: string) => void;
 }
 
-export const PlanView: React.FC<PlanViewProps> = ({
-  isMobile,
-  accounts,
-  budgets,
-  recurring,
-  goals,
-  onUpdateBudget,
-  onToggleRecurring,
-  onAddGoal,
-}) => {
-  const [subTab, setSubTab] = useState<'plan' | 'budgets' | 'goals'>('budgets');
-  const [editingBudgetId, setEditingBudgetId] = useState<string | null>(null);
-  const [draftLimit, setDraftLimit] = useState('');
-  const [showNewGoal, setShowNewGoal] = useState(false);
-
-  // New goal form state
-  const [goalName, setGoalName] = useState('');
-  const [goalTarget, setGoalTarget] = useState('');
-  const [goalDate, setGoalDate] = useState('2027-12-31');
-  const [goalOutside, setGoalOutside] = useState('0');
-  const [goalLinkedIds, setGoalLinkedIds] = useState<string[]>(['hdfc-savings']);
-  const [goalNote, setGoalNote] = useState('');
-
-  // Only allow asset accounts to be linked toward savings goals (fixes bug where credit cards appeared as savings!)
-  const assetAccounts = accounts.filter((a) => !a.isLiability);
-
-  const overallBudget = budgets.find((b) => b.category.startsWith('Overall'));
-  const activeRecurringCount = recurring.filter((r) => r.enabled).length;
-
-  const computeGoalSaved = (g: GoalItem) => {
-    const linkedSum = g.linkedAccountIds.reduce((sum, id) => {
-      const acct = accounts.find((a) => a.id === id);
-      return sum + (acct && !acct.isLiability ? acct.balance : 0);
-    }, 0);
-    return linkedSum + g.savedOutside;
+const useAct = (onToast: (m: string) => void, after: () => void) => {
+  const [busy, setBusy] = useState<string | null>(null);
+  const act = async (key: string, action: string, fields: [string, string][]) => {
+    setBusy(key);
+    try {
+      const m = await postForm(action, fields);
+      if (m) onToast(m);
+      after();
+      return true;
+    } catch (e) {
+      onToast(String((e as Error).message));
+      return false;
+    } finally {
+      setBusy(null);
+    }
   };
+  return { busy, act };
+};
 
-  const handleCreateGoal = (e: React.FormEvent) => {
-    e.preventDefault();
-    const target = Math.max(1000, Number(goalTarget) || 100000);
-    onAddGoal({
-      id: `goal-${Date.now()}`,
-      name: goalName.trim() || 'New savings goal',
-      targetAmount: target,
-      targetDate: goalDate,
-      savedOutside: Math.max(0, Number(goalOutside) || 0),
-      linkedAccountIds: goalLinkedIds,
-      note: goalNote.trim(),
-    });
-    setGoalName('');
-    setGoalTarget('');
-    setGoalNote('');
-    setShowNewGoal(false);
+// ---------------------------------------------------------------- budgets + payments that repeat
+interface BudgetsData {
+  month: string;
+  months: string[];
+  progress: {
+    rows: { budget: { id: number; category_id: number | null; amount_paise: number }; name: string; spent: number; left: number; pct: number; level: 'ok' | 'warn' | 'over' }[];
+    expenses: number;
+    unbudgeted: [string, number][];
+  };
+  categories: { id: number; name: string }[];
+  recur: { item: { id: number; name: string; amount_paise: number; direction: string }; date: string; seen: unknown; state: string }[];
+  suggestions: {
+    name: string;
+    key: string;
+    direction: string;
+    account_id: number;
+    account: string;
+    txn_type: string;
+    category_id: number | null;
+    amount: number;
+    frequency: string;
+    day: number;
+    count: number;
+    last: string;
+  }[];
+  items: { id: number; name: string; amount_paise: number; direction: string; frequency: string; day: number; is_active: boolean; category: string; source: string }[];
+  dataTo: string | null;
+}
+
+const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
+  const [month, setMonth] = useState('');
+  const [reload, setReload] = useState(0);
+  const { data: d, error } = useLoad<BudgetsData>(() => getJSON('/budgets', { month }), [month, reload]);
+  const { busy, act } = useAct(onToast, () => setReload((r) => r + 1));
+  const [edit, setEdit] = useState(false);
+  const [limits, setLimits] = useState<Record<string, string>>({});
+  const [picks, setPicks] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!d) return;
+    const cur: Record<string, string> = {};
+    for (const r of d.progress.rows) cur[r.budget.category_id === null ? 'all' : String(r.budget.category_id)] = String(rs(r.budget.amount_paise));
+    setLimits(cur);
+  }, [d]);
+
+  if (error) return <ErrorNote text={error} />;
+  if (!d) return <Spinner />;
+  const pickValue = (s: BudgetsData['suggestions'][number]) =>
+    [s.key, s.direction, s.account_id, s.txn_type, s.category_id ?? '', s.amount, s.frequency, s.day, s.name].join('|');
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHead
+          title={`Budgets · ${monthLabel(d.month, true)}`}
+          sub={`Spent ${inr(d.progress.expenses)} this month. Budgets apply to every month.`}
+          right={
+            <>
+              <Select value={d.month} onChange={(e) => setMonth(e.target.value)} className="!w-auto !py-1.5 !text-xs">
+                {d.months.map((m) => (
+                  <option key={m} value={m}>
+                    {monthLabel(m, true)}
+                  </option>
+                ))}
+              </Select>
+              <Btn onClick={() => setEdit((e) => !e)}>
+                <Pencil size={13} /> {edit ? 'Close' : 'Set budgets'}
+              </Btn>
+            </>
+          }
+        />
+        {d.progress.rows.length === 0 && !edit && (
+          <Empty title="No budgets yet">Set a monthly limit for the categories you care about; each month is checked against your statements.</Empty>
+        )}
+        <div className="mt-4 space-y-4">
+          {d.progress.rows.map((r) => (
+            <div key={r.budget.id}>
+              <div className="flex items-baseline justify-between gap-3 text-xs">
+                <span className="min-w-0 truncate font-semibold text-slate-900">{r.name}</span>
+                <span className="shrink-0 font-mono tabular-nums text-slate-600">
+                  {inr(r.spent)} <span className="text-slate-400">of {inr(r.budget.amount_paise)}</span>
+                </span>
+              </div>
+              <div className="mt-1.5">
+                <Meter pct={r.pct} level={r.level} />
+              </div>
+              <div className={`mt-1 text-[11px] ${r.left < 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                {r.left < 0 ? `${inr(-r.left)} over` : `${inr(r.left)} left`}
+              </div>
+            </div>
+          ))}
+        </div>
+        {d.progress.unbudgeted.length > 0 && !edit && (
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className="text-[11px] font-semibold text-slate-400">Spent with no budget</div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {d.progress.unbudgeted.map(([n, p]) => (
+                <span key={n} className="rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                  {n} <span className="font-mono">{inr(p)}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {edit && (
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
+              {[{ id: 'all', name: 'Overall (all spending)' }, ...d.categories.map((c) => ({ id: String(c.id), name: c.name }))].map((c) => (
+                <Field key={c.id} label={c.name}>
+                  <Input
+                    inputMode="numeric"
+                    placeholder="no budget"
+                    value={limits[c.id] ?? ''}
+                    onChange={(e) => setLimits((l) => ({ ...l, [c.id]: e.target.value }))}
+                  />
+                </Field>
+              ))}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <Btn
+                primary
+                busy={busy === 'budgets'}
+                onClick={async () => {
+                  const fields: [string, string][] = [['b_all', limits.all ?? '']];
+                  for (const c of d.categories) fields.push([`b_${c.id}`, limits[String(c.id)] ?? '']);
+                  if (await act('budgets', '/budgets/save', fields)) setEdit(false);
+                }}
+              >
+                Save budgets
+              </Btn>
+              <Btn onClick={() => setEdit(false)}>Cancel</Btn>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead title={<span className="inline-flex items-center gap-2"><Repeat size={15} /> Payments that repeat</span>} sub="Salary, rent, SIPs, EMIs: what is due, and what has not shown up." />
+        {d.recur.length > 0 && (
+          <div className="mt-4 divide-y divide-slate-100">
+            {d.recur.map((r, i) => (
+              <div key={i} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-slate-900">{r.item.name}</div>
+                  <div className={`text-[11px] ${r.state === 'missing' ? 'font-medium text-amber-700' : 'text-slate-500'}`}>
+                    {r.state === 'seen' ? 'Seen' : r.state === 'missing' ? 'Not seen yet' : 'Expected'} · {dayLabel(r.date)}
+                  </div>
+                </div>
+                <span className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${r.item.direction === 'in' ? 'text-emerald-700' : ''}`}>
+                  {inr(r.item.amount_paise)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {d.items.length > 0 && (
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="text-[11px] font-semibold text-slate-400">Saved ({d.items.length})</div>
+            <div className="mt-1 divide-y divide-slate-100">
+              {d.items.map((it) => (
+                <div key={it.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className={`min-w-0 ${it.is_active ? '' : 'opacity-50'}`}>
+                    <div className="truncate text-xs font-semibold text-slate-900">{it.name}</div>
+                    <div className="truncate text-[11px] text-slate-500">
+                      {it.frequency}, day {it.day} · {inr(it.amount_paise)}
+                      {it.category ? ` · ${it.category}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Btn small busy={busy === `t${it.id}`} onClick={() => act(`t${it.id}`, `/recurring/${it.id}/toggle`, [])}>
+                      {it.is_active ? 'Pause' : 'Resume'}
+                    </Btn>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${it.name}`}
+                      onClick={() => act(`d${it.id}`, `/recurring/${it.id}/delete`, [])}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {d.suggestions.length > 0 && (
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="text-[11px] font-semibold text-slate-400">Found in your statements</div>
+            <div className="mt-1 divide-y divide-slate-100">
+              {d.suggestions.map((s) => {
+                const v = pickValue(s);
+                return (
+                  <label key={v} className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
+                    <span className="flex min-w-0 items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={!!picks[v]}
+                        onChange={(e) => setPicks((p) => ({ ...p, [v]: e.target.checked }))}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-semibold text-slate-900">{s.name}</span>
+                        <span className="block truncate text-[11px] text-slate-500">
+                          {s.frequency}, around day {s.day} · {s.count} times · {s.account}
+                        </span>
+                      </span>
+                    </span>
+                    <span className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${s.direction === 'in' ? 'text-emerald-700' : ''}`}>
+                      {inr(s.amount)}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="mt-3">
+              <Btn
+                primary
+                busy={busy === 'rec'}
+                disabled={!Object.values(picks).some(Boolean)}
+                onClick={() =>
+                  act('rec', '/recurring/add', Object.entries(picks).filter(([, on]) => on).map(([v]) => ['pick', v] as [string, string])).then(() => setPicks({}))
+                }
+              >
+                <Plus size={13} /> Track the ticked ones
+              </Btn>
+            </div>
+          </div>
+        )}
+        {!d.recur.length && !d.items.length && !d.suggestions.length && <Empty title="Nothing repeats yet" />}
+      </Card>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------- goals
+interface GoalsData {
+  goals: {
+    id: number;
+    name: string;
+    target_paise: number;
+    target_date: string | null;
+    manual_paise: number;
+    account_ids: string;
+    note: string;
+    progress: { saved: number; remaining: number; pct: number; months: number | null; monthly: number | null };
+  }[];
+  accounts: { id: number; name: string; kind: string; balance: number }[];
+}
+const SAVINGS = ['bank', 'fd', 'investment', 'crypto', 'cash'];
+
+const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
+  const [reload, setReload] = useState(0);
+  const { data: d, error } = useLoad<GoalsData>(() => getJSON('/goals'), [reload]);
+  const { busy, act } = useAct(onToast, () => setReload((r) => r + 1));
+  const blank = { id: '', name: '', target: '', date: '', manual: '', note: '', accounts: [] as string[] };
+  const [form, setForm] = useState<typeof blank | null>(null);
+
+  if (error) return <ErrorNote text={error} />;
+  if (!d) return <Spinner />;
+  const save = async () => {
+    if (!form) return;
+    const fields: [string, string][] = [
+      ['id', form.id],
+      ['name', form.name],
+      ['target', form.target],
+      ['target_date', form.date],
+      ['manual', form.manual || '0'],
+      ['note', form.note],
+      ...form.accounts.map((a) => ['accounts', a] as [string, string]),
+    ];
+    if (await act('save', '/goals/save', fields)) setForm(null);
   };
 
   return (
-    <div className="space-y-5">
-      {/* Sub-nav */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-          {(
-            [
-              { id: 'plan', label: 'My plan' },
-              { id: 'budgets', label: 'Budgets' },
-              { id: 'goals', label: 'Goals' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`relative rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                subTab === t.id ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {subTab === t.id && (
-                <motion.span
-                  layoutId="plan-subtab-pill"
-                  transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                  className="absolute inset-0 rounded-lg bg-slate-900"
-                />
-              )}
-              <span className="relative z-10">{t.label}</span>
-            </button>
-          ))}
-        </div>
-
-        <span className="text-xs text-slate-500">
-          Checked against real imported statements · transfers excluded
-        </span>
+    <div className="space-y-6">
+      <div className="flex justify-end">
+        <Btn primary onClick={() => setForm(blank)}>
+          <Plus size={13} /> Add a goal
+        </Btn>
       </div>
-
-      {/* TAB 1: MY PLAN OVERVIEW */}
-      {subTab === 'plan' && (
-        <div className="space-y-6">
-          <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'}`}>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="text-xs font-medium text-slate-500">Monthly spending cap</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                {formatINR(overallBudget?.spent ?? 76722)}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                of {formatINR(overallBudget?.limit ?? 90000)} Nov budget (85% used)
-              </div>
-              <button
-                type="button"
-                onClick={() => setSubTab('budgets')}
-                className="mt-4 text-xs font-semibold text-indigo-600 hover:underline"
-              >
-                Adjust category budgets →
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="text-xs font-medium text-slate-500">Recurring bills &amp; SIPs</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                {activeRecurringCount} tracked
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                {recurring.length - activeRecurringCount} more detected in history
-              </div>
-              <button
-                type="button"
-                onClick={() => setSubTab('budgets')}
-                className="mt-4 text-xs font-semibold text-indigo-600 hover:underline"
-              >
-                Review recurring items →
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="text-xs font-medium text-slate-500">Active savings goals</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
-                {goals.length} goals
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                Linked directly to your savings &amp; investment balances
-              </div>
-              <button
-                type="button"
-                onClick={() => setSubTab('goals')}
-                className="mt-4 text-xs font-semibold text-indigo-600 hover:underline"
-              >
-                Manage goals →
-              </button>
-            </div>
+      {form && (
+        <Card>
+          <CardHead title={form.id ? 'Edit goal' : 'New goal'} sub="Savings toward it come from the accounts you link, plus anything saved elsewhere." />
+          <div className={`mt-4 grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            <Field label="Name">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Emergency fund" />
+            </Field>
+            <Field label="Target (₹)">
+              <Input inputMode="numeric" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
+            </Field>
+            <Field label="By (optional)">
+              <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            </Field>
+            <Field label="Saved outside these accounts (₹)">
+              <Input inputMode="numeric" value={form.manual} onChange={(e) => setForm({ ...form, manual: e.target.value })} />
+            </Field>
+            <Field label="Note" className={isMobile ? '' : 'col-span-2'}>
+              <Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </Field>
           </div>
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-6">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              November 2026 checkpoint
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              You stayed within your overall spending plan by {formatINR(13278)}, though Miscellaneous (Toit Brewpub split pending) ran ₹6,000 above cap.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setSubTab('budgets')}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                Inspect category budgets
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSubTab('goals');
-                  setShowNewGoal(true);
-                }}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Add a new goal
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* TAB 2: BUDGETS & RECURRING */}
-      {subTab === 'budgets' && (
-        <div className={`grid gap-6 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-          {/* Category Budgets */}
-          <div className={isMobile ? '' : 'lg:col-span-7'}>
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900">
-                    November 2026 budgets
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Click any limit to update monthly target · investments &amp; lending excluded
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-4">
-                {budgets.map((b) => {
-                  const pct = Math.min(Math.round((b.spent / Math.max(b.limit, 1)) * 100), 100);
-                  const over = b.spent > b.limit;
-                  const isEditing = editingBudgetId === b.id;
-
+          <div className="mt-4">
+            <div className="mb-1.5 text-xs font-medium text-slate-700">Count these accounts</div>
+            <div className="flex flex-wrap gap-2">
+              {d.accounts
+                .filter((a) => SAVINGS.includes(a.kind))
+                .map((a) => {
+                  const on = form.accounts.includes(String(a.id));
                   return (
-                    <div
-                      key={b.id}
-                      className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5"
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          accounts: on ? form.accounts.filter((x) => x !== String(a.id)) : [...form.accounts, String(a.id)],
+                        })
+                      }
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium ${on ? 'bg-indigo-600 text-white' : 'border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <CategoryIcon category={b.category} size={14} />
-                          <span className="text-xs font-semibold text-slate-900">
-                            {b.category}
-                          </span>
-                        </div>
-
-                        {isEditing ? (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              onUpdateBudget(b.id, Math.max(500, Number(draftLimit) || b.limit));
-                              setEditingBudgetId(null);
-                            }}
-                            className="flex items-center gap-1.5"
-                          >
-                            <input
-                              type="number"
-                              value={draftLimit}
-                              onChange={(e) => setDraftLimit(e.target.value)}
-                              className="w-24 rounded-lg border border-indigo-400 bg-white px-2 py-1 text-right font-mono text-xs tabular-nums focus:outline-none"
-                              autoFocus
-                            />
-                            <button
-                              type="submit"
-                              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white"
-                            >
-                              Save
-                            </button>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingBudgetId(b.id);
-                              setDraftLimit(String(b.limit));
-                            }}
-                            className="font-mono text-xs text-slate-600 hover:text-indigo-600 tabular-nums"
-                          >
-                            <strong className={over ? 'text-rose-600' : 'text-slate-900'}>
-                              {formatINR(b.spent)}
-                            </strong>{' '}
-                            / {formatINR(b.limit)}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: 1 }}
-                          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                          className={`h-full rounded-full ${
-                            over
-                              ? 'bg-rose-500'
-                              : pct >= 85
-                              ? 'bg-amber-500'
-                              : 'bg-indigo-600'
-                          }`}
-                          style={{ width: `${pct}%`, transformOrigin: 'left' }}
-                        />
-                      </div>
-
-                      <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                        {over ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-rose-600">
-                            <AlertTriangle size={12} /> Over by {formatINR(b.spent - b.limit)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500">
-                            {formatINR(b.limit - b.spent)} remaining
-                          </span>
-                        )}
-                        <span className="font-mono text-slate-400 tabular-nums">
-                          {Math.round((b.spent / Math.max(b.limit, 1)) * 100)}%
-                        </span>
-                      </div>
-                    </div>
+                      {a.name} <span className="font-mono opacity-80">{inr(a.balance)}</span>
+                    </button>
                   );
                 })}
-              </div>
-            </section>
+            </div>
           </div>
-
-          {/* Recurring Detection */}
-          <div className={isMobile ? '' : 'lg:col-span-5'}>
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-              <div className="flex items-center gap-2">
-                <CalendarClock size={16} className="text-indigo-600" />
-                <h2 className="font-display text-base font-semibold text-slate-900">
-                  Detected recurring items
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                Expected monthly items shown for planning—they never change balances until the statement line arrives.
-              </p>
-
-              <div className="mt-4 divide-y divide-slate-100">
-                {recurring.map((r) => (
-                  <label
-                    key={r.id}
-                    className="flex cursor-pointer items-start justify-between gap-3 py-3"
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={r.enabled}
-                        onChange={() => onToggleRecurring(r.id)}
-                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-900">
-                          {r.payee}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          {r.account} · {r.kindLabel}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">
-                          {r.cadence} · {r.occurrences}
-                        </div>
-                      </div>
-                    </div>
-                    <span
-                      className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
-                        r.direction === 'in' ? 'text-emerald-700' : 'text-slate-900'
-                      }`}
-                    >
-                      {formatINR(r.amount)}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </section>
+          <div className="mt-4 flex gap-2">
+            <Btn primary busy={busy === 'save'} onClick={save} disabled={!form.name.trim() || !form.target}>
+              Save goal
+            </Btn>
+            <Btn onClick={() => setForm(null)}>Cancel</Btn>
           </div>
-        </div>
+        </Card>
       )}
-
-      {/* TAB 3: GOALS */}
-      {subTab === 'goals' && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-slate-500">
-              Saved = balance of linked asset accounts + any outside savings. Credit card dues are excluded automatically.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowNewGoal((s) => !s)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 whitespace-nowrap"
-            >
-              <Plus size={14} /> {showNewGoal ? 'Close form' : 'New goal'}
-            </button>
-          </div>
-
-          {showNewGoal && (
-            <form
-              onSubmit={handleCreateGoal}
-              className="rounded-2xl border border-indigo-200 bg-white p-5 sm:p-6 space-y-4"
-            >
-              <h3 className="font-display text-base font-semibold text-slate-900">Create goal</h3>
-              <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Goal name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Shimla café fund"
-                    value={goalName}
-                    onChange={(e) => setGoalName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
+      {d.goals.length === 0 && !form && (
+        <Card>
+          <Empty title="No goals yet">A goal has a target and, if you like, a date; it shows how much to put away each month.</Empty>
+        </Card>
+      )}
+      <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        {d.goals.map((g) => (
+          <Card key={g.id}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Target size={15} className="shrink-0 text-indigo-600" /> <span className="truncate">{g.name}</span>
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Target (₹)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="1000000"
-                    value={goalTarget}
-                    onChange={(e) => setGoalTarget(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm tabular-nums focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Target date
-                  </label>
-                  <input
-                    type="date"
-                    value={goalDate}
-                    onChange={(e) => setGoalDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Saved outside linked accounts (₹)
-                  </label>
-                  <input
-                    type="number"
-                    value={goalOutside}
-                    onChange={(e) => setGoalOutside(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm tabular-nums focus:border-indigo-500 focus:outline-none"
-                  />
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  {g.target_date ? `By ${dayLabel(g.target_date)}` : 'No date'}
+                  {g.note ? ` · ${g.note}` : ''}
                 </div>
               </div>
-
-              <div>
-                <div className="mb-2 text-xs font-medium text-slate-700">
-                  Link asset accounts (their balance counts toward this goal)
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {assetAccounts.map((acc) => {
-                    const checked = goalLinkedIds.includes(acc.id);
-                    return (
-                      <button
-                        key={acc.id}
-                        type="button"
-                        onClick={() =>
-                          setGoalLinkedIds((prev) =>
-                            checked ? prev.filter((id) => id !== acc.id) : [...prev, acc.id]
-                          )
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition-colors ${
-                          checked
-                            ? 'border-indigo-600 bg-indigo-50 font-medium text-indigo-800'
-                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {checked && <Check size={12} />}
-                        <span>{acc.name}</span>
-                        <span className="font-mono text-[11px] text-slate-500">
-                          {formatINR(acc.balance)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">Note</label>
-                <input
-                  type="text"
-                  value={goalNote}
-                  onChange={(e) => setGoalNote(e.target.value)}
-                  placeholder="Optional reminder"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2">
+              <div className="flex shrink-0 gap-1">
                 <button
                   type="button"
-                  onClick={() => setShowNewGoal(false)}
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700"
+                  aria-label="Edit"
+                  onClick={() =>
+                    setForm({
+                      id: String(g.id),
+                      name: g.name,
+                      target: String(rs(g.target_paise)),
+                      date: g.target_date ?? '',
+                      manual: g.manual_paise ? String(rs(g.manual_paise)) : '',
+                      note: g.note ?? '',
+                      accounts: (g.account_ids || '').split(',').filter(Boolean),
+                    })
+                  }
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
-                  Cancel
+                  <Pencil size={14} />
                 </button>
                 <button
-                  type="submit"
-                  className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  type="button"
+                  aria-label="Delete"
+                  onClick={() => act(`del${g.id}`, `/goals/${g.id}/delete`, [])}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                 >
-                  Add goal
+                  <Trash2 size={14} />
                 </button>
               </div>
-            </form>
-          )}
+            </div>
+            <div className="mt-3 flex items-baseline justify-between text-xs">
+              <span className="font-mono font-semibold tabular-nums">{inr(g.progress.saved)}</span>
+              <span className="text-slate-500">
+                of {inr(g.target_paise)} · {Math.round(g.progress.pct * 100)}%
+              </span>
+            </div>
+            <div className="mt-1.5">
+              <Meter pct={g.progress.pct} level={g.progress.pct >= 1 ? 'ok' : 'ok'} />
+            </div>
+            {g.progress.monthly !== null && g.progress.remaining > 0 && (
+              <p className="mt-2 text-[11px] text-slate-500">
+                Put away about <strong className="font-mono text-slate-800">{inr(g.progress.monthly)}</strong> a month to get there.
+              </p>
+            )}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+};
 
-          <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}>
-            {goals.map((g) => {
-              const saved = computeGoalSaved(g);
-              const pct = Math.min(Math.round((saved / Math.max(g.targetAmount, 1)) * 100), 100);
-              const remaining = Math.max(0, g.targetAmount - saved);
+// ---------------------------------------------------------------- my plan (a plan file the owner keeps)
+interface PlanData {
+  empty: boolean;
+  nw?: number;
+  plan_now?: number | null;
+  age_now?: number | null;
+  retire_age?: number;
+  years_left?: number;
+  plan_inv?: number;
+  inv_tot?: number[];
+  labels?: string[];
+  budgets?: { name: string; monthly: number | null; yearly: number | null; actual: number[]; year: number; note: string; cats: string[] }[];
+  invest?: { name: string; monthly: number; actual: number[]; note: string }[];
+  goals?: [GoalsData['goals'][number], GoalsData['goals'][number]['progress']][];
+  future?: { name: string; year: number; amount: number }[];
+  path?: [number, number][];
+  p?: { retire_corpus?: number; source?: string };
+}
 
-              return (
-                <section
-                  key={g.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                        <Target size={16} />
-                      </span>
-                      <div>
-                        <h3 className="font-display text-sm font-semibold text-slate-900">
-                          {g.name}
-                        </h3>
-                        <p className="text-[11px] text-slate-500">
-                          Target by {g.targetDate} · {g.linkedAccountIds.length} linked accounts
-                        </p>
-                      </div>
-                    </div>
-                    <span className="font-mono text-xs font-semibold text-indigo-700 tabular-nums">
-                      {pct}%
-                    </span>
+const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToast, onGo }) => {
+  const [reload, setReload] = useState(0);
+  const { data: d, error } = useLoad<PlanData>(() => getJSON('/plan'), [reload]);
+  const { busy, act } = useAct(onToast, () => setReload((r) => r + 1));
+  const [edit, setEdit] = useState<Record<string, string> | null>(null);
+
+  if (error) return <ErrorNote text={error} />;
+  if (!d) return <Spinner />;
+  if (d.empty) {
+    return (
+      <Card>
+        <CardHead title="Start your plan" sub="Set a monthly budget for the categories you care about, and add a goal with a target and a date. Each month is then checked against your real statements." />
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Btn primary onClick={() => onGo('budgets')}>
+            Set monthly budgets
+          </Btn>
+          <Btn onClick={() => onGo('goals')}>Add a goal</Btn>
+        </div>
+      </Card>
+    );
+  }
+  const labels = d.labels ?? [];
+  const last = labels.length - 1;
+  return (
+    <div className="space-y-6">
+      <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
+        <Card className="col-span-2 sm:col-span-1">
+          <div className="text-[11px] text-slate-500">Net worth today</div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums">{inr(d.nw ?? 0)}</div>
+          {d.plan_now ? (
+            <div className={`mt-1 text-[11px] ${(d.nw ?? 0) >= d.plan_now ? 'text-emerald-700' : 'text-rose-600'}`}>
+              {(d.nw ?? 0) >= d.plan_now ? 'Ahead of plan by ' : 'Behind plan by '}
+              {inr(Math.abs((d.nw ?? 0) - d.plan_now))}
+            </div>
+          ) : null}
+        </Card>
+        <Card>
+          <div className="text-[11px] text-slate-500">Retire at</div>
+          <div className="mt-1 font-mono text-xl font-bold">{d.retire_age}</div>
+          <div className="text-[11px] text-slate-500">{d.years_left} years to go</div>
+        </Card>
+        <Card>
+          <div className="text-[11px] text-slate-500">Target corpus</div>
+          <div className="mt-1 font-mono text-xl font-bold">{formatINR(d.p?.retire_corpus ?? 0)}</div>
+        </Card>
+        <Card>
+          <div className="text-[11px] text-slate-500">Invest a month</div>
+          <div className="mt-1 font-mono text-xl font-bold">{inr(d.plan_inv ?? 0)}</div>
+          <div className="text-[11px] text-slate-500">last month {inr(d.inv_tot?.[last - 1] ?? 0)}</div>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHead title={`This month · ${labels[last] ?? ''}`} sub={d.p?.source} right={<Btn onClick={() => setEdit(edit ? null : {})}>{edit ? 'Close' : 'Edit plan'}</Btn>} />
+        <div className={`mt-4 grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-3'}`}>
+          {(d.budgets ?? []).map((b, i) => {
+            const yearly = b.yearly !== null && b.yearly !== undefined;
+            const now = yearly ? b.year : b.actual[last] ?? 0;
+            const lim = yearly ? b.yearly : b.monthly;
+            return (
+              <div key={b.name} className="rounded-xl border border-slate-200 p-3.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-xs font-semibold text-slate-900">{b.name}</span>
+                  {lim === null || lim === undefined ? <span className="text-[11px] text-slate-400">tracking</span> : null}
+                </div>
+                <div className="mt-1 font-mono text-sm font-bold tabular-nums">
+                  {inr(now)} {lim !== null && lim !== undefined && <span className="font-sans text-[11px] font-normal text-slate-500">of {inr(lim)}{yearly ? ' · 12 months' : ''}</span>}
+                </div>
+                {lim !== null && lim !== undefined && lim > 0 && (
+                  <div className="mt-1.5">
+                    <Meter pct={now / lim} />
                   </div>
-
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <motion.div
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: 1 }}
-                      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                      className="h-full rounded-full bg-emerald-600"
-                      style={{ width: `${pct}%`, transformOrigin: 'left' }}
+                )}
+                <div className="mt-1.5 truncate text-[10px] text-slate-400">{b.cats.join(' · ')}</div>
+                {edit && (
+                  <div className="mt-2">
+                    <Input
+                      inputMode="numeric"
+                      placeholder="not set"
+                      defaultValue={lim !== null && lim !== undefined ? String(rs(lim)) : ''}
+                      onChange={(e) => setEdit((x) => ({ ...(x ?? {}), [`b_${i}`]: e.target.value }))}
                     />
                   </div>
-
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                      {formatINR(saved)}{' '}
-                      <span className="font-sans font-normal text-slate-500">
-                        of {formatINR(g.targetAmount)}
-                      </span>
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      {remaining === 0 ? 'Goal funded' : `${formatINR(remaining)} to go`}
-                    </span>
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+                )}
+              </div>
+            );
+          })}
         </div>
+        {edit && (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
+              {(d.invest ?? []).filter((g) => g.name !== 'Other').map((g, i) => (
+                <Field key={g.name} label={`Invest: ${g.name} (₹ a month)`}>
+                  <Input inputMode="numeric" defaultValue={String(rs(g.monthly))} onChange={(e) => setEdit((x) => ({ ...(x ?? {}), [`i_${i}`]: e.target.value }))} />
+                </Field>
+              ))}
+            </div>
+            <div className="mt-3">
+              <Btn
+                primary
+                busy={busy === 'plan'}
+                onClick={async () => {
+                  const fields: [string, string][] = [];
+                  (d.budgets ?? []).forEach((b, i) => {
+                    const lim = b.yearly ?? b.monthly;
+                    fields.push([`b_${i}`, edit[`b_${i}`] ?? (lim !== null && lim !== undefined ? String(rs(lim)) : '')]);
+                  });
+                  (d.invest ?? []).filter((g) => g.name !== 'Other').forEach((g, i) => fields.push([`i_${i}`, edit[`i_${i}`] ?? String(rs(g.monthly))]));
+                  if (await act('plan', '/plan/edit', fields)) setEdit(null);
+                }}
+              >
+                Save plan
+              </Btn>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {(d.invest ?? []).length > 0 && (
+        <Card>
+          <CardHead title="Investing vs plan" sub="Money from your banks to each platform" />
+          <div className="mt-4">
+            <BarsChart
+              labels={labels}
+              series={(d.invest ?? []).filter((g) => g.actual.some(Boolean)).map((g, i) => ({
+                name: g.name,
+                color: ['#4F46E5', '#D97706', '#DB2777', '#0284C7', '#0D9488'][i % 5],
+                values: g.actual.map((v) => rs(Math.max(0, v))),
+              }))}
+              line={{ name: 'Plan', values: labels.map(() => rs(d.plan_inv ?? 0)) }}
+            />
+          </div>
+        </Card>
       )}
+      {d.future && d.future.length > 0 && (
+        <Note tone="indigo">
+          Later: {d.future.map((f) => `${f.name} (${f.year}, ${formatINR(f.amount)})`).join(' · ')}
+        </Note>
+      )}
+    </div>
+  );
+};
+
+export const PlanView: React.FC<Props> = (props) => {
+  const [tab, setTab] = useState<Tab>('plan');
+  return (
+    <div className="space-y-5">
+      <SubTabs
+        id="plan-tabs"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'plan', label: 'My plan' },
+          { id: 'budgets', label: 'Budgets' },
+          { id: 'goals', label: 'Goals' },
+        ]}
+      />
+      {tab === 'plan' && <MyPlan {...props} onGo={setTab} />}
+      {tab === 'budgets' && <Budgets {...props} />}
+      {tab === 'goals' && <Goals {...props} />}
     </div>
   );
 };

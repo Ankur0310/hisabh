@@ -79,11 +79,13 @@ def _line(x: lv.Line, a: lv.AccountLine) -> dict:
 @router.get("/me")
 def me() -> dict:
     from pfos import settings_store
+    from pfos.views import inbox
 
     return {
         "app": config.APP_NAME,
         "device": config.DEVICE,
         "name": settings_store.get("owner_name") or "",
+        "questions": inbox.badge(),
     }
 
 

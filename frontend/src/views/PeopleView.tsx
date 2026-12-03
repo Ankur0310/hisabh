@@ -1,269 +1,271 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Scissors, UserPlus } from 'lucide-react';
-import { PersonItem } from '../types/finance';
+import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
+import { ArrowLeft, ChevronRight, Scissors, UserPlus, Users } from 'lucide-react';
+import { getJSON, postForm } from '../api/client';
+import { fetchInbox, InboxData } from '../api/inbox';
+import { useLoad } from '../api/money';
+import { QuestionForm } from '../components/QuestionForm';
+import { Btn, Card, dayLabel, Empty, ErrorNote, Input, rs, Spinner, SubTabs } from '../components/ui';
 import { formatINR } from '../utils/format';
 
-interface PeopleViewProps {
-  isMobile: boolean;
-  people: PersonItem[];
-  onRenamePerson: (id: string, name: string) => void;
-  onSettlePerson: (id: string) => void;
+interface Person {
+  key: string;
+  name: string;
+  owesMe: number;
+  iOwe: number;
+  openItems: number;
+  upis: string[];
+  names: string[];
+  lines: { date: string; account: string; amount: number; text: string }[];
+  moreLines: number;
+}
+interface PeopleData {
+  people: Person[];
+  owesMe: number;
+  iOwe: number;
 }
 
-export const PeopleView: React.FC<PeopleViewProps> = ({
-  isMobile,
-  people,
-  onRenamePerson,
-  onSettlePerson,
-}) => {
-  const [subTab, setSubTab] = useState<'balances' | 'shares'>('balances');
-  const [selectedId, setSelectedId] = useState<string>(people[0]?.id ?? 'sunita');
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [matchedShare, setMatchedShare] = useState(false);
+const initials = (n: string) =>
+  n
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
 
-  const activePerson = people.find((p) => p.id === selectedId) ?? people[0];
-  const totalOwed = people.reduce((sum, p) => sum + (p.balance > 0 ? p.balance : 0), 0);
+const status = (p: Person) =>
+  p.owesMe > 0
+    ? 'owes you'
+    : p.iOwe > 0
+      ? 'you owe'
+      : p.owesMe < 0
+        ? 'paid back more than recorded'
+        : 'all square';
+
+export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => void }> = ({ isMobile, onToast }) => {
+  const [tab, setTab] = useState<'balances' | 'shares'>('balances');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [drill, setDrill] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const { data, error } = useLoad<PeopleData>(() => getJSON('/people'), [reload]);
+  const [shares, setShares] = useState<InboxData | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (tab === 'shares') fetchInbox().then(setShares).catch((e) => onToast(String(e.message)));
+  }, [tab, reload, onToast]);
+
+  const person = data?.people.find((p) => p.key === selected) ?? data?.people[0];
+  useEffect(() => setName(person?.name ?? ''), [person?.key, person?.name]);
+
+  const rename = async () => {
+    if (!person || !name.trim()) return;
+    setBusy(true);
+    try {
+      onToast(await postForm('/people/rename', [['key', person.key], ['name', name.trim()]]));
+      setReload((r) => r + 1);
+    } catch (e) {
+      onToast(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shareQs = shares?.questions.filter((q) => q.kind === 'share') ?? [];
 
   return (
     <div className="space-y-5">
-      {/* Top Sub-nav */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
-          <button
-            type="button"
-            onClick={() => setSubTab('balances')}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-              subTab === 'balances'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            People balances
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('shares')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-              subTab === 'shares'
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Scissors size={13} /> Friend shares
-          </button>
-        </div>
-
-        <div className="text-xs text-slate-600">
-          Friends owe you{' '}
-          <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-            {formatINR(totalOwed)}
+        <SubTabs
+          id="people-tabs"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'balances', label: 'Who owes what' },
+            { id: 'shares', label: <span className="inline-flex items-center gap-1.5"><Scissors size={13} /> Friend shares</span> },
+          ]}
+        />
+        {data && (
+          <span className="text-xs text-slate-500">
+            Friends owe you <strong className="font-mono text-emerald-700">{formatINR(rs(data.owesMe))}</strong>
+            {data.iOwe > 0 && (
+              <>
+                {' '}
+                · you owe <strong className="font-mono">{formatINR(rs(data.iOwe))}</strong>
+              </>
+            )}
           </span>
-        </div>
+        )}
       </div>
 
-      {subTab === 'shares' ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900">
-                Bill splits waiting for share matching
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Cleanly matches incoming UPI repayments from friends against big group bills so your actual spend isn&apos;t overstated.
-              </p>
-            </div>
-          </div>
+      {error && <ErrorNote text={error} />}
 
-          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="text-xs text-slate-500">12 Nov 2026 · HDFC credit card</div>
-                <h3 className="mt-0.5 font-display text-base font-semibold text-slate-900">
-                  Toit Brewpub Indiranagar
-                </h3>
-                <div className="mt-1 text-xs text-slate-600">
-                  Total bill <span className="font-mono font-semibold">{formatINR(16000)}</span>{' '}
-                  · Split evenly 4 ways ({formatINR(4000)} each)
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="text-[11px] text-slate-500">Your net spend</div>
-                <div className="font-mono text-lg font-bold text-slate-900 tabular-nums">
-                  {matchedShare ? formatINR(4000) : formatINR(16000)}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3.5">
-              <div className="text-xs text-slate-700">
-                Detected credit: <span className="font-semibold">Rohit Verma</span> sent{' '}
-                <span className="font-mono font-semibold text-emerald-700">+{formatINR(4000)}</span>{' '}
-                on 13 Nov 2026 (within 48 hrs)
-              </div>
-              <button
-                type="button"
-                onClick={() => setMatchedShare((m) => !m)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                  matchedShare
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                }`}
-              >
-                <Check size={14} />
-                {matchedShare ? 'Matched to Rohit Verma' : 'Match Rohit’s ₹4,000 share'}
-              </button>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <div className={`grid gap-6 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-          {(!isMobile || !mobileDetailOpen) && (
-            <div className={`space-y-2.5 ${isMobile ? '' : 'lg:col-span-4'}`}>
-              {people.map((person) => {
-                const isSel = activePerson?.id === person.id && !isMobile;
-                return (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(person.id);
-                      setEditName(person.name);
-                      if (isMobile) setMobileDetailOpen(true);
+      {tab === 'shares' ? (
+        !shares ? (
+          <Spinner />
+        ) : shareQs.length === 0 ? (
+          <Card>
+            <Empty title="Nothing to match">Every payment from a friend is explained: a loan paid back, a share of a bill, or a gift.</Empty>
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-slate-500">
+              Money friends sent you that matches no loan. Pick the bill it was their share of, and your spend on that bill
+              goes down by their share.
+            </p>
+            {problem && <ErrorNote text={problem} />}
+            {shareQs.map((q) => (
+              <Card key={q.id}>
+                <span className="text-xs font-medium text-amber-800">{q.badge}</span>
+                <h2 className="mt-1 font-display text-base font-semibold text-slate-900">{q.heading}</h2>
+                <div className="mt-4">
+                  <QuestionForm
+                    q={q}
+                    isMobile={isMobile}
+                    onError={setProblem}
+                    onSaved={(m) => {
+                      if (m) onToast(m);
+                      setReload((r) => r + 1);
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
-                      isSel
-                        ? 'border-indigo-600 bg-indigo-50/60'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 font-display text-xs font-bold text-indigo-700">
-                        {person.initials}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-slate-900">
-                          {person.name}
-                        </div>
-                        <div className="truncate text-xs text-slate-500">{person.statusText}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {person.balance === 0 ? (
-                        <span className="text-xs font-medium text-slate-400">settled</span>
-                      ) : (
-                        <span
-                          className={`font-mono text-sm font-semibold tabular-nums ${
-                            person.balance > 0 ? 'text-emerald-700' : 'text-slate-900'
-                          }`}
-                        >
-                          {formatINR(Math.abs(person.balance))}
+                  />
+                </div>
+              </Card>
+            ))}
+          </div>
+        )
+      ) : !data ? (
+        !error && <Spinner />
+      ) : data.people.length === 0 ? (
+        <Card>
+          <Empty title="No people yet">
+            People appear once your statements show money to or from someone by name (UPI, NEFT, IMPS).
+          </Empty>
+        </Card>
+      ) : (
+        <div className={`grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-12'}`}>
+          {(!isMobile || !drill) && (
+            <div className={`min-w-0 ${isMobile ? '' : 'col-span-4'}`}>
+              <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                {data.people.map((p) => {
+                  const on = person?.key === p.key && !isMobile;
+                  const amt = p.owesMe > 0 ? p.owesMe : p.iOwe > 0 ? p.iOwe : 0;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => {
+                        setSelected(p.key);
+                        if (isMobile) setDrill(true);
+                      }}
+                      className={`flex w-full items-center justify-between gap-3 p-3.5 text-left transition-colors ${
+                        on ? 'bg-indigo-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
+                          {initials(p.name) || <Users size={14} />}
                         </span>
-                      )}
-                      {isMobile && <ChevronRight size={15} className="text-slate-400" />}
-                    </div>
-                  </button>
-                );
-              })}
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-slate-900">{p.name}</div>
+                          <div className="truncate text-xs text-slate-500">{status(p)}</div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {amt > 0 ? (
+                          <span className={`font-mono text-xs font-semibold tabular-nums ${p.owesMe > 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                            {formatINR(rs(amt))}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">settled</span>
+                        )}
+                        {isMobile && <ChevronRight size={14} className="text-slate-400" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {(!isMobile || mobileDetailOpen) && activePerson && (
-            <div className={isMobile ? '' : 'lg:col-span-8'}>
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          {(!isMobile || drill) && person && (
+            <motion.div
+              key={person.key}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className={`min-w-0 ${isMobile ? '' : 'col-span-8'}`}
+            >
+              <Card>
                 {isMobile && (
                   <button
                     type="button"
-                    onClick={() => setMobileDetailOpen(false)}
+                    onClick={() => setDrill(false)}
                     className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
                   >
-                    <ArrowLeft size={14} /> All people
+                    <ArrowLeft size={14} /> Everyone
                   </button>
                 )}
-
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <h2 className="font-display text-xl font-semibold text-slate-900">
-                      {activePerson.balance > 0
-                        ? `${activePerson.name} owes you ${formatINR(activePerson.balance)}`
-                        : activePerson.balance < 0
-                        ? `${activePerson.name} paid back ${formatINR(Math.abs(activePerson.balance))} extra`
-                        : `${activePerson.name} is all square`}
+                      {person.owesMe > 0
+                        ? `${person.name} owes you ${formatINR(rs(person.owesMe))}`
+                        : person.iOwe > 0
+                          ? `You owe ${person.name} ${formatINR(rs(person.iOwe))}`
+                          : person.name}
                     </h2>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {activePerson.openItems} open items · seen as{' '}
-                      <span className="font-mono text-slate-700">
-                        {activePerson.aliases.join(' · ')}
-                      </span>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {person.openItems > 0 && <>{person.openItems} open items · </>}
+                      {status(person)}
                     </p>
+                    {(person.upis.length > 0 || person.names.length > 0) && (
+                      <p className="mt-1 break-words text-[11px] text-slate-500">
+                        Seen in statements as <span className="font-mono text-slate-700">{[...person.upis, ...person.names].join(' · ')}</span>
+                      </p>
+                    )}
                   </div>
-
-                  {activePerson.balance > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onSettlePerson(activePerson.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 whitespace-nowrap"
-                    >
-                      <Check size={14} /> Mark settled
-                    </button>
-                  )}
                 </div>
 
-                {/* Inline Rename Control */}
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (editName.trim()) {
-                      onRenamePerson(activePerson.id, editName.trim());
-                    }
+                    rename();
                   }}
                   className="mt-4 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-4"
                 >
-                  <input
-                    type="text"
-                    value={editName || activePerson.name}
-                    onChange={(e) => setEditName(e.target.value)}
-                    aria-label="Edit friend display name"
-                    className="w-56 rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
+                  <Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} className="!w-56 max-w-full" />
+                  <Btn type="submit" busy={busy} disabled={!name.trim() || name.trim() === person.name}>
                     <UserPlus size={13} /> Save name
-                  </button>
+                  </Btn>
                 </form>
 
-                {/* Ledger history */}
                 <h3 className="mt-4 text-xs font-semibold text-slate-700">History</h3>
                 <div className="mt-2 divide-y divide-slate-100">
-                  {activePerson.history.map((h) => (
-                    <div
-                      key={h.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3"
-                    >
+                  {person.lines.length === 0 && <p className="py-3 text-xs text-slate-500">No lines with them yet.</p>}
+                  {[...person.lines].reverse().map((l, i) => (
+                    <div key={i} className="flex items-start justify-between gap-3 py-3">
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900">
-                          {h.description}
+                        <div className="break-words font-mono text-[11px] text-slate-600">{l.text}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {dayLabel(l.date)} · {l.account}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
-                          {h.narration}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">{h.date}</div>
                       </div>
                       <span
-                        className={`font-mono text-xs font-semibold tabular-nums shrink-0 ${
-                          h.direction === 'repaid' ? 'text-emerald-700' : 'text-slate-900'
-                        }`}
+                        className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${l.amount < 0 ? 'text-emerald-700' : 'text-slate-900'}`}
                       >
-                        {h.direction === 'repaid' ? '+' : ''}
-                        {formatINR(h.amount, { decimals: 2 })}
+                        {formatINR(rs(Math.abs(l.amount)), { decimals: 2 })}
+                        <span className="ml-1 font-sans text-[10px] font-medium text-slate-500">
+                          {l.amount < 0 ? 'back' : 'out'}
+                        </span>
                       </span>
                     </div>
                   ))}
+                  {person.moreLines > 0 && <p className="py-2 text-[11px] text-slate-500">and {person.moreLines} older lines</p>}
                 </div>
-              </section>
-            </div>
+              </Card>
+            </motion.div>
           )}
         </div>
       )}

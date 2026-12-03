@@ -1,303 +1,249 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ChevronRight, Layers } from 'lucide-react';
-import {
-  INVESTMENT_MONTHLY_DATA,
-  INVESTMENT_PLATFORMS,
-  SAMPLE_HOLDINGS,
-} from '../data/hisabhData';
+import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import { getJSON, postForm } from '../api/client';
+import { useLoad } from '../api/money';
+import { BarsChart, Btn, Card, CardHead, dayLabel, Empty, ErrorNote, Field, Input, PALETTE, rs, Spinner, Stat } from '../components/ui';
 import { formatINR } from '../utils/format';
-import { InvestmentsFlowChart } from '../components/Charts';
 
-export const InvestmentsView: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
-  const [selectedPlatform, setSelectedPlatform] = useState<string>('all');
-  const [mobileDrill, setMobileDrill] = useState(false);
+interface Flow {
+  in: number;
+  out: number;
+  net: number;
+  gain: number;
+}
+interface InvData {
+  items: {
+    account: { id: number; name: string };
+    invested: number;
+    holdings: { id: string; name: string; qty: number; invested: number; current?: number | null }[];
+    currency: string;
+    note: string;
+    as_of: string | null;
+    booked?: number;
+    cost_held?: number;
+  }[];
+  flows: {
+    empty: boolean;
+    platforms: ({ id: number; name: string } & Flow)[];
+    rows: ({ label: string; per: Flow[]; partial: boolean } & Flow)[];
+    in12: number;
+    out12: number;
+    net12: number;
+    gain12: number;
+    avg_net: number;
+    streak: number;
+    not_flows: unknown[];
+  };
+  total: number;
+  handle: string;
+  usPending: number;
+  rate: number;
+}
 
-  const activePlatformObj = INVESTMENT_PLATFORMS.find((p) => p.id === selectedPlatform);
-  const holdings =
-    selectedPlatform === 'all'
-      ? SAMPLE_HOLDINGS
-      : SAMPLE_HOLDINGS.filter((h) => h.platformId === selectedPlatform);
+export const InvestmentsView: React.FC<{ isMobile: boolean; onToast: (m: string) => void }> = ({ isMobile, onToast }) => {
+  const [reload, setReload] = useState(0);
+  const { data: d, error } = useLoad<InvData>(() => getJSON('/investments'), [reload]);
+  const [platform, setPlatform] = useState<number | 'all'>('all');
+  const [months, setMonths] = useState(12);
+  const [handle, setHandle] = useState<string | null>(null);
+  const [rate, setRate] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const chart = useMemo(() => {
+    if (!d || d.flows.empty) return null;
+    const rows = d.flows.rows.slice(-months);
+    const idx = platform === 'all' ? null : d.flows.platforms.findIndex((p) => p.id === platform);
+    const series =
+      idx === null
+        ? d.flows.platforms.map((p, i) => ({
+            name: p.name,
+            color: PALETTE[i % PALETTE.length],
+            values: rows.map((r) => rs(r.per[i]?.net ?? 0)),
+          }))
+        : [
+            { name: 'Put in', color: PALETTE[0], values: rows.map((r) => rs(r.per[idx]?.in ?? 0)) },
+            { name: 'Taken out', color: '#E11D48', values: rows.map((r) => -rs(r.per[idx]?.out ?? 0)) },
+          ];
+    const line = { name: 'Net added', values: rows.map((r) => rs(idx === null ? r.net : (r.per[idx]?.net ?? 0))) };
+    return { labels: rows.map((r) => r.label + (r.partial ? '*' : '')), series, line };
+  }, [d, platform, months]);
+
+  if (error) return <ErrorNote text={error} />;
+  if (!d) return <Spinner />;
+  if (!d.items.length) {
+    return (
+      <Card>
+        <Empty title="No investments yet">Import a broker or platform statement (INDmoney, Zerodha, CoinDCX…) to see what you hold.</Empty>
+      </Card>
+    );
+  }
+
+  const cur = platform === 'all' ? null : d.items.find((i) => i.account.id === platform);
+  const totalNow = d.items.reduce((s, i) => s + i.holdings.reduce((a, h) => a + (h.current ?? h.invested), 0), 0);
+  const saveUS = async () => {
+    setBusy(true);
+    try {
+      onToast(await postForm('/investments/us', [['handle', handle ?? d.handle], ['rate', rate ?? String(d.rate)]]));
+      setReload((r) => r + 1);
+    } catch (e) {
+      onToast(String((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Explanation Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <h1 className="font-display text-xl font-semibold text-slate-900">Investments</h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Tracks net capital invested (money put in minus money taken out), not fluctuating daily market value.
-          </p>
-        </div>
+      <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-5'}`}>
+        <Stat label="Invested (cost)" value={formatINR(rs(d.total))} />
+        <Stat label="Holdings value (last report)" value={formatINR(rs(totalNow))} tone={totalNow >= d.total ? 'text-emerald-700' : 'text-rose-600'} />
+        {!d.flows.empty && (
+          <>
+            <Stat label="Put in, 12 months" value={formatINR(rs(d.flows.in12))} />
+            <Stat label="Taken out, 12 months" value={formatINR(rs(d.flows.out12))} />
+            <Stat label="Investing streak" value={`${d.flows.streak} mo`} sub={`about ${formatINR(rs(d.flows.avg_net))} a month`} />
+          </>
+        )}
       </div>
 
-      {/* 5-card KPI Strip */}
-      <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-5'}`}>
-        {[
-          {
-            label: 'Total invested',
-            value: formatINR(1860000),
-            sub: 'across 4 platforms',
-            accent: 'text-slate-900',
-          },
-          {
-            label: 'Dec 26 so far',
-            value: formatINR(0),
-            sub: 'put in ₹0 · taken out ₹0',
-            accent: 'text-slate-900',
-          },
-          {
-            label: 'Put in, 12 months',
-            value: formatINR(960000),
-            sub: 'taken out ₹47,000 · net ₹9,13,000',
-            accent: 'text-indigo-700',
-          },
-          {
-            label: 'Average month (net)',
-            value: formatINR(83000),
-            sub: '23 months in a row adding',
-            accent: 'text-emerald-700',
-          },
-          {
-            label: 'Profit booked, 12m',
-            value: formatINR(0),
-            sub: 'realized gain on sales',
-            accent: 'text-slate-900',
-          },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-2xl border border-slate-200 bg-white p-4"
+      <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        {[{ id: 'all' as const, name: 'All platforms' }, ...d.items.map((i) => ({ id: i.account.id, name: i.account.name }))].map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => setPlatform(p.id)}
+            className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              platform === p.id ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
           >
-            <div className="text-[11px] font-medium text-slate-500">{kpi.label}</div>
-            <div className={`mt-1.5 font-mono text-lg font-bold tabular-nums ${kpi.accent}`}>
-              {kpi.value}
-            </div>
-            <div className="mt-1 text-[11px] text-slate-400 leading-snug">{kpi.sub}</div>
-          </div>
+            {p.name}
+          </button>
         ))}
       </div>
 
-      {/* Main Split: Platforms Rail + Chart/Holdings */}
-      <div className={`grid gap-6 ${isMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'}`}>
-        {(!isMobile || !mobileDrill) && (
-          <div className={`space-y-2 ${isMobile ? '' : 'lg:col-span-4'}`}>
-            <div className="px-1 text-xs font-semibold text-slate-700">Platforms</div>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedPlatform('all');
-                  if (isMobile) setMobileDrill(true);
-                }}
-                className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-colors ${
-                  selectedPlatform === 'all' && !isMobile
-                    ? 'border-indigo-600 bg-indigo-50/60'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <div>
-                  <div className="text-xs font-semibold text-slate-900">All platforms</div>
-                  <div className="mt-0.5 text-[11px] text-slate-500">
-                    Month by month &amp; platform totals
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                    {formatINR(1860000)}
-                  </span>
-                  {isMobile && <ChevronRight size={14} className="text-slate-400" />}
-                </div>
-              </button>
-
-              {INVESTMENT_PLATFORMS.map((p) => {
-                const isSel = selectedPlatform === p.id && !isMobile;
-                return (
+      {chart && (
+        <Card>
+          <CardHead
+            title={platform === 'all' ? 'Money added, month by month' : `${cur?.account.name}: in and out`}
+            sub="Bars: money from your banks into each platform (out goes below zero). Line: net added. * = month not complete."
+            right={
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {[6, 12, 24].map((n) => (
                   <button
-                    key={p.id}
+                    key={n}
                     type="button"
-                    onClick={() => {
-                      setSelectedPlatform(p.id);
-                      if (isMobile) setMobileDrill(true);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition-colors ${
-                      isSel
-                        ? 'border-indigo-600 bg-indigo-50/60'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
+                    onClick={() => setMonths(n)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${months === n ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500'}`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className="h-3 w-3 shrink-0 rounded-sm"
-                        style={{ backgroundColor: p.color }}
-                      />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-900">
-                          {p.name}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          {p.holdingsCount} holdings
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                        {formatINR(p.netAdded)}
-                      </span>
-                      {isMobile && <ChevronRight size={14} className="text-slate-400" />}
-                    </div>
+                    {n}m
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {(!isMobile || mobileDrill) && (
-          <div className={`space-y-6 ${isMobile ? '' : 'lg:col-span-8'}`}>
-            {isMobile && (
-              <button
-                type="button"
-                onClick={() => setMobileDrill(false)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
-              >
-                <ArrowLeft size={14} /> All platforms
-              </button>
-            )}
-
-            {/* Chart Card */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-display text-base font-semibold text-slate-900">
-                  {activePlatformObj
-                    ? `${activePlatformObj.name} · Month by month`
-                    : 'Month by month cashflow'}
-                </h2>
-                <span className="text-[11px] text-slate-400">Jan 2025 – Nov 2026</span>
-              </div>
-
-              <InvestmentsFlowChart
-                data={INVESTMENT_MONTHLY_DATA}
-                activePlatformId={selectedPlatform}
-              />
-
-              {/* Platform Totals Summary */}
-              {selectedPlatform === 'all' && (
-                <div className="mt-6 border-t border-slate-100 pt-4">
-                  <h3 className="mb-3 text-xs font-semibold text-slate-800">
-                    By platform, all months
-                  </h3>
-
-                  {isMobile ? (
-                    <div className="space-y-2.5">
-                      {INVESTMENT_PLATFORMS.map((p) => (
-                        <div
-                          key={p.id}
-                          className="rounded-xl border border-slate-100 bg-slate-50/70 p-3"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-900">
-                              <span
-                                className="h-2.5 w-2.5 rounded-sm"
-                                style={{ backgroundColor: p.color }}
-                              />
-                              {p.shortName}
-                            </span>
-                            <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                              {formatINR(p.netAdded)}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 font-mono tabular-nums">
-                            <span>Put in {formatINR(p.putIn)}</span>
-                            <span>Taken out {formatINR(p.takenOut)}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-slate-200 text-slate-500">
-                          <tr>
-                            <th className="py-2 font-medium">Platform</th>
-                            <th className="py-2 text-right font-medium">Put in</th>
-                            <th className="py-2 text-right font-medium">Taken out</th>
-                            <th className="py-2 text-right font-medium">Net added</th>
-                            <th className="py-2 text-right font-medium">Profit booked</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {INVESTMENT_PLATFORMS.map((p) => (
-                            <tr key={p.id} className="hover:bg-slate-50/70">
-                              <td className="py-2.5 font-medium text-slate-900">
-                                <span className="inline-flex items-center gap-2">
-                                  <span
-                                    className="h-2.5 w-2.5 rounded-sm"
-                                    style={{ backgroundColor: p.color }}
-                                  />
-                                  {p.shortName}
-                                </span>
-                              </td>
-                              <td className="py-2.5 text-right font-mono text-slate-700 tabular-nums">
-                                {formatINR(p.putIn)}
-                              </td>
-                              <td className="py-2.5 text-right font-mono text-slate-600 tabular-nums">
-                                {formatINR(p.takenOut)}
-                              </td>
-                              <td className="py-2.5 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                                {formatINR(p.netAdded)}
-                              </td>
-                              <td className="py-2.5 text-right font-mono text-slate-400">–</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-
-            {/* Holdings List */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Layers size={15} className="text-indigo-600" />
-                  <h3 className="font-display text-sm font-semibold text-slate-900">
-                    Top holdings {activePlatformObj ? `· ${activePlatformObj.shortName}` : ''}
-                  </h3>
-                </div>
-                <span className="text-[11px] text-slate-400">{holdings.length} shown</span>
-              </div>
-
-              <div className="mt-3 divide-y divide-slate-100">
-                {holdings.map((h) => (
-                  <div
-                    key={h.id}
-                    className="flex items-center justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-indigo-700">
-                          {h.symbol}
-                        </span>
-                        <span className="truncate text-xs font-medium text-slate-900">
-                          {h.name}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">
-                        {h.assetClass} · {h.units} · avg {h.avgPrice}
-                      </div>
-                    </div>
-                    <div className="text-right font-mono text-xs font-semibold text-slate-900 tabular-nums shrink-0">
-                      {formatINR(h.invested)}
-                    </div>
-                  </div>
                 ))}
               </div>
-            </section>
+            }
+          />
+          <div className="mt-4">
+            <BarsChart labels={chart.labels} series={chart.series} line={chart.line} height={isMobile ? 190 : 230} />
           </div>
-        )}
-      </div>
+        </Card>
+      )}
+
+      {platform === 'all' && !d.flows.empty && (
+        <Card pad={false}>
+          <div className="p-4 sm:p-5">
+            <CardHead title="By platform" sub="Everything since your first statement" />
+          </div>
+          <div className="divide-y divide-slate-100 border-t border-slate-100">
+            {d.flows.platforms.map((p, i) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPlatform(p.id)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50 sm:px-5"
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: PALETTE[i % PALETTE.length] }} />
+                  <span className="truncate text-xs font-semibold text-slate-900">{p.name}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-mono text-xs font-semibold tabular-nums">{formatINR(rs(p.net))}</span>
+                  <span className="block text-[11px] text-slate-500">
+                    in {formatINR(rs(p.in))} · out {formatINR(rs(p.out))}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {(cur ? [cur] : d.items).map((it) => (
+        <motion.div key={it.account.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }}>
+          <Card>
+            <CardHead
+              title={it.account.name}
+              sub={`${it.holdings.length} holdings${it.as_of ? ` · report of ${dayLabel(it.as_of)}` : ''}${it.note ? ` · ${it.note}` : ''}`}
+              right={<span className="font-mono text-sm font-bold tabular-nums">{formatINR(rs(it.invested))}</span>}
+            />
+            {(cur || isMobile) && it.holdings.length > 0 && (
+              <div className="mt-4 divide-y divide-slate-100">
+                {it.holdings.map((h) => {
+                  const gain = h.current != null ? h.current - h.invested : null;
+                  return (
+                    <div key={h.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-900">{h.name}</div>
+                        <div className="text-[11px] text-slate-500">{h.qty ? `${+h.qty.toFixed(4)} units` : ''}</div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-mono text-xs font-semibold tabular-nums">{formatINR(rs(h.invested))}</div>
+                        {gain !== null && (
+                          <div className={`font-mono text-[11px] tabular-nums ${gain >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                            {gain >= 0 ? '+' : '-'}
+                            {formatINR(rs(Math.abs(gain)))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {!cur && !isMobile && it.holdings.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPlatform(it.account.id)}
+                className="mt-3 text-xs font-medium text-indigo-600 hover:underline"
+              >
+                See its {it.holdings.length} holdings
+              </button>
+            )}
+          </Card>
+        </motion.div>
+      ))}
+
+      {d.handle && (
+        <Card>
+          <CardHead
+            title="US stocks"
+            sub={`Money sent abroad to buy US stocks is found by this payee name; values use your ₹ per $ rate.${
+              d.usPending ? ` ${d.usPending} bank payment(s) not counted yet.` : ''
+            }`}
+          />
+          <div className={`mt-4 grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
+            <Field label="Payee name to look for">
+              <Input value={handle ?? d.handle} onChange={(e) => setHandle(e.target.value)} />
+            </Field>
+            <Field label="₹ per $">
+              <Input inputMode="decimal" value={rate ?? String(d.rate)} onChange={(e) => setRate(e.target.value)} />
+            </Field>
+            <div className="flex items-end">
+              <Btn primary busy={busy} onClick={saveUS}>
+                Update US stocks
+              </Btn>
+            </div>
+          </div>
+        </Card>
+      )}
     </div>
   );
 };

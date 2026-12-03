@@ -77,7 +77,10 @@ def test_phone_page_on_a_phone_pairs_by_text(env, monkeypatch):
 
 
 def test_a_phone_starts_by_pairing_not_with_the_tour(client, monkeypatch):
+    from pfos.web.routes import auth
+
     monkeypatch.setattr(config, "DEVICE", "phone")
+    monkeypatch.setattr(auth, "_home", lambda: "/")  # the old pages; with the new screens built it opens /app
     r = client.post("/setup", data={"name": "Riya", "pin": "4321", "confirm": "4321"}, follow_redirects=True)
     assert "bring your money here from your laptop" in r.text and "Start fresh on this phone instead" in r.text
     assert "/welcome/tour" not in str(r.url)
