@@ -50,7 +50,7 @@ packages = ["src/pfos"]
 # ---------- tests ----------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]  # "." so tests can share fixtures (from tests.x import y) under plain `pytest` too
 addopts = "-q"
 
 [tool.coverage.run]
