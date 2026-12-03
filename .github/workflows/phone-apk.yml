@@ -33,7 +33,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Android SDK (already on GitHub's runner: platform 37, build-tools 37)
+      - name: "Android SDK (already on GitHub's runner, platform 37 and build-tools 37)"
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true

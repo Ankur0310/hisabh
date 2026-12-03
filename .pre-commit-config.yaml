@@ -29,6 +29,11 @@ repos:
         entry: end-of-file-fixer
         language: system
         types: [text]
+      - id: check-yaml
+        name: yaml (GitHub workflows must parse)
+        entry: check-yaml
+        language: system
+        types: [yaml]
       - id: check-added-large-files
         name: large files
         entry: check-added-large-files --maxkb=500
