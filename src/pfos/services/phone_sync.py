@@ -346,6 +346,10 @@ def handle_sync(dev_id: str, token: str, body: bytes) -> bytes | None:
     req = decrypt(d["key"], json.loads(body))
     with session_scope() as s:
         resp = engine.merge(s, req, me="laptop", them="phone")
+    from pfos.services import ledger_sync
+
+    with session_scope() as s:  # what the phone sent shows on the laptop's pages at once
+        ledger_sync.ensure_fresh(s)
     _mark_seen(dev_id)
     return seal(d["key"], resp)
 

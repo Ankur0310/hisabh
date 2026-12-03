@@ -300,7 +300,8 @@ def test_backup_and_restore(env):
     assert "Restored" in r.text
     with session_scope() as s:
         assert s.scalar(select(Transaction).where(Transaction.raw_narration == "AFTER BACKUP")) is None
-    assert len(backup.list_backups()) == 2  # safety backup made before restore
+    mine = [b for b in backup.list_backups() if "before-building-the-ledger" not in b.name]  # not the ledger's own
+    assert len(mine) == 2  # safety backup made before restore
 
 
 def test_every_page_renders(env):

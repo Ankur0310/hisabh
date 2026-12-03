@@ -36,10 +36,18 @@ def test_pair_sync_both_ways_and_report(two, tmp_path, monkeypatch):
             dbs.reset_engine()
 
     monkeypatch.setattr(client, "_post", as_laptop)
+    from pfos.db.models import Setting
+
+    with two("phone") as s:  # as the phone app leaves it: setup finished, no tour, no import
+        s.merge(Setting(key="onboarding", value="finished"))
     with two("phone"):
         client.pair(json.dumps(settings))
         done = client.sync_now()
     assert done["changed"] > 0 and not done["report"]
+    from pfos.views import ledger_view as lv
+
+    with two("phone") as s:  # a phone set up for syncing (setup finished, no import pages) gets its ledger built
+        assert lv.has_ledger(s) and any(a.name == "Demo bank" for a in lv.my_accounts(s))
     with two("phone") as s:
         t = s.scalar(select(Transaction).where(Transaction.fingerprint == "fp1"))
         assert t is not None

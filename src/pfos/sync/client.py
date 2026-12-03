@@ -87,8 +87,18 @@ def sync_now(timeout: float = 60.0) -> dict[str, Any]:
         resp = decrypt(p["k"], json.loads(raw))
         with session_scope() as s:
             done = engine.apply(s, resp, peer="laptop")
+        _refresh_ledger()
         if host != p["hosts"][0]:  # remember the address that worked
             p["hosts"] = [host] + [h for h in p["hosts"] if h != host]
             settings_store.set(PEER_KEY, json.dumps(p))
         return done
     raise SyncError(last)
+
+
+def _refresh_ledger() -> None:
+    """Build the ledger from what just arrived, so Today, Money and People show it at once."""
+    from pfos.db.session import session_scope
+    from pfos.services import ledger_sync
+
+    with session_scope() as s:
+        ledger_sync.ensure_fresh(s)

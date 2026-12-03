@@ -115,12 +115,16 @@ def _store(s: Session, sig: str) -> None:
 
 
 def _from_before_the_ledger(s: Session) -> bool:
-    """An install from before the ledger, upgraded: statement rows, no ledger, and it never saw the setup
-    pages (which build the ledger at their end; no 'onboarding' setting at all)."""
+    """Statement rows but no ledger, outside the setup pages (which build the ledger at their end): an install
+    from before the ledger, upgraded, or a phone whose rows came from the laptop by sync."""
     from pfos.db.models import Transaction
 
     step = s.get(Setting, "onboarding")
-    return (step is None or not step.value) and bool(s.scalar(select(func.count()).select_from(Transaction)))
+    # no setup ever (an upgraded install), or setup finished without building it (a phone that got its statement
+    # rows by syncing with the laptop instead of going through the import pages)
+    return (step is None or not step.value or step.value == "finished") and bool(
+        s.scalar(select(func.count()).select_from(Transaction))
+    )
 
 
 def ensure_fresh(s: Session) -> bool:
