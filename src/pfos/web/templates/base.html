@@ -55,6 +55,9 @@
     var box = document.createElement('div'); box.className = 'ph-scroll';
     p.insertBefore(box, t); box.appendChild(t);
   });
+  /* After picking an account, the list stacks above its lines on a phone: jump to the lines */
+  var d = /[?&]acct=/.test(location.search) && document.querySelector('.split > .detail');
+  if (d) d.scrollIntoView({ block: 'start' });
 })();
 </script>
 {% endblock %}
