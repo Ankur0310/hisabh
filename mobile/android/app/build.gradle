@@ -18,7 +18,7 @@ android {
         versionName "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += ["arm64-v8a", "x86_64"]  // phones, and the Android emulator on a PC
+            abiFilters += ["arm64-v8a"]  // Android phones (64-bit ARM); x86_64 for a PC emulator would double the size
         }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
