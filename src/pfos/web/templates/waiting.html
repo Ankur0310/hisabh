@@ -43,16 +43,16 @@
     <details class="rows">
       <summary>View all {{ g.rows|length }} row(s)</summary>
       <table class="table small">
-        <thead><tr><th></th><th>Date</th><th>Account</th><th class="num">₹</th><th>Statement text</th><th>Reference</th></tr></thead>
+        <thead><tr><th></th><th>Date</th><th class="ph-hide">Account</th><th class="num">₹</th><th>Statement text</th><th class="ph-hide">Reference</th></tr></thead>
         <tbody>
         {% for r in g.rows %}
           <tr>
             <td><input type="checkbox" name="ids" value="{{ r.entry_id }}" onchange="if(this.checked){this.form.scope.value='ticked'}"></td>
             <td class="nowrap">{{ r.date.strftime('%d %b %Y') }}</td>
-            <td>{{ r.account }}</td>
+            <td class="ph-hide">{{ r.account }}</td>
             <td class="num {{ 'pos' if r.amount_paise > 0 else 'neg' }}">{{ '+' if r.amount_paise > 0 else '−' }}{{ (r.amount_paise|abs)|inr }}</td>
             <td class="mono">{{ r.text }}</td>
-            <td class="mono muted">{{ r.reference }}</td>
+            <td class="mono muted ph-hide">{{ r.reference }}</td>
           </tr>
         {% endfor %}
         </tbody>

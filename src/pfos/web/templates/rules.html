@@ -17,10 +17,10 @@
   {% if rules %}
   <div class="fit" style="--fit-top: 380px">
   <table class="table compact">
-    <thead><tr><th>Payee</th><th>Money</th><th>Becomes</th><th class="num">Used</th><th></th></tr></thead>
+    <thead><tr><th>Payee</th><th class="ph-hide">Money</th><th>Becomes</th><th class="num">Used</th><th></th></tr></thead>
     {% for r, label in rules %}
     <tr class="{% if not r.is_enabled %}hidden-row{% endif %}"><td>{{ r.counterparty_name }}{% if r.counterparty_key != r.counterparty_name|upper %} <span class="code-tag">{{ r.counterparty_key }}</span>{% endif %}</td>
-      <td>{{ r.direction }}</td><td><span class="ico" aria-hidden="true">{{ label|icon }}</span>{{ label }}</td><td class="num">{{ r.times_applied }}</td>
+      <td class="ph-hide">{{ r.direction }}</td><td><span class="ico" aria-hidden="true">{{ label|icon }}</span>{{ label }}</td><td class="num">{{ r.times_applied }}</td>
       <td class="actions">
         <form method="post" action="/settings/rules/{{ r.id }}/toggle" class="inline-form"><button class="link small">{{ 'Enable' if not r.is_enabled else 'Pause' }}</button></form>
         <form method="post" action="/settings/rules/{{ r.id }}/delete" class="inline-form" onsubmit="return confirm('Delete this rule?');"><button class="link small">Delete</button></form>

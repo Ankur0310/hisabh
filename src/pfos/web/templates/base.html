@@ -45,6 +45,18 @@
     <a href="/more"{% if active == '/more' or section in ('/investments', '/plan', '/reports', '/import', '/settings', '/feedback') %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></a>
   </nav>
 </div>
+<script>
+/* Phone: a table wider than the screen scrolls sideways inside its own box instead of widening the page */
+(function () {
+  if (!window.matchMedia('(max-width: 700px)').matches) return;
+  document.querySelectorAll('main table').forEach(function (t) {
+    var p = t.parentElement;
+    if (p.classList.contains('table-scroll') || p.classList.contains('ph-scroll')) return;
+    var box = document.createElement('div'); box.className = 'ph-scroll';
+    p.insertBefore(box, t); box.appendChild(t);
+  });
+})();
+</script>
 {% endblock %}
 </body>
 </html>

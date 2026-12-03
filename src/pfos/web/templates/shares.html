@@ -21,14 +21,14 @@
       <div class="group-ctl"><button type="submit" class="primary small-btn">Save</button></div>
     </div>
     <table class="table small">
-      <thead><tr><th></th><th>Their share of…</th><th>Date</th><th>Paid from</th><th class="num">Bill ₹</th><th>Category</th><th></th></tr></thead>
+      <thead><tr><th></th><th>Their share of…</th><th>Date</th><th class="ph-hide">Paid from</th><th class="num">Bill ₹</th><th>Category</th><th></th></tr></thead>
       <tbody>
       {% for b in it.bills %}
         <tr>
           <td><input type="radio" name="choice" value="bill:{{ b.entry_id }}" {% if loop.first and b.strong %}checked{% endif %}></td>
           <td>{% if b.mine %}<strong>Your payment to them</strong> ({{ "before" if b.mine < 0 else "after" }}): {% endif %}{{ b.name }}</td>
           <td class="nowrap">{{ b.date.strftime('%d %b') }}</td>
-          <td>{{ b.paid_from }}</td>
+          <td class="ph-hide">{{ b.paid_from }}</td>
           <td class="num">{{ b.total_paise|inr }}</td>
           <td>{{ b.category }}</td>
           <td class="muted">{% if b.ways %}÷{{ b.ways }}{% endif %}</td>
