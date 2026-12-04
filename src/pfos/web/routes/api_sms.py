@@ -1,0 +1,71 @@
+"""Bank SMS on the phone: turn it on, ask Android for permission, read new messages (the app does it on open)."""
+
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from pfos.db.session import session_scope
+from pfos.sms import android, capture
+
+router = APIRouter(prefix="/api/v1/sms")
+_reading = threading.Lock()  # the app may ask twice at once (open + coming back): read once
+
+
+def _state() -> dict[str, Any]:
+    with session_scope() as s:
+        st = capture.state(s)
+    return {**st, "available": android.available(), "permission": android.has_permission()}
+
+
+@router.get("")
+def sms_state():
+    return _state()
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+@router.post("/on")
+def sms_switch(body: Switch):
+    with session_scope() as s:
+        capture._put(s, capture.ON, "1" if body.on else "0")
+    if body.on and android.available() and not android.has_permission():
+        android.ask()  # Android shows its own question; the app checks again when you come back
+    return _state()
+
+
+@router.post("/ask")
+def sms_ask():
+    android.ask()
+    return {"ok": True}
+
+
+@router.post("/open-settings")
+def sms_open_settings():
+    android.open_settings()
+    return {"ok": True}
+
+
+@router.post("/read")
+def sms_read():
+    """Read the SMS that came since the last read and add the bank payments in them."""
+    st = _state()
+    if not (st["on"] and st["available"] and st["permission"]):
+        return {"added": 0, "read": 0, **st}
+    with _reading:
+        with session_scope() as s:
+            since = android.since(capture.state(s)["lastRead"])
+        messages = android.read(since)
+        with session_scope() as s:
+            res = capture.take(s, messages)
+        if res.added:
+            from pfos.services import ledger_sync
+
+            with session_scope() as s:  # the new lines show on Today and Money at once
+                ledger_sync.ensure_fresh(s)
+    return {"added": res.added, "read": len(messages), "noAccount": res.no_account, **_state()}

@@ -29,6 +29,7 @@ import { ReportsView } from './views/ReportsView';
 import { ImportView } from './views/ImportView';
 import { SettingsTab, SettingsView } from './views/SettingsView';
 import { TransactionEditorDrawer } from './components/TransactionEditorDrawer';
+import { readSms } from './components/SmsCard';
 import { AddAccountModal } from './components/QuickActionModals';
 
 const NAVS: PrimaryNav[] = ['today', 'inbox', 'money', 'people', 'investments', 'plan', 'reports', 'import', 'settings', 'feedback'];
@@ -109,6 +110,25 @@ export default function App() {
     setToast(msg);
     window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 3200);
   }, []);
+
+  // On the phone: new bank SMS are read when the app opens and each time it comes back to the front
+  useEffect(() => {
+    if (device !== 'phone') return;
+    let busy = false;
+    const read = async () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      const n = await readSms();
+      busy = false;
+      if (n) {
+        showToast(`Added ${n} payment${n === 1 ? '' : 's'} from SMS.`);
+        setRefresh((r) => r + 1);
+      }
+    };
+    read();
+    document.addEventListener('visibilitychange', read);
+    return () => document.removeEventListener('visibilitychange', read);
+  }, [device, showToast]);
 
   const lockNow = () => {
     fetch('/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => {
@@ -226,6 +246,7 @@ export default function App() {
             onChangeTab={setSettingsTab}
             onToast={showToast}
             onLockNow={lockNow}
+            onAddAccount={() => setAddAccountMode('account')}
             firstRun={firstRun}
           />
         );

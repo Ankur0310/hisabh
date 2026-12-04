@@ -64,6 +64,7 @@ export interface TransactionItem {
   balanceAfter?: number;
   isCategory?: boolean;
   toAccountName?: string | null; // a transfer's other side
+  fromSms?: boolean; // read from a bank SMS on the phone, until the statement takes its place
 }
 
 export type InboxBucketId = 'where' | 'payees' | 'repeat' | 'friends';

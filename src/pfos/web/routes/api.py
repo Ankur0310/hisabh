@@ -73,6 +73,7 @@ def _line(x: lv.Line, a: lv.AccountLine) -> dict:
         "isCategory": x.category,
         "balanceAfter": _rupees(x.balance_paise),
         "interest": _rupees(x.interest_paise) if x.interest_paise else None,
+        "fromSms": x.from_sms,
     }
 
 
@@ -262,6 +263,7 @@ def transactions(
                     "date": t.date.isoformat(),
                     "dateLabel": _label(t.date),
                     "payee": t.counterparty_name or t.description or t.raw_narration[:48],
+                    "fromSms": (t.fingerprint or "").startswith("sms:"),
                     "rawNarration": t.raw_narration or t.description,
                     "amount": _rupees(t.amount_paise),
                     "direction": t.direction,

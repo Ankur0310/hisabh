@@ -9,7 +9,8 @@ from __future__ import annotations
 from pfos.parakh.decision import Decision
 from pfos.parakh.l0_clean import Line
 from pfos.parakh.rule_keys import RULE_KEYS
-from pfos.tagging.builtin_rules import SMALL, SMALL_RULE, small_limit
+from pfos.tagging import builtin_rules
+from pfos.tagging.builtin_rules import SMALL, SMALL_RULE
 
 PERSON_CHECK_PAISE = 3_000_00
 
@@ -20,7 +21,9 @@ def park(line: Line) -> Decision:
 
     if line.account_kind == "credit_card" and line.direction == "out" and not line.is_upi:
         return made("expense", "Miscellaneous", "needs_review", 0.3, "Card purchase (default)")
-    if line.direction == "out" and line.is_upi and 0 < line.amount_paise < small_limit():
+    if (
+        line.direction == "out" and line.is_upi and 0 < line.amount_paise < builtin_rules.small_limit()
+    ):  # looked up each time: the owner's setting
         return made("expense", SMALL, "auto_ok", 0.9, SMALL_RULE)
     if line.direction == "out" and line.is_upi:
         status = "needs_review" if line.amount_paise >= PERSON_CHECK_PAISE else "auto_ok"

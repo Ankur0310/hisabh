@@ -1,0 +1,183 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { MessageSquareText } from 'lucide-react';
+import { getJSON, sendJSON } from '../api/client';
+import { Btn, Card, CardHead, Note, Spinner } from './ui';
+
+export interface SmsState {
+  available: boolean; // the phone app can read SMS (an older app can't)
+  permission: boolean; // Android allows it
+  on: boolean; // you turned it on here
+  lastRead: number; // newest SMS read, ms since 1970
+  lines: number; // payments from SMS still waiting for their statement
+  noAccount: { digits: string; sender: string; count: number; last: string }[];
+}
+
+interface ReadResult extends SmsState {
+  added: number;
+  read: number;
+}
+
+/** Reads new bank SMS (the app calls this when it opens or comes back). Returns how many payments it added. */
+export async function readSms(): Promise<number> {
+  try {
+    const r = await sendJSON<ReadResult>('POST', '/sms/read');
+    return r.added ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+const when = (ms: number) =>
+  ms
+    ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    : 'not yet';
+
+export const SmsCard: React.FC<{ onToast: (m: string) => void; onAddAccount?: () => void }> = ({ onToast, onAddAccount }) => {
+  const [st, setSt] = useState<SmsState | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    getJSON<SmsState>('/sms').then(setSt).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    load();
+    // Android's "Allow?" question takes you out of the page: look again when you come back
+    const back = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('focus', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
+  }, [load]);
+
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key);
+    try {
+      await fn();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setBusy(null);
+      load();
+    }
+  };
+
+  if (!st) {
+    return (
+      <Card>
+        <Spinner />
+      </Card>
+    );
+  }
+
+  const title = (
+    <span className="inline-flex items-center gap-2">
+      <MessageSquareText size={15} /> Bank SMS
+    </span>
+  );
+
+  if (!st.available) {
+    return (
+      <Card>
+        <CardHead title={title} sub="Update the hisabh app to read payments from your bank's SMS." />
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHead
+        title={title}
+        sub={
+          st.on && st.permission
+            ? `On. Last read ${when(st.lastRead)}.`
+            : 'Your spends show up the day they happen, before the statement.'
+        }
+      />
+      <div className="mt-3 space-y-3 text-xs text-slate-700">
+        {!st.on && (
+          <>
+            <p>
+              hisabh reads the payment SMS your bank sends (debits, credits, card spends) and adds each one to its account
+              straight away. When you import that month's statement, the statement's line takes its place, and anything you
+              answered stays.
+            </p>
+            <Btn primary busy={busy === 'on'} onClick={() => run('on', async () => void (await sendJSON('POST', '/sms/on', { on: true })))}>
+              Turn on
+            </Btn>
+          </>
+        )}
+
+        {st.on && !st.permission && (
+          <>
+            <p>Android needs your OK first. Tap Allow, then choose “Allow” for SMS.</p>
+            <div className="flex flex-wrap gap-2">
+              <Btn primary busy={busy === 'ask'} onClick={() => run('ask', async () => void (await sendJSON('POST', '/sms/ask')))}>
+                Allow
+              </Btn>
+              <Btn onClick={() => run('settings', async () => void (await sendJSON('POST', '/sms/open-settings')))}>
+                Open app settings
+              </Btn>
+            </div>
+            <p className="text-[12px] text-slate-500">If Android doesn't ask any more, turn on SMS under Permissions in the app settings.</p>
+          </>
+        )}
+
+        {st.on && st.permission && (
+          <>
+            <p>
+              {st.lines
+                ? `${st.lines} payment${st.lines === 1 ? '' : 's'} from SMS, marked “SMS” in Money until the statement arrives.`
+                : 'No payments from SMS waiting for a statement.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Btn
+                primary
+                busy={busy === 'read'}
+                onClick={() =>
+                  run('read', async () => {
+                    const n = await readSms();
+                    onToast(n ? `Added ${n} payment${n === 1 ? '' : 's'} from SMS.` : 'No new bank payments.');
+                  })
+                }
+              >
+                Read now
+              </Btn>
+              <Btn busy={busy === 'off'} onClick={() => run('off', async () => void (await sendJSON('POST', '/sms/on', { on: false })))}>
+                Turn off
+              </Btn>
+            </div>
+          </>
+        )}
+
+        {st.noAccount.length > 0 && (
+          <div className="rounded-xl bg-amber-50 p-3">
+            <p className="font-semibold text-amber-900">Payments for accounts you haven't added</p>
+            <ul className="mt-1.5 space-y-1 text-amber-900">
+              {st.noAccount.slice(0, 5).map((n) => (
+                <li key={n.digits}>
+                  Ending {n.digits} ({n.sender}): {n.count} payment{n.count === 1 ? '' : 's'}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[12px] text-amber-800">
+              Add the account with these last digits and its next SMS will be read.
+              {onAddAccount && (
+                <>
+                  {' '}
+                  <button type="button" className="font-semibold underline" onClick={onAddAccount}>
+                    Add an account
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+        )}
+
+        <Note>Read on this phone only. Only bank payments are kept (amount, payee, reference); OTPs and other messages are skipped.</Note>
+      </div>
+    </Card>
+  );
+};

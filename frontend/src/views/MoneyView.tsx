@@ -107,8 +107,13 @@ const TxRow: React.FC<{ tx: TransactionItem; showAccount?: boolean; onOpen: () =
       <CategoryIcon category={tx.needsAnswer ? 'Needs your answer' : tx.category} size={15} className="mt-0.5" />
       <div className="min-w-0">
         <div className="truncate text-xs font-semibold text-slate-900">{tx.payee}</div>
-        <div className="mt-0.5 truncate font-mono text-[12px] text-slate-400">{tx.rawNarration}</div>
+        {tx.fromSms ? (
+          <div className="mt-0.5 truncate text-[12px] text-slate-400">From your bank's SMS, until the statement arrives</div>
+        ) : (
+          <div className="mt-0.5 truncate font-mono text-[12px] text-slate-400">{tx.rawNarration}</div>
+        )}
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
+          {tx.fromSms && <span className="rounded-md bg-sky-50 px-1.5 font-semibold text-sky-700">SMS</span>}
           <span>{tx.dateLabel}</span>
           {showAccount && (
             <>

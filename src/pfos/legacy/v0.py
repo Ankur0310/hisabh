@@ -229,8 +229,8 @@ def convert(s: Session) -> Report:
     txns = list(s.scalars(select(Transaction).order_by(Transaction.date, Transaction.id)))
     line_of: dict[int, int] = {}
     for t in txns:
-        if t.import_id is None:
-            continue
+        if t.import_id is None and not (t.fingerprint or "").startswith("sms:"):
+            continue  # a line you added by hand; a bank SMS is a statement line until its statement arrives
         acct_row = store.get_account(s, codes[t.account_id])
         assert acct_row is not None
         line = StatementLineRow(

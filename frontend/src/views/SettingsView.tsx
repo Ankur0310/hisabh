@@ -3,6 +3,7 @@ import { Camera, Check, Copy, ExternalLink, Lock, Pause, Play, Plus, Smartphone,
 import { getJSON, postForm, sendJSON } from '../api/client';
 import { useLoad } from '../api/money';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { SmsCard } from '../components/SmsCard';
 import { Btn, Card, CardHead, Empty, ErrorNote, Field, Input, Note, Select, Spinner, SubTabs, Textarea } from '../components/ui';
 
 export type SettingsTab = 'general' | 'rules' | 'categories' | 'phone' | 'feedback';
@@ -14,6 +15,7 @@ interface Props {
   onChangeTab: (t: SettingsTab) => void;
   onToast: (m: string) => void;
   onLockNow: () => void;
+  onAddAccount?: () => void;
 }
 
 const useAct = (onToast: (m: string) => void, after: () => void) => {
@@ -521,7 +523,7 @@ const Recent: React.FC<{ recent: PhoneData['recent'] }> = ({ recent }) => (
   </Card>
 );
 
-const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, first }) => {
+const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, first, onAddAccount }) => {
   const [reload, setReload] = useState(0);
   const { data: d, error } = useLoad<PhoneData>(() => getJSON('/phone'), [reload]);
   const { busy, act } = useAct(onToast, () => setReload((r) => r + 1));
@@ -616,6 +618,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
               </div>
             )}
           </Card>
+          <SmsCard onToast={onToast} onAddAccount={onAddAccount} />
         </div>
         <div className="min-w-0 space-y-5">
           <Card>

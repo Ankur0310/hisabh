@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         Updater.init(this);
+        SmsReader.init(this);
         startEngine();
     }
 

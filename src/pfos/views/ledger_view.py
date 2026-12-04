@@ -58,9 +58,9 @@ def my_accounts(s: Session) -> list[AccountLine]:
     raw = store.account_balances(s)
     last = dict(
         s.execute(
-            select(StatementLineRow.ledger_account_id, func.max(StatementLineRow.date)).group_by(
-                StatementLineRow.ledger_account_id
-            )
+            select(StatementLineRow.ledger_account_id, func.max(StatementLineRow.date))
+            .where(StatementLineRow.import_file_id.is_not(None))  # a statement's lines, not SMS lines
+            .group_by(StatementLineRow.ledger_account_id)
         )
         .tuples()
         .all()
@@ -197,6 +197,7 @@ class Line:
     balance_paise: int  # natural balance after this line
     interest_paise: int = 0  # the interest part of a loan payment (shown beside it)
     category: bool = False  # goes_to is a category (gets its icon); not a person's name
+    from_sms: bool = False  # read from a bank SMS on the phone, until the statement takes its place
 
 
 def _other_side(code: str, name: str) -> tuple[str, str]:
@@ -305,5 +306,8 @@ def account_lines(s: Session, code: str, limit: int = 300, offset: int = 0) -> l
             text = sl.raw_text or text
             if sl.legacy_transaction_id is not None:
                 title = payees.get(sl.legacy_transaction_id) or ""
-        lines.append(Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, bal, interest, is_cat))
+        sms = sl is not None and sl.fingerprint.startswith("sms:")
+        lines.append(
+            Line(e.id, e.date, title or text[:48] or words, text, words, kind, amt, bal, interest, is_cat, sms)
+        )
     return list(reversed(lines))

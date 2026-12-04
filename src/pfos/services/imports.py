@@ -706,7 +706,45 @@ def check_batch(s, batch: ImportBatch) -> dict:
 
 
 # ------------------------------------------------------------------ commit / undo
+def new_row(s, acct: Account, r: ParsedRow, fp: str, cats: dict, aliases, rmap, import_id: int | None):
+    """A line from a parsed row, sorted by your rules, the built-in rules and recurring series (not yet added).
+    Returns (line, decision, category id): record the decision once the line has an id."""
+    c = _classify_row(r, acct, aliases, rmap)
+    cp = extract_cp(r.narration)
+    cat_id = getattr(c, "category_id", None) or (cats.get(c.category) if c.category else None)
+    from_rule = c.rule.startswith("Your rule")
+    t = Transaction(
+        counterparty_key=cp.key,
+        counterparty_name=cp.name[:80],
+        counterparty_kind=cp.kind,
+        account_id=acct.id,
+        date=r.date,
+        value_date=r.value_date,
+        amount_paise=r.amount_paise,
+        direction=r.direction,
+        txn_type=c.txn_type,
+        category_id=cat_id,
+        description="",
+        raw_narration=r.narration,
+        payment_method=_pay_method(r.narration)
+        if acct.kind != "credit_card"
+        else ("upi" if "UPI" in r.narration.upper() else "card"),
+        reference=r.reference[:100],
+        fingerprint=fp,
+        import_id=import_id,
+        tag_source="learned_rule" if from_rule else ("builtin_rule" if c.rule != "No rule matched" else "none"),
+        tag_confidence=c.confidence,
+        review_status=c.review_status,
+        is_emi_conversion=bool((r.extra or {}).get("emi_conversion")),
+        note=f"Rule: {c.rule}",
+        series_id=int(c.source_ref[7:]) if c.source_ref.startswith("series:") else None,
+    )
+    return t, c, cat_id
+
+
 def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases, rmap=None) -> int:
+    from pfos.sms import capture
+
     rows = [ParsedRow.from_json(r) for r in json.loads(f.rows_json or "[]")]
     rmap = learned.rules_map(s) if rmap is None else rmap
     n = 0
@@ -715,36 +753,8 @@ def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases
         if fp in seen:
             continue
         seen.add(fp)
-        c = _classify_row(r, acct, aliases, rmap)
-        cp = extract_cp(r.narration)
-        cat_id = getattr(c, "category_id", None) or (cats.get(c.category) if c.category else None)
-        from_rule = c.rule.startswith("Your rule")
-        t = Transaction(
-            counterparty_key=cp.key,
-            counterparty_name=cp.name[:80],
-            counterparty_kind=cp.kind,
-            account_id=acct.id,
-            date=r.date,
-            value_date=r.value_date,
-            amount_paise=r.amount_paise,
-            direction=r.direction,
-            txn_type=c.txn_type,
-            category_id=cat_id,
-            description="",
-            raw_narration=r.narration,
-            payment_method=_pay_method(r.narration)
-            if acct.kind != "credit_card"
-            else ("upi" if "UPI" in r.narration.upper() else "card"),
-            reference=r.reference[:100],
-            fingerprint=fp,
-            import_id=f.id,
-            tag_source="learned_rule" if from_rule else ("builtin_rule" if c.rule != "No rule matched" else "none"),
-            tag_confidence=c.confidence,
-            review_status=c.review_status,
-            is_emi_conversion=bool((r.extra or {}).get("emi_conversion")),
-            note=f"Rule: {c.rule}",
-            series_id=int(c.source_ref[7:]) if c.source_ref.startswith("series:") else None,
-        )
+        t, c, cat_id = new_row(s, acct, r, fp, cats, aliases, rmap, f.id)
+        capture.replace_with_statement_row(s, t)  # the SMS line for this payment, if any, gives way to it
         s.add(t)
         decided.append((t, c, cat_id))
         n += 1
@@ -753,7 +763,8 @@ def _insert_rows(s, acct: Account, f: ImportFile, seen: set, cats: dict, aliases
 
         s.flush()
         for t, c, cat_id in decided:
-            record(s, t, c, cat_id)
+            if t.tag_source != "manual":  # your answer carried over from its SMS line is not a rule's decision
+                record(s, t, c, cat_id)
     return n
 
 
