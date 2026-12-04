@@ -19,11 +19,15 @@ interface ReadResult extends SmsState {
   missingAccount: number; // a payment, but no account has those last digits
   onStatement: number; // already on an imported statement
   seen: number; // added before
+  unreadable?: number; // SMS that broke the reader (skipped)
+  error?: string; // what went wrong, if anything
 }
 
 /** What one read found, in words: how many SMS, and why none were added if none were. */
 export function readSummary(r: ReadResult): string {
-  if (r.added) return `Added ${r.added} payment${r.added === 1 ? '' : 's'} from SMS.`;
+  if (r.error && !r.read) return `Could not read SMS. ${r.error}`;
+  const odd = r.unreadable ? ` ${r.unreadable} could not be read (${r.error}).` : '';
+  if (r.added) return `Added ${r.added} payment${r.added === 1 ? '' : 's'} from SMS.${odd}`;
   if (!r.read) return 'No bank SMS found on this phone in the last 45 days.';
   const why = [
     r.seen && `${r.seen} added before`,
@@ -31,7 +35,7 @@ export function readSummary(r: ReadResult): string {
     r.missingAccount && `${r.missingAccount} for an account whose last digits don't match`,
     r.notPayment && `${r.notPayment} not payments`,
   ].filter(Boolean);
-  return `Read ${r.read} bank SMS, nothing new: ${why.join(', ')}.`;
+  return `Read ${r.read} bank SMS, nothing new: ${why.join(', ') || 'none were payments'}.${odd}`;
 }
 
 /** Reads new bank SMS (the app calls this when it opens or comes back). Returns how many payments it added. */

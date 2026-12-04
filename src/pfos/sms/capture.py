@@ -40,6 +40,8 @@ class Result:
     on_statement: int = 0  # already on an imported statement
     not_payment: int = 0
     no_account: int = 0
+    unreadable: int = 0  # an SMS that broke the reader: skipped, so the others still count
+    error: str = ""  # the first such error (its kind, never the SMS text)
     newest_ms: int = 0
     lines: list[int] = field(default_factory=list)
 
@@ -128,36 +130,21 @@ def take(s, messages: list[dict[str, Any]]) -> Result:
     accounts = list(s.scalars(select(Account).where(Account.is_archived.is_(False))))
     no_account = json.loads(_setting(s, NO_ACCOUNT, "{}") or "{}")
     cats, aliases, rmap = imports._categories(s), imports._aliases(), learned.rules_map(s)
-    decided = []
-    for m in sorted(messages, key=lambda m: int(m.get("at") or 0)):
-        sender, body, at_ms = str(m.get("sender") or ""), str(m.get("body") or ""), int(m.get("at") or 0)
-        res.newest_ms = max(res.newest_ms, at_ms)
-        fp = fingerprint(sender, body, at_ms)
-        if s.scalar(select(Transaction.id).where(Transaction.fingerprint == fp)):
-            res.seen += 1
-            continue
-        p = parse(sender, body, datetime.fromtimestamp(at_ms / 1000))
-        if p is None:
-            res.not_payment += 1
-            continue
-        acct = _account(accounts, p)
-        if acct is None:
-            res.no_account += 1
-            if p.last4:
-                n = no_account.get(p.last4, {})
-                no_account[p.last4] = {"sender": sender, "count": int(n.get("count", 0)) + 1, "last": p.on.isoformat()}
-            continue
-        if p.on < acct.opening_date or _on_statement(s, acct, p):
-            res.on_statement += 1
-            continue
-        row = ParsedRow(date=p.on, amount_paise=p.amount_paise, direction=p.direction, narration=narration(p),
-                        balance_paise=p.balance_paise, reference=p.reference)  # fmt: skip
-        t, c, cat_id = imports.new_row(s, acct, row, fp, cats, aliases, rmap, None)
-        t.payment_method = "card" if p.card and not p.vpa else "upi"
-        t.note = f"From SMS ({sender}). {t.note}"
-        s.add(t)
-        decided.append((t, c, cat_id))
-        res.added += 1
+    decided: list[Any] = []  # (line, decision, category id)
+
+    def when(m: dict[str, Any]) -> int:
+        try:
+            return int(m.get("at") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    for m in sorted(messages, key=when):
+        try:
+            with s.begin_nested():
+                _take_one(s, m, res, accounts, no_account, cats, aliases, rmap, decided)
+        except Exception as e:  # noqa: BLE001 - one odd SMS must not stop the rest
+            res.unreadable += 1
+            res.error = res.error or f"{type(e).__name__}: {str(e)[:120]}"
     s.flush()
     for t, c, cat_id in decided:
         record(s, t, c, cat_id)
@@ -166,6 +153,39 @@ def take(s, messages: list[dict[str, Any]]) -> Result:
     if res.newest_ms:
         _put(s, LAST_READ, str(max(res.newest_ms, int(_setting(s, LAST_READ, "0") or 0))))
     return res
+
+
+def _take_one(s, m, res: Result, accounts, no_account, cats, aliases, rmap, decided) -> None:
+    from pfos.services import imports
+
+    sender, body, at_ms = str(m.get("sender") or ""), str(m.get("body") or ""), int(m.get("at") or 0)
+    res.newest_ms = max(res.newest_ms, at_ms)
+    fp = fingerprint(sender, body, at_ms)
+    if s.scalar(select(Transaction.id).where(Transaction.fingerprint == fp)):
+        res.seen += 1
+        return
+    p = parse(sender, body, datetime.fromtimestamp(at_ms / 1000))
+    if p is None:
+        res.not_payment += 1
+        return
+    acct = _account(accounts, p)
+    if acct is None:
+        res.no_account += 1
+        if p.last4:
+            n = no_account.get(p.last4, {})
+            no_account[p.last4] = {"sender": sender, "count": int(n.get("count", 0)) + 1, "last": p.on.isoformat()}
+        return
+    if p.on < acct.opening_date or _on_statement(s, acct, p):
+        res.on_statement += 1
+        return
+    row = ParsedRow(date=p.on, amount_paise=p.amount_paise, direction=p.direction, narration=narration(p),
+                    balance_paise=p.balance_paise, reference=p.reference)  # fmt: skip
+    t, c, cat_id = imports.new_row(s, acct, row, fp, cats, aliases, rmap, None)
+    t.payment_method = "card" if p.card and not p.vpa else "upi"
+    t.note = f"From SMS ({sender}). {t.note}"
+    s.add(t)
+    decided.append((t, c, cat_id))
+    res.added += 1
 
 
 def replace_with_statement_row(s, t: Transaction) -> Transaction | None:

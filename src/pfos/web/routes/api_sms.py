@@ -60,13 +60,25 @@ def sms_read():
     with _reading:
         # always the last 45 days: an SMS skipped before (its account's digits weren't filled in yet) is read
         # again once they are; SMS already added are recognised and not added twice
-        messages = android.read(android.since(0))
-        with session_scope() as s:
-            res = capture.take(s, messages)
+        try:
+            messages = android.read(android.since(0))
+        except Exception as e:  # noqa: BLE001 - say what failed, on the card
+            return {
+                **st,
+                "added": 0,
+                "read": 0,
+                "error": f"Reading SMS on the phone: {type(e).__name__}: {str(e)[:160]}",
+            }
+        try:
+            with session_scope() as s:
+                res = capture.take(s, messages)
+        except Exception as e:  # noqa: BLE001
+            return {**st, "added": 0, "read": len(messages), "error": f"Saving: {type(e).__name__}: {str(e)[:160]}"}
         if res.added:
             from pfos.services import ledger_sync
 
             with session_scope() as s:  # the new lines show on Today and Money at once
                 ledger_sync.ensure_fresh(s)
-    counts = {"notPayment": res.not_payment, "onStatement": res.on_statement, "seen": res.seen}
+    counts = {"notPayment": res.not_payment, "onStatement": res.on_statement, "seen": res.seen,
+              "unreadable": res.unreadable, "error": res.error}  # fmt: skip
     return {**_state(), "added": res.added, "read": len(messages), "missingAccount": res.no_account, **counts}

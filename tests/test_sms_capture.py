@@ -198,3 +198,12 @@ def test_digits_filled_in_later_still_count(env, monkeypatch):
     with session_scope() as s:
         s.get(Account, ids["SBI savings"]).last4 = "7710"
     assert c.post("/api/v1/sms/read").json()["added"] == 1  # the same SMS, read again, now has its account
+
+
+def test_one_odd_sms_does_not_stop_the_rest(env):
+    c, ids, _ = env
+    _setup(c, ids)
+    odd = {"sender": "AD-SBIUPI", "body": SWIGGY["body"], "at": "not a time"}
+    with session_scope() as s:
+        r = capture.take(s, [odd, FRIEND])
+    assert (r.added, r.unreadable) == (1, 1) and r.error.startswith("ValueError")
