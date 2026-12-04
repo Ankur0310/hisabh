@@ -153,7 +153,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
               It runs on this computer with Ollama. Your statements never leave it.
             </p>
           </div>
-          <ol className="flex flex-wrap gap-2 text-[11px]">
+          <ol className="flex flex-wrap gap-2 text-[12px]">
             {steps.map((s) => (
               <li
                 key={s.label}
@@ -203,7 +203,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                 style={{ width: `${ai.pull.total ? Math.round((100 * ai.pull.done) / ai.pull.total) : 3}%` }}
               />
             </div>
-            <div className="mt-1 font-mono text-[11px] text-slate-500">
+            <div className="mt-1 font-mono text-[12px] text-slate-500">
               {ai.pull.status}
               {ai.pull.total ? `: ${(ai.pull.done / 1e9).toFixed(1)} of ${(ai.pull.total / 1e9).toFixed(1)} GB` : ''}
             </div>
@@ -220,9 +220,9 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                 <div key={m[0]} className={`rounded-xl border p-3.5 ${i === 0 ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-200'}`}>
                   <div className="flex items-center gap-2 font-mono text-xs font-semibold text-slate-900">
                     {m[0]}
-                    {i === 0 && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[10px] text-emerald-700">suggested</span>}
+                    {i === 0 && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-sans text-[11px] text-emerald-700">suggested</span>}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-500">
+                  <div className="mt-0.5 text-[12px] text-slate-500">
                     {m[1]}, {m[2]}
                   </div>
                   <div className="mt-2.5">
@@ -327,7 +327,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                     />
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-semibold text-slate-900">{p.name}</span>
-                      <span className="block truncate font-mono text-[11px] text-slate-400">{p.text}</span>
+                      <span className="block truncate font-mono text-[12px] text-slate-400">{p.text}</span>
                     </span>
                   </label>
                   <span className="shrink-0 text-right">
@@ -335,7 +335,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                       {p.dir === 'in' ? '+' : ''}
                       {formatINR(p.total)}
                     </span>
-                    <span className="block text-[11px] text-slate-500">
+                    <span className="block text-[12px] text-slate-500">
                       {p.count} line{p.count === 1 ? '' : 's'} · {Math.round(p.conf * 100)}% sure
                     </span>
                   </span>
@@ -358,11 +358,11 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                     </optgroup>
                   ))}
                 </select>
-                {(p.reason || p.why) && <p className="text-[11px] text-slate-500">{p.reason ? `AI: “${p.reason}”` : p.why}</p>}
+                {(p.reason || p.why) && <p className="text-[12px] text-slate-500">{p.reason ? `AI: “${p.reason}”` : p.why}</p>}
               </div>
             ))}
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">
+          <p className="mt-2 text-[12px] text-slate-500">
             Ticked answers are saved and become rules for their payees. Unticked ones stay as best guesses for the Inbox.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -418,7 +418,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
                 <button
                   type="button"
                   onClick={() => act(`fd-${i}`, `/train/fact/${i}/delete`, [])}
-                  className="shrink-0 text-[11px] font-medium text-rose-600 hover:underline"
+                  className="shrink-0 text-[12px] font-medium text-rose-600 hover:underline"
                 >
                   Remove
                 </button>
@@ -430,7 +430,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
         <div className={`mt-6 grid gap-4 border-t border-slate-100 pt-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <div>
             <div className="text-xs font-semibold text-slate-800">Learning mode</div>
-            <p className="mt-0.5 text-[11px] text-slate-500">
+            <p className="mt-0.5 text-[12px] text-slate-500">
               {ai.learning
                 ? 'On: the AI only suggests; nothing is tagged without you.'
                 : `Off: the AI tags on its own when at least ${Math.round(ai.threshold * 100)}% sure.`}
@@ -443,7 +443,7 @@ const LocalAIPanel: React.FC<{ isMobile: boolean; onToast: (m: string) => void; 
           </div>
           <div>
             <div className="text-xs font-semibold text-slate-800">Small daily spends</div>
-            <p className="mt-0.5 text-[11px] text-slate-500">UPI payments under this amount are filed as small spends (0 = off).</p>
+            <p className="mt-0.5 text-[12px] text-slate-500">UPI payments under this amount are filed as small spends (0 = off).</p>
             <div className="mt-2 flex gap-2">
               <input
                 value={limit}
@@ -631,7 +631,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ isMobile, isPhone, initial
                         </span>
                       </div>
                       {k.total > 0 && <div className="mt-2 font-mono text-sm font-bold text-slate-900 tabular-nums">{formatINR(k.total)}</div>}
-                      {!isMobile && <div className="mt-1 truncate text-[11px] text-slate-500">{k.about}</div>}
+                      {!isMobile && <div className="mt-1 truncate text-[12px] text-slate-500">{k.about}</div>}
                     </button>
                   );
                 })}
@@ -644,7 +644,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ isMobile, isPhone, initial
                       <span className="font-medium text-slate-700">
                         {list[0]?.group} ({list.length})
                       </span>
-                      {!isMobile && <span className="font-mono text-[11px]">J / K</span>}
+                      {!isMobile && <span className="font-mono text-[12px]">J / K</span>}
                     </div>
                     <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                       {list.map((item) => {
@@ -663,7 +663,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ isMobile, isPhone, initial
                           >
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-xs font-semibold text-slate-900">{item.title}</div>
-                              <div className="mt-0.5 truncate text-[11px] text-slate-500">{item.sub}</div>
+                              <div className="mt-0.5 truncate text-[12px] text-slate-500">{item.sub}</div>
                             </div>
                             <div className="flex shrink-0 items-center gap-1.5">
                               {item.amount > 0 && (

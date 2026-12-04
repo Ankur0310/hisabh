@@ -104,7 +104,7 @@ export const AccountsPanel: React.FC<{
                   </Btn>
                   <Btn onClick={() => setMatch(null)}>Cancel</Btn>
                 </div>
-                <p className="text-[11px] text-slate-500 sm:col-span-3">One adjustment for the difference is added on that date; history stays.</p>
+                <p className="text-[12px] text-slate-500 sm:col-span-3">One adjustment for the difference is added on that date; history stays.</p>
               </div>
             )}
           </div>
@@ -168,9 +168,9 @@ export const LoanPanel: React.FC<{ code: string; isMobile: boolean; onToast: (m:
           ['EMIs left', l.emisLeft ?? '–', l.lastEmi ? `last about ${dayLabel(l.lastEmi)}` : ''],
         ].map(([k, v, s]) => (
           <div key={String(k)} className="min-w-0">
-            <div className="text-[11px] text-slate-500">{k}</div>
+            <div className="text-[12px] text-slate-500">{k}</div>
             <div className="font-mono text-sm font-bold tabular-nums">{v}</div>
-            <div className="truncate text-[11px] text-slate-500">{s}</div>
+            <div className="truncate text-[12px] text-slate-500">{s}</div>
           </div>
         ))}
       </div>
@@ -233,7 +233,7 @@ export const LoanPanel: React.FC<{ code: string; isMobile: boolean; onToast: (m:
               <span>
                 {dayLabel(e.on)}: {e.kind === 'rate' ? `rate ${(e.value / 100).toFixed(2)}% a year` : `lender showed ${inr(e.value, 2)} owed`}
               </span>
-              <button type="button" onClick={() => act(`ev${e.id}`, `/loans/${l.accountId}/event/${e.id}/remove`)} className="text-[11px] font-medium text-rose-600 hover:underline">
+              <button type="button" onClick={() => act(`ev${e.id}`, `/loans/${l.accountId}/event/${e.id}/remove`)} className="text-[12px] font-medium text-rose-600 hover:underline">
                 Remove
               </button>
             </div>
@@ -295,9 +295,9 @@ export const TransfersPanel: React.FC<{ onToast: (m: string) => void }> = ({ onT
                     <span className="block font-semibold text-slate-900">
                       {p.out.account} → {p.in.account} · {inr(p.out.amount)}
                     </span>
-                    <span className="block truncate font-mono text-[11px] text-slate-400">{p.out.text}</span>
-                    <span className="block truncate font-mono text-[11px] text-slate-400">{p.in.text}</span>
-                    <span className="block text-[11px] text-slate-500">
+                    <span className="block truncate font-mono text-[12px] text-slate-400">{p.out.text}</span>
+                    <span className="block truncate font-mono text-[12px] text-slate-400">{p.in.text}</span>
+                    <span className="block text-[12px] text-slate-500">
                       {dayLabel(p.out.date)} / {dayLabel(p.in.date)}
                     </span>
                   </span>
@@ -331,8 +331,8 @@ export const TransfersPanel: React.FC<{ onToast: (m: string) => void }> = ({ onT
                   <div className="truncate text-xs font-semibold text-slate-900">
                     {p.out.account} → {p.in?.account ?? '?'}
                   </div>
-                  <div className="truncate font-mono text-[11px] text-slate-400">{p.out.text}</div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="truncate font-mono text-[12px] text-slate-400">{p.out.text}</div>
+                  <div className="text-[12px] text-slate-500">
                     {dayLabel(p.out.date)} · {p.type}
                   </div>
                 </div>

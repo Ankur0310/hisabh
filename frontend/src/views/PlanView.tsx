@@ -135,7 +135,7 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
               <div className="mt-1.5">
                 <Meter pct={r.pct} level={r.level} />
               </div>
-              <div className={`mt-1 text-[11px] ${r.left < 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+              <div className={`mt-1 text-[12px] ${r.left < 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                 {r.left < 0 ? `${inr(-r.left)} over` : `${inr(r.left)} left`}
               </div>
             </div>
@@ -143,10 +143,10 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
         </div>
         {d.progress.unbudgeted.length > 0 && !edit && (
           <div className="mt-5 border-t border-slate-100 pt-4">
-            <div className="text-[11px] font-semibold text-slate-400">Spent with no budget</div>
+            <div className="text-[12px] font-semibold text-slate-400">Spent with no budget</div>
             <div className="mt-2 flex flex-wrap gap-2">
               {d.progress.unbudgeted.map(([n, p]) => (
-                <span key={n} className="rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600">
+                <span key={n} className="rounded-lg bg-slate-50 px-2.5 py-1 text-[12px] text-slate-600">
                   {n} <span className="font-mono">{inr(p)}</span>
                 </span>
               ))}
@@ -193,7 +193,7 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
               <div key={i} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-slate-900">{r.item.name}</div>
-                  <div className={`text-[11px] ${r.state === 'missing' ? 'font-medium text-amber-700' : 'text-slate-500'}`}>
+                  <div className={`text-[12px] ${r.state === 'missing' ? 'font-medium text-amber-700' : 'text-slate-500'}`}>
                     {r.state === 'seen' ? 'Seen' : r.state === 'missing' ? 'Not seen yet' : 'Expected'} · {dayLabel(r.date)}
                   </div>
                 </div>
@@ -206,13 +206,13 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
         )}
         {d.items.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-3">
-            <div className="text-[11px] font-semibold text-slate-400">Saved ({d.items.length})</div>
+            <div className="text-[12px] font-semibold text-slate-400">Saved ({d.items.length})</div>
             <div className="mt-1 divide-y divide-slate-100">
               {d.items.map((it) => (
                 <div key={it.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className={`min-w-0 ${it.is_active ? '' : 'opacity-50'}`}>
                     <div className="truncate text-xs font-semibold text-slate-900">{it.name}</div>
-                    <div className="truncate text-[11px] text-slate-500">
+                    <div className="truncate text-[12px] text-slate-500">
                       {it.frequency}, day {it.day} · {inr(it.amount_paise)}
                       {it.category ? ` · ${it.category}` : ''}
                     </div>
@@ -237,7 +237,7 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
         )}
         {d.suggestions.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-3">
-            <div className="text-[11px] font-semibold text-slate-400">Found in your statements</div>
+            <div className="text-[12px] font-semibold text-slate-400">Found in your statements</div>
             <div className="mt-1 divide-y divide-slate-100">
               {d.suggestions.map((s) => {
                 const v = pickValue(s);
@@ -252,7 +252,7 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
                       />
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-semibold text-slate-900">{s.name}</span>
-                        <span className="block truncate text-[11px] text-slate-500">
+                        <span className="block truncate text-[12px] text-slate-500">
                           {s.frequency}, around day {s.day} · {s.count} times · {s.account}
                         </span>
                       </span>
@@ -396,7 +396,7 @@ const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                   <Target size={15} className="shrink-0 text-indigo-600" /> <span className="truncate">{g.name}</span>
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[12px] text-slate-500">
                   {g.target_date ? `By ${dayLabel(g.target_date)}` : 'No date'}
                   {g.note ? ` · ${g.note}` : ''}
                 </div>
@@ -440,7 +440,7 @@ const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
               <Meter pct={g.progress.pct} level={g.progress.pct >= 1 ? 'ok' : 'ok'} />
             </div>
             {g.progress.monthly !== null && g.progress.remaining > 0 && (
-              <p className="mt-2 text-[11px] text-slate-500">
+              <p className="mt-2 text-[12px] text-slate-500">
                 Put away about <strong className="font-mono text-slate-800">{inr(g.progress.monthly)}</strong> a month to get there.
               </p>
             )}
@@ -497,28 +497,28 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
     <div className="space-y-6">
       <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
         <Card className="col-span-2 sm:col-span-1">
-          <div className="text-[11px] text-slate-500">Net worth today</div>
+          <div className="text-[12px] text-slate-500">Net worth today</div>
           <div className="mt-1 font-mono text-xl font-bold tabular-nums">{inr(d.nw ?? 0)}</div>
           {d.plan_now ? (
-            <div className={`mt-1 text-[11px] ${(d.nw ?? 0) >= d.plan_now ? 'text-emerald-700' : 'text-rose-600'}`}>
+            <div className={`mt-1 text-[12px] ${(d.nw ?? 0) >= d.plan_now ? 'text-emerald-700' : 'text-rose-600'}`}>
               {(d.nw ?? 0) >= d.plan_now ? 'Ahead of plan by ' : 'Behind plan by '}
               {inr(Math.abs((d.nw ?? 0) - d.plan_now))}
             </div>
           ) : null}
         </Card>
         <Card>
-          <div className="text-[11px] text-slate-500">Retire at</div>
+          <div className="text-[12px] text-slate-500">Retire at</div>
           <div className="mt-1 font-mono text-xl font-bold">{d.retire_age}</div>
-          <div className="text-[11px] text-slate-500">{d.years_left} years to go</div>
+          <div className="text-[12px] text-slate-500">{d.years_left} years to go</div>
         </Card>
         <Card>
-          <div className="text-[11px] text-slate-500">Target corpus</div>
+          <div className="text-[12px] text-slate-500">Target corpus</div>
           <div className="mt-1 font-mono text-xl font-bold">{formatINR(d.p?.retire_corpus ?? 0)}</div>
         </Card>
         <Card>
-          <div className="text-[11px] text-slate-500">Invest a month</div>
+          <div className="text-[12px] text-slate-500">Invest a month</div>
           <div className="mt-1 font-mono text-xl font-bold">{inr(d.plan_inv ?? 0)}</div>
-          <div className="text-[11px] text-slate-500">last month {inr(d.inv_tot?.[last - 1] ?? 0)}</div>
+          <div className="text-[12px] text-slate-500">last month {inr(d.inv_tot?.[last - 1] ?? 0)}</div>
         </Card>
       </div>
 
@@ -533,17 +533,17 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
               <div key={b.name} className="rounded-xl border border-slate-200 p-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-xs font-semibold text-slate-900">{b.name}</span>
-                  {lim === null || lim === undefined ? <span className="text-[11px] text-slate-400">tracking</span> : null}
+                  {lim === null || lim === undefined ? <span className="text-[12px] text-slate-400">tracking</span> : null}
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold tabular-nums">
-                  {inr(now)} {lim !== null && lim !== undefined && <span className="font-sans text-[11px] font-normal text-slate-500">of {inr(lim)}{yearly ? ' · 12 months' : ''}</span>}
+                  {inr(now)} {lim !== null && lim !== undefined && <span className="font-sans text-[12px] font-normal text-slate-500">of {inr(lim)}{yearly ? ' · 12 months' : ''}</span>}
                 </div>
                 {lim !== null && lim !== undefined && lim > 0 && (
                   <div className="mt-1.5">
                     <Meter pct={now / lim} />
                   </div>
                 )}
-                <div className="mt-1.5 truncate text-[10px] text-slate-400">{b.cats.join(' · ')}</div>
+                <div className="mt-1.5 truncate text-[11px] text-slate-400">{b.cats.join(' · ')}</div>
                 {edit && (
                   <div className="mt-2">
                     <Input

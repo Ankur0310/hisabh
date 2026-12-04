@@ -107,8 +107,8 @@ const TxRow: React.FC<{ tx: TransactionItem; showAccount?: boolean; onOpen: () =
       <CategoryIcon category={tx.needsAnswer ? 'Needs your answer' : tx.category} size={15} className="mt-0.5" />
       <div className="min-w-0">
         <div className="truncate text-xs font-semibold text-slate-900">{tx.payee}</div>
-        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{tx.rawNarration}</div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+        <div className="mt-0.5 truncate font-mono text-[12px] text-slate-400">{tx.rawNarration}</div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
           <span>{tx.dateLabel}</span>
           {showAccount && (
             <>
@@ -138,7 +138,7 @@ const TxRow: React.FC<{ tx: TransactionItem; showAccount?: boolean; onOpen: () =
         {formatINR(tx.amount, { decimals: 2 })}
       </div>
       {tx.balanceAfter !== undefined && (
-        <div className="font-mono text-[10px] text-slate-400 tabular-nums">{formatINR(tx.balanceAfter)}</div>
+        <div className="font-mono text-[11px] text-slate-400 tabular-nums">{formatINR(tx.balanceAfter)}</div>
       )}
     </div>
   </button>
@@ -313,7 +313,7 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
                   const Icon = look.icon;
                   return (
                     <div key={g.name} className={gi ? 'mt-4 border-t border-slate-100 pt-3' : ''}>
-                      <div className="text-[11px] font-semibold text-slate-400">{g.name}</div>
+                      <div className="text-[12px] font-semibold text-slate-400">{g.name}</div>
                       <div className="mt-2 space-y-1">
                         {g.items.map((acc) => {
                           const active = activeAccount?.id === acc.id && !isMobile;
@@ -352,7 +352,7 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
                 <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-slate-200 pt-4">
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900">Net worth</div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[12px] text-slate-400">
                       Accounts
                       {money.data.friendsOwe > 0 && <> + {formatINR(money.data.friendsOwe)} friends owe you</>}
                       {money.data.youOwe > 0 && <> − {formatINR(money.data.youOwe)} you owe</>}
@@ -366,13 +366,13 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
 
               {money.data.comingUp.length > 0 && (
                 <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-                  <div className="text-[11px] font-semibold text-slate-400">Coming up</div>
+                  <div className="text-[12px] font-semibold text-slate-400">Coming up</div>
                   <div className="mt-2 divide-y divide-slate-100">
                     {money.data.comingUp.map((c, i) => (
                       <div key={i} className="flex items-center justify-between gap-3 py-2.5">
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-slate-900">{c.payee}</div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[12px] text-slate-500">
                             {c.state === 'missing' ? (
                               <span className="font-medium text-amber-700">Not seen yet, was due {c.dateLabel}</span>
                             ) : (
@@ -427,7 +427,7 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
                     >
                       {formatINR(activeAccount.balance, { decimals: 2 })}
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[12px] text-slate-400">
                       {activeAccount.isLiability && activeAccount.balance > 0 ? 'to pay' : 'balance in the ledger'}
                     </div>
                   </div>

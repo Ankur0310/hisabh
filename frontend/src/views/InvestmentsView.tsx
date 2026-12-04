@@ -166,7 +166,7 @@ export const InvestmentsView: React.FC<{ isMobile: boolean; onToast: (m: string)
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="block font-mono text-xs font-semibold tabular-nums">{formatINR(rs(p.net))}</span>
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-[12px] text-slate-500">
                     in {formatINR(rs(p.in))} · out {formatINR(rs(p.out))}
                   </span>
                 </span>
@@ -192,12 +192,12 @@ export const InvestmentsView: React.FC<{ isMobile: boolean; onToast: (m: string)
                     <div key={h.id} className="flex items-center justify-between gap-3 py-2.5">
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-slate-900">{h.name}</div>
-                        <div className="text-[11px] text-slate-500">{h.qty ? `${+h.qty.toFixed(4)} units` : ''}</div>
+                        <div className="text-[12px] text-slate-500">{h.qty ? `${+h.qty.toFixed(4)} units` : ''}</div>
                       </div>
                       <div className="shrink-0 text-right">
                         <div className="font-mono text-xs font-semibold tabular-nums">{formatINR(rs(h.invested))}</div>
                         {gain !== null && (
-                          <div className={`font-mono text-[11px] tabular-nums ${gain >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                          <div className={`font-mono text-[12px] tabular-nums ${gain >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
                             {gain >= 0 ? '+' : '-'}
                             {formatINR(rs(Math.abs(gain)))}
                           </div>

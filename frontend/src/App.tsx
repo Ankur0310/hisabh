@@ -62,13 +62,11 @@ export default function App() {
         : 'general'
   );
   const [firstRun] = useState(() => new URLSearchParams(window.location.search).get('first') === '1');
-  const [globalSearch, setGlobalSearch] = useState('');
   const [refresh, setRefresh] = useState(0);
 
   const [editing, setEditing] = useState<{ txnId: number | null; entryId: number | null } | null>(null);
   const [addAccountMode, setAddAccountMode] = useState<'account' | 'loan' | null>(null);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,15 +125,6 @@ export default function App() {
     }
     setMoreSheetOpen(false);
     window.scrollTo({ top: 0 });
-  };
-
-  const handleGlobalSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setTxSearchPrefill(globalSearch);
-    setTxCategoryPrefill('All');
-    setMoneyTab('transactions');
-    navigateTo('money');
-    setMobileSearchOpen(false);
   };
 
   const openTx = (tx: TransactionItem) => {
@@ -260,57 +249,7 @@ export default function App() {
         {isMobileLayout ? (
           <div className="flex min-h-screen flex-col bg-slate-50">
             <div className="relative flex min-h-screen w-full flex-col bg-slate-50">
-              <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between border-b border-slate-200 bg-white/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-                <button type="button" onClick={() => navigateTo('today')} className="font-display text-lg font-bold tracking-tight text-slate-900">
-                  hisabh
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setMobileSearchOpen((s) => !s)}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 active:bg-slate-100"
-                    aria-label="Search transactions"
-                  >
-                    <Search size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('import')}
-                    className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white transition-transform active:scale-[0.97]"
-                  >
-                    Import
-                  </button>
-                </div>
-              </header>
-
-              <AnimatePresence>
-                {mobileSearchOpen && (
-                  <motion.form
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                    onSubmit={handleGlobalSearchSubmit}
-                    className="overflow-hidden border-b border-slate-200 bg-white"
-                  >
-                    <div className="flex items-center gap-2 px-4 py-2.5">
-                      <input
-                        type="search"
-                        value={globalSearch}
-                        onChange={(e) => setGlobalSearch(e.target.value)}
-                        placeholder="Search payee, amount or person…"
-                        className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-base focus:border-indigo-500 focus:outline-none"
-                        autoFocus
-                      />
-                      <button type="submit" className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white">
-                        Go
-                      </button>
-                    </div>
-                  </motion.form>
-                )}
-              </AnimatePresence>
-
-              <main className="flex-1 px-4 py-4 pb-24">
+              <main className="flex-1 px-4 pb-24 pt-[calc(env(safe-area-inset-top)+16px)]">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={`mob-${nav}`}
@@ -356,12 +295,12 @@ export default function App() {
                       <div className="relative">
                         <Icon size={21} />
                         {'badge' in tab && tab.badge > 0 && (
-                          <span className="absolute -right-3 -top-1.5 rounded-full bg-amber-400 px-1.5 font-mono text-[9px] font-bold text-slate-950 tabular-nums">
+                          <span className="absolute -right-3 -top-1.5 rounded-full bg-amber-400 px-1.5 font-mono text-[10px] font-bold text-slate-950 tabular-nums">
                             {tab.badge}
                           </span>
                         )}
                       </div>
-                      <span className="text-[10px] font-semibold tracking-tight">{tab.label}</span>
+                      <span className="text-[11px] font-semibold tracking-tight">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -373,7 +312,7 @@ export default function App() {
                   }`}
                 >
                   <MoreHorizontal size={21} />
-                  <span className="text-[10px] font-semibold tracking-tight">More</span>
+                  <span className="text-[11px] font-semibold tracking-tight">More</span>
                 </button>
               </nav>
 
@@ -469,7 +408,7 @@ export default function App() {
                           <span>{item.label}</span>
                         </span>
                         {item.badge !== undefined && item.badge > 0 && (
-                          <span className="relative z-10 rounded-full bg-amber-300/90 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-950 tabular-nums">
+                          <span className="relative z-10 rounded-full bg-amber-300/90 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-950 tabular-nums">
                             {item.badge}
                           </span>
                         )}
@@ -515,26 +454,6 @@ export default function App() {
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <header className="sticky top-0 z-20 flex items-center justify-between gap-6 border-b border-slate-200 bg-white/90 px-6 py-3.5 backdrop-blur-md">
-                <form onSubmit={handleGlobalSearchSubmit} className="relative w-full max-w-md">
-                  <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="search"
-                    value={globalSearch}
-                    onChange={(e) => setGlobalSearch(e.target.value)}
-                    placeholder="Search payee, amount or person…"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-                  />
-                </form>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('import')}
-                  className="shrink-0 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-[background-color,transform] hover:bg-indigo-700 active:scale-[0.97]"
-                >
-                  Import statement
-                </button>
-              </header>
-
               <main className="mx-auto w-full max-w-[1200px] flex-1 px-6 py-6">
                 <AnimatePresence mode="wait">
                   <motion.div

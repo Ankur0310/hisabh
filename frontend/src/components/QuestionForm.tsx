@@ -122,8 +122,8 @@ export const QuestionForm: React.FC<{
                     />
                   )}
                   <div className="min-w-0">
-                    <div className="break-words font-mono text-[11px] text-slate-800">{r.text}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">
+                    <div className="break-words font-mono text-[12px] text-slate-800">{r.text}</div>
+                    <div className="mt-0.5 text-[12px] text-slate-500">
                       {r.date}
                       {r.account && !isMobile ? ` · ${r.account}` : ''}
                     </div>
@@ -141,7 +141,7 @@ export const QuestionForm: React.FC<{
             ))}
           </div>
           {f.tick?.scopeField && (
-            <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-2 text-[11px] text-slate-500">
+            <div className="border-t border-slate-100 bg-slate-50/60 px-3 py-2 text-[12px] text-slate-500">
               The answer covers every row, or only the ones you tick.
             </div>
           )}
@@ -166,17 +166,17 @@ export const QuestionForm: React.FC<{
                   {p.lines.map((l, i) => (
                     <div key={i} className="flex items-start justify-between gap-3 py-1.5">
                       <div className="min-w-0">
-                        <div className="break-words font-mono text-[11px] text-slate-700">{l.text}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="break-words font-mono text-[12px] text-slate-700">{l.text}</div>
+                        <div className="text-[12px] text-slate-500">
                           {l.date} · {l.side}
                         </div>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums">
+                      <span className="shrink-0 font-mono text-[12px] font-semibold tabular-nums">
                         {formatINR(l.amount, { decimals: 2, showPlus: true })}
                       </span>
                     </div>
                   ))}
-                  {p.more > 0 && <div className="pt-1.5 text-[11px] text-slate-500">and {p.more} more</div>}
+                  {p.more > 0 && <div className="pt-1.5 text-[12px] text-slate-500">and {p.more} more</div>}
                 </div>
               )}
             </div>
@@ -195,7 +195,7 @@ export const QuestionForm: React.FC<{
       {f.guess && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-emerald-800">{f.guess.hint ?? 'Best guess'}</div>
+            <div className="text-[12px] font-medium text-emerald-800">{f.guess.hint ?? 'Best guess'}</div>
             <div className="text-sm font-semibold text-slate-900">{f.guess.label}</div>
           </div>
           <button
@@ -229,7 +229,7 @@ export const QuestionForm: React.FC<{
               />
               <span className="text-slate-800">
                 {o.label}
-                {o.hint && <span className="ml-1.5 text-[11px] text-emerald-700">({o.hint})</span>}
+                {o.hint && <span className="ml-1.5 text-[12px] text-emerald-700">({o.hint})</span>}
               </span>
             </label>
           ))}

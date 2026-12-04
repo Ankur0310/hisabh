@@ -250,7 +250,7 @@ const RulesTab: React.FC<Props> = ({ isMobile, onToast }) => {
             <div key={r.id} className={`flex items-center justify-between gap-3 px-4 py-3 sm:px-5 ${r.is_enabled ? '' : 'opacity-50'}`}>
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-slate-900">{r.counterparty_name || r.counterparty_key}</div>
-                <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-slate-500">
                   <CategoryIcon category={r.label} size={12} />
                   <span className="truncate">
                     {r.direction === 'in' ? 'In' : 'Out'} → {r.label}
@@ -378,8 +378,8 @@ const CatRow: React.FC<{ c: Cat; sub?: boolean; busy: string | null; act: (k: st
         )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <span className="font-mono text-[11px] text-slate-400">{c.count}</span>
-        <button type="button" onClick={() => act(`h${c.id}`, `/settings/categories/${c.id}/toggle`)} className="text-[11px] font-medium text-indigo-600 hover:underline">
+        <span className="font-mono text-[12px] text-slate-400">{c.count}</span>
+        <button type="button" onClick={() => act(`h${c.id}`, `/settings/categories/${c.id}/toggle`)} className="text-[12px] font-medium text-indigo-600 hover:underline">
           {c.is_hidden ? 'Show' : 'Hide'}
         </button>
       </div>
@@ -507,7 +507,7 @@ const Recent: React.FC<{ recent: PhoneData['recent'] }> = ({ recent }) => (
             {r.sent ? `, ${r.sent} went out` : ''}.
           </div>
           {r.report.length > 0 && (
-            <ul className="mt-1 list-disc pl-5 text-[11px] text-slate-600">
+            <ul className="mt-1 list-disc pl-5 text-[12px] text-slate-600">
               {r.report.map((o, j) => (
                 <li key={j}>
                   {o.what}: kept the {o.kept}'s version <span className="text-slate-400">({o.why})</span>
@@ -588,8 +588,8 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
                 <Btn primary busy={busy === 'sync'} onClick={() => act('sync', '/settings/phone/sync-now')}>
                   Sync now
                 </Btn>
-                <p className="text-[11px] text-slate-500">Changes go both ways. If the same thing changed on both, the newer change wins and is listed under Recent syncs.</p>
-                <button type="button" className="text-[11px] font-medium text-rose-600 hover:underline" onClick={() => window.confirm('Stop syncing with this laptop? Your data here stays.') && act('forget', '/settings/phone/peer/forget')}>
+                <p className="text-[12px] text-slate-500">Changes go both ways. If the same thing changed on both, the newer change wins and is listed under Recent syncs.</p>
+                <button type="button" className="text-[12px] font-medium text-rose-600 hover:underline" onClick={() => window.confirm('Stop syncing with this laptop? Your data here stays.') && act('forget', '/settings/phone/peer/forget')}>
                   Forget this laptop
                 </button>
               </div>
@@ -606,9 +606,9 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
                   <Camera size={13} /> Scan the QR code
                 </Btn>
                 <video ref={video} playsInline muted className="hidden max-h-[50vh] w-full rounded-xl bg-black" style={{ display: 'none' }} />
-                {scan && <p className="text-[11px] text-slate-500">{scan}</p>}
+                {scan && <p className="text-[12px] text-slate-500">{scan}</p>}
                 <Field label="Or paste the pairing text">
-                  <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"v":1,"app":"hisabh",…}' className="font-mono !text-[11px]" />
+                  <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder='{"v":1,"app":"hisabh",…}' className="font-mono !text-[12px]" />
                 </Field>
                 <Btn busy={busy === 'peer'} disabled={!text.trim()} onClick={() => act('peer', '/settings/phone/peer', [['text', text]])}>
                   Pair and sync
@@ -648,7 +648,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
                   Check for updates
                 </Btn>
               )}
-              <p className="text-[11px] text-slate-500">Downloads the newest app from GitHub and opens Android's installer; you tap Update there.</p>
+              <p className="text-[12px] text-slate-500">Downloads the newest app from GitHub and opens Android's installer; you tap Update there.</p>
             </div>
           </Card>
           <Recent recent={d.recent} />
@@ -666,7 +666,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
             <div className="mt-4">
               <QR text={qr} />
             </div>
-            <p className="mx-auto mt-3 max-w-sm text-[11px] text-slate-500">
+            <p className="mx-auto mt-3 max-w-sm text-[12px] text-slate-500">
               It is shown only now and holds the key that unlocks your copy, so don't share a photo of it.
             </p>
             <div className="mt-3 flex justify-center gap-2">
@@ -715,11 +715,11 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
               <div key={p.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-slate-900">{p.name}</div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[12px] text-slate-500">
                     Paired {p.added} · last synced {p.seen ?? 'not yet'}
                   </div>
                 </div>
-                <button type="button" onClick={() => window.confirm('Stop this phone from syncing?') && act(`f${p.id}`, `/settings/phone/${p.id}/forget`)} className="text-[11px] font-medium text-rose-600 hover:underline">
+                <button type="button" onClick={() => window.confirm('Stop this phone from syncing?') && act(`f${p.id}`, `/settings/phone/${p.id}/forget`)} className="text-[12px] font-medium text-rose-600 hover:underline">
                   Forget
                 </button>
               </div>
@@ -751,7 +751,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
               Turn {d.on ? 'off' : 'on'}
             </Btn>
           </div>
-          <p className="mt-3 text-[11px] text-slate-500">
+          <p className="mt-3 text-[12px] text-slate-500">
             Paired phones fetch one locked file over your Wi-Fi, encrypted with a key only the phone has. The first time, your Mac may ask to allow incoming connections for Python: allow it.
           </p>
         </Card>
@@ -783,7 +783,7 @@ const FeedbackTab: React.FC<Props> = ({ onToast }) => {
       <CardHead title="Send feedback" sub="Nothing is sent from here: you get a note to post on GitHub or email, and you see every word first." />
       {out ? (
         <div className="mt-4 space-y-3">
-          <Textarea readOnly rows={8} value={`${out.title}\n\n${out.body}`} className="font-mono !text-[11px]" />
+          <Textarea readOnly rows={8} value={`${out.title}\n\n${out.body}`} className="font-mono !text-[12px]" />
           <div className="flex flex-wrap gap-2">
             <a href={out.issue} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
               Open a GitHub issue <ExternalLink size={12} />

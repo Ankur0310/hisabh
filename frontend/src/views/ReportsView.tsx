@@ -137,12 +137,12 @@ const MoneyStory: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
               {d.highlights.map(([t, what, p, sub]) => (
                 <div key={t} className="flex items-baseline justify-between gap-3 text-xs">
                   <span className="min-w-0">
-                    <span className="block text-[11px] text-slate-500">{t}</span>
+                    <span className="block text-[12px] text-slate-500">{t}</span>
                     <span className="block truncate font-semibold text-slate-900">{what}</span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block font-mono font-semibold tabular-nums">{inr(p)}</span>
-                    <span className="block text-[11px] text-slate-500">{sub}</span>
+                    <span className="block text-[12px] text-slate-500">{sub}</span>
                   </span>
                 </div>
               ))}
@@ -204,7 +204,7 @@ export const ReportsView: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
                   </option>
                 ))}
               </Select>
-              {d.incomplete && <span className="text-[11px] text-amber-700">Statements don't cover the whole month yet.</span>}
+              {d.incomplete && <span className="text-[12px] text-amber-700">Statements don't cover the whole month yet.</span>}
             </div>
             <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
               <Stat label="Came in" value={inr(r.cur.income)} sub={`before: ${inr(r.prev.income)}`} />
@@ -231,12 +231,12 @@ export const ReportsView: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
                         <span className="inline-flex min-w-0 items-center gap-2">
                           <CategoryIcon category={x.name} size={13} />
                           <span className="truncate text-xs font-medium text-slate-800">{x.name}</span>
-                          {x.kind === 'income' && <span className="shrink-0 text-[10px] text-emerald-700">in</span>}
+                          {x.kind === 'income' && <span className="shrink-0 text-[11px] text-emerald-700">in</span>}
                         </span>
                         <span className="flex shrink-0 items-baseline gap-3">
                           <span className="font-mono text-xs font-semibold tabular-nums">{inr(x.now)}</span>
                           <span
-                            className={`w-12 text-right font-mono text-[11px] tabular-nums ${
+                            className={`w-12 text-right font-mono text-[12px] tabular-nums ${
                               ch === null ? 'text-slate-400' : (x.kind === 'income') === ch > 0 ? 'text-emerald-700' : 'text-rose-600'
                             }`}
                           >
@@ -255,7 +255,7 @@ export const ReportsView: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
                     <div key={t.id} className="flex items-start justify-between gap-3 py-2.5">
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-slate-900">{payee(t)}</div>
-                        <div className="text-[11px] text-slate-500">{dayLabel(t.date)}</div>
+                        <div className="text-[12px] text-slate-500">{dayLabel(t.date)}</div>
                       </div>
                       <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">{inr(t.amount_paise)}</span>
                     </div>
@@ -296,8 +296,8 @@ export const ReportsView: React.FC<{ isMobile: boolean }> = ({ isMobile }) => {
                 <div key={t.id} className="flex items-start justify-between gap-3 py-2.5">
                   <div className="min-w-0">
                     <div className="truncate text-xs font-semibold text-slate-900">{payee(t)}</div>
-                    <div className="truncate font-mono text-[11px] text-slate-400">{t.raw_narration}</div>
-                    <div className="text-[11px] text-slate-500">{dayLabel(t.date)}</div>
+                    <div className="truncate font-mono text-[12px] text-slate-400">{t.raw_narration}</div>
+                    <div className="text-[12px] text-slate-500">{dayLabel(t.date)}</div>
                   </div>
                   <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">{inr(t.amount_paise)}</span>
                 </div>

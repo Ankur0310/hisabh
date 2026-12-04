@@ -57,7 +57,7 @@ export const Btn: React.FC<{
     onClick={onClick}
     disabled={busy || disabled}
     className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl font-semibold transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] disabled:opacity-60 ${
-      small ? 'px-3 py-1.5 text-[11px]' : 'px-4 py-2 text-xs'
+      small ? 'px-3 py-1.5 text-[12px]' : 'px-4 py-2 text-xs'
     } ${
       primary
         ? 'bg-indigo-600 text-white hover:bg-indigo-700'
@@ -147,9 +147,9 @@ export const Stat: React.FC<{ label: string; value: React.ReactNode; sub?: React
   tone = 'text-slate-900',
 }) => (
   <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4">
-    <div className="truncate text-[11px] font-medium text-slate-500">{label}</div>
+    <div className="truncate text-[12px] font-medium text-slate-500">{label}</div>
     <div className={`mt-1 truncate font-mono text-lg font-bold tabular-nums ${tone}`}>{value}</div>
-    {sub && <div className="mt-0.5 truncate text-[11px] text-slate-500">{sub}</div>}
+    {sub && <div className="mt-0.5 truncate text-[12px] text-slate-500">{sub}</div>}
   </div>
 );
 
@@ -180,7 +180,7 @@ export const Field: React.FC<{ label: string; hint?: string; children: React.Rea
   <label className={`block min-w-0 ${className}`}>
     <span className="mb-1.5 block text-xs font-medium text-slate-700">{label}</span>
     {children}
-    {hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}
+    {hint && <span className="mt-1 block text-[12px] text-slate-500">{hint}</span>}
   </label>
 );
 
@@ -241,7 +241,7 @@ export const BarsChart: React.FC<{
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={left} x2={W - 6} y1={y(t)} y2={y(t)} stroke="#E2E8F0" strokeDasharray={t === 0 ? undefined : '3 3'} />
-            <text x={left - 6} y={y(t) + 3} textAnchor="end" className="fill-slate-400 font-mono text-[10px]">
+            <text x={left - 6} y={y(t) + 3} textAnchor="end" className="fill-slate-400 font-mono text-[11px]">
               {t === 0 ? '₹0' : `₹${compact.format(t)}`}
             </text>
           </g>
@@ -281,7 +281,7 @@ export const BarsChart: React.FC<{
                 );
               })}
               {i % step === 0 && (
-                <text x={cx} y={H - 6} textAnchor="middle" className="fill-slate-400 text-[10px]">
+                <text x={cx} y={H - 6} textAnchor="middle" className="fill-slate-400 text-[11px]">
                   {lab}
                 </text>
               )}
@@ -299,7 +299,7 @@ export const BarsChart: React.FC<{
         )}
       </svg>
       {hover !== null && (
-        <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] shadow-lg">
+        <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] shadow-lg">
           <div className="font-semibold text-slate-900">{labels[hover]}</div>
           {series.map((s) => (
             <div key={s.name} className="flex items-center justify-between gap-4">
@@ -318,7 +318,7 @@ export const BarsChart: React.FC<{
           )}
         </div>
       )}
-      <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-600">
+      <div className="mt-2 flex flex-wrap gap-3 text-[12px] text-slate-600">
         {series.map((s) => (
           <span key={s.name} className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />

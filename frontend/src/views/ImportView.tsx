@@ -221,7 +221,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-slate-900">{a.name}</div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[12px] text-slate-500">
                           {a.parser === 'manual'
                             ? 'Value typed by you; no statements needed'
                             : ['generic_bank', 'generic_card', ''].includes(a.parser)
@@ -256,19 +256,19 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
                           <div key={f.id} className="rounded-xl border border-slate-200 p-2.5">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <div className="truncate text-[11px] font-medium text-slate-800">{f.name}</div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="truncate text-[12px] font-medium text-slate-800">{f.name}</div>
+                                <div className="text-[12px] text-slate-500">
                                   {f.from ? `${day(f.from)} – ${day(f.to)}` : ''}
                                   {f.rows ? ` · ${f.rows} rows` : ''}
                                   {f.duplicates ? ` · ${f.duplicates} already in` : ''}
                                 </div>
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5">
-                                <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${STATUS_TONE[f.status] ?? 'bg-slate-100'}`}>
+                                <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${STATUS_TONE[f.status] ?? 'bg-slate-100'}`}>
                                   {f.status.replace('_', ' ')}
                                 </span>
                                 {f.rows > 0 && (
-                                  <a href={`/import/file/${f.id}/original`} target="_blank" rel="noreferrer" className="text-[11px] text-indigo-600 hover:underline">
+                                  <a href={`/import/file/${f.id}/original`} target="_blank" rel="noreferrer" className="text-[12px] text-indigo-600 hover:underline">
                                     Open
                                   </a>
                                 )}
@@ -284,7 +284,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
                                 )}
                               </div>
                             </div>
-                            {f.error && <div className={`mt-1 text-[11px] ${['failed', 'needs_password'].includes(f.status) ? 'text-rose-600' : 'text-slate-500'}`}>{f.error}</div>}
+                            {f.error && <div className={`mt-1 text-[12px] ${['failed', 'needs_password'].includes(f.status) ? 'text-rose-600' : 'text-slate-500'}`}>{f.error}</div>}
                             {f.status === 'needs_password' && (
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 <Input
@@ -294,7 +294,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
                                   onChange={(e) => setPw((p) => ({ ...p, [f.id]: e.target.value }))}
                                   className="!w-48"
                                 />
-                                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                                <label className="inline-flex items-center gap-1.5 text-[12px] text-slate-600">
                                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-3.5 w-3.5 rounded" />
                                   Remember
                                 </label>
@@ -329,7 +329,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
             <Card>
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="font-display text-sm font-semibold text-slate-900">Reading your files</h2>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[12px] text-slate-500">
                   {reading ? `${reading.done} of ${reading.total}` : `${nRead} of ${d.log.length}`} read
                 </span>
               </div>
@@ -344,8 +344,8 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
               ) : (
                 <ol className="mt-3 max-h-80 space-y-2 overflow-y-auto thin-scrollbar">
                   {d.log.map((x) => (
-                    <li key={x.id} className="flex items-start gap-2 text-[11px]">
-                      <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-1 font-mono text-[9px] font-semibold text-slate-600">{x.format}</span>
+                    <li key={x.id} className="flex items-start gap-2 text-[12px]">
+                      <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-1 font-mono text-[10px] font-semibold text-slate-600">{x.format}</span>
                       <span className="min-w-0">
                         <span className="block truncate font-medium text-slate-800">{x.name}</span>
                         <span className={`block ${x.ok ? 'text-emerald-700' : x.status === 'failed' ? 'text-rose-600' : 'text-slate-500'}`}>
@@ -382,9 +382,9 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
               <div key={aid} className="py-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-900">{a.name}</span>
-                  <span className="text-[11px] text-slate-500">{a.from ? `${a.from} → ${a.to}` : ''}</span>
+                  <span className="text-[12px] text-slate-500">{a.from ? `${a.from} → ${a.to}` : ''}</span>
                 </div>
-                <div className="mt-1.5 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-5">
+                <div className="mt-1.5 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-5">
                   <span>
                     <span className="block text-slate-500">New lines</span>
                     <span className="font-mono font-semibold">{a.new}</span>
@@ -409,17 +409,17 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
                   </span>
                 </div>
                 {mode !== 'initial' && a.statement_opening != null && (
-                  <div className="mt-1 text-[11px] text-slate-500">
+                  <div className="mt-1 text-[12px] text-slate-500">
                     Balance in the app {inr(a.app_balance_before ?? 0, 2)} → statement opening {inr(a.statement_opening, 2)}
                   </div>
                 )}
                 {a.notes.map((n, i) => (
-                  <div key={i} className="mt-1 text-[11px] text-rose-600">
+                  <div key={i} className="mt-1 text-[12px] text-rose-600">
                     {n}
                   </div>
                 ))}
                 {(a.info ?? []).map((n, i) => (
-                  <div key={i} className="mt-1 text-[11px] text-slate-500">
+                  <div key={i} className="mt-1 text-[12px] text-slate-500">
                     {n}
                   </div>
                 ))}
@@ -516,7 +516,7 @@ export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
         <Card>
           <CardHead title="Which months are in" sub={missing ? `${missing} month(s) missing` : 'Every month is in'} />
           <div className="mt-4 overflow-x-auto thin-scrollbar">
-            <table className="w-full min-w-[560px] border-separate border-spacing-1 text-left text-[11px]">
+            <table className="w-full min-w-[560px] border-separate border-spacing-1 text-left text-[12px]">
               <thead>
                 <tr>
                   <th className="sticky left-0 bg-white pr-2 font-medium text-slate-500" />
@@ -545,7 +545,7 @@ export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
               </tbody>
             </table>
           </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-600">
+          <div className="mt-3 flex flex-wrap gap-4 text-[12px] text-slate-600">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-3 rounded bg-indigo-600" /> Statement read
             </span>
@@ -572,7 +572,7 @@ export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                       {b.status === 'committed' ? <CheckCircle2 size={13} className="text-emerald-600" /> : <Loader2 size={13} className="text-slate-400" />}
                       {d.modes[b.mode] ?? b.mode} #{b.id}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[12px] text-slate-500">
                       {b.files} file(s){b.status === 'committed' ? ` · ${added} lines added` : ' · still collecting'} · {day((b.committed_at ?? b.created_at).slice(0, 10))}
                     </div>
                   </div>

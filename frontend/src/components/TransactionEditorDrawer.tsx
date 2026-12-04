@@ -185,7 +185,7 @@ export const TransactionEditorDrawer: React.FC<{
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                       <button type="button" onClick={() => setShowRaw((p) => !p)} className="flex w-full items-center justify-between text-left">
                         <span className="text-xs font-medium text-slate-700">
-                          Statement text <span className="ml-1 text-[11px] font-normal text-slate-400">kept as the bank wrote it</span>
+                          Statement text <span className="ml-1 text-[12px] font-normal text-slate-400">kept as the bank wrote it</span>
                         </span>
                         {showRaw ? <ChevronUp size={15} className="text-slate-400" /> : <ChevronDown size={15} className="text-slate-400" />}
                       </button>
@@ -326,7 +326,7 @@ export const TransactionEditorDrawer: React.FC<{
                               </button>
                             </div>
                           ))}
-                          <div className="flex items-center justify-between text-[11px]">
+                          <div className="flex items-center justify-between text-[12px]">
                             <button
                               type="button"
                               onClick={() => set('splits', [...v.splits, { category_id: d.categories.expense[0]?.id, amount: 0 }])}

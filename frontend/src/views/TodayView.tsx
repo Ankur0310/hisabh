@@ -298,7 +298,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   >
                     <div className="min-w-0">
                       <div className="truncate text-xs font-semibold text-slate-900">{p.name}</div>
-                      <div className="text-[11px] text-slate-500">{p.owes_me ? 'owes you' : 'you owe'}</div>
+                      <div className="text-[12px] text-slate-500">{p.owes_me ? 'owes you' : 'you owe'}</div>
                     </div>
                     <span
                       className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${p.owes_me ? 'text-emerald-700' : 'text-slate-700'}`}
@@ -332,7 +332,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 >
                   <div className="min-w-0">
                     <div className="truncate text-xs font-medium text-slate-900">{a.name}</div>
-                    <div className="truncate text-[11px] text-slate-400">
+                    <div className="truncate text-[12px] text-slate-400">
                       {a.group}
                       {a.as_of ? ` · till ${dayLabel(a.as_of)}` : ''}
                     </div>
@@ -343,7 +343,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     }`}
                   >
                     {formatINR(rs(a.balance))}
-                    {a.is_liability && a.balance > 0 && <span className="ml-1 font-sans text-[10px] font-medium">due</span>}
+                    {a.is_liability && a.balance > 0 && <span className="ml-1 font-sans text-[11px] font-medium">due</span>}
                   </div>
                 </button>
               ))}

@@ -116,15 +116,15 @@ export const CashflowBreakdownBar: React.FC<{
                     className="inline-block h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: slice.color }}
                   />
-                  <span className="truncate text-[11px] font-medium text-slate-600 group-hover:text-slate-900">
+                  <span className="truncate text-[12px] font-medium text-slate-600 group-hover:text-slate-900">
                     {slice.label}
                   </span>
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums sm:text-[13px]">
+                  <span className="font-mono text-xs font-semibold text-slate-900 tabular-nums sm:text-[14px]">
                     {formatINR(slice.amount)}
                   </span>
-                  <span className="text-[10px] text-slate-400 tabular-nums">
+                  <span className="text-[11px] text-slate-400 tabular-nums">
                     {slice.percent}%
                   </span>
                 </div>
@@ -252,7 +252,7 @@ export const MonthlyTrendChart: React.FC<{
                       x="46"
                       y={y + 4}
                       textAnchor="end"
-                      className="fill-slate-400 font-mono text-[10px] tabular-nums"
+                      className="fill-slate-400 font-mono text-[11px] tabular-nums"
                     >
                       {t === 0 ? '₹0' : formatINRCompact(t)}
                     </text>
@@ -330,7 +330,7 @@ export const MonthlyTrendChart: React.FC<{
                       x={centerX}
                       y={195}
                       textAnchor="middle"
-                      className={`text-[11px] font-medium ${
+                      className={`text-[12px] font-medium ${
                         isHover ? 'fill-slate-900' : 'fill-slate-500'
                       }`}
                     >
@@ -412,7 +412,7 @@ export const AccountLedgerChart: React.FC<{
                 x="44"
                 y={y + 3}
                 textAnchor="end"
-                className="fill-slate-400 font-mono text-[10px] tabular-nums"
+                className="fill-slate-400 font-mono text-[11px] tabular-nums"
               >
                 {t === 0 ? '₹0' : formatINRCompact(t)}
               </text>
@@ -465,7 +465,7 @@ export const AccountLedgerChart: React.FC<{
                 x={c.x}
                 y={149}
                 textAnchor={idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'}
-                className="fill-slate-400 text-[10px]"
+                className="fill-slate-400 text-[11px]"
               >
                 {c.label}
               </text>
@@ -574,7 +574,7 @@ export const InvestmentsFlowChart: React.FC<{
             </span>
           )}
         </div>
-        <span className="text-[11px] text-slate-400">
+        <span className="text-[12px] text-slate-400">
           Above line = put in · Below = taken out
         </span>
       </div>
@@ -598,7 +598,7 @@ export const InvestmentsFlowChart: React.FC<{
                   x="44"
                   y={y + 3}
                   textAnchor="end"
-                  className="fill-slate-400 font-mono text-[10px] tabular-nums"
+                  className="fill-slate-400 font-mono text-[11px] tabular-nums"
                 >
                   {t === 0 ? '₹0' : formatINRCompact(t)}
                 </text>
@@ -675,7 +675,7 @@ export const InvestmentsFlowChart: React.FC<{
                     x={centerX}
                     y={210}
                     textAnchor="middle"
-                    className="fill-slate-500 text-[10px]"
+                    className="fill-slate-500 text-[11px]"
                   >
                     {d.month}
                   </text>
@@ -767,7 +767,7 @@ export const CategoryTrendChart: React.FC<{
                 x="48"
                 y={y + 3}
                 textAnchor="end"
-                className="fill-slate-400 font-mono text-[10px] tabular-nums"
+                className="fill-slate-400 font-mono text-[11px] tabular-nums"
               >
                 {formatINR(t)}
               </text>
@@ -808,7 +808,7 @@ export const CategoryTrendChart: React.FC<{
                 x={x}
                 y={y - 6}
                 textAnchor="middle"
-                className="fill-slate-600 font-mono text-[10px] font-medium tabular-nums"
+                className="fill-slate-600 font-mono text-[11px] font-medium tabular-nums"
               >
                 {d.amount > 0 ? formatINR(d.amount) : ''}
               </motion.text>
@@ -816,7 +816,7 @@ export const CategoryTrendChart: React.FC<{
                 x={x}
                 y={176}
                 textAnchor="middle"
-                className="fill-slate-500 text-[11px]"
+                className="fill-slate-500 text-[12px]"
               >
                 {d.label}
               </text>

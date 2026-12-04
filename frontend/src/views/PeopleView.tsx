@@ -164,7 +164,7 @@ export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[12px] font-semibold text-slate-600">
                           {initials(p.name) || <Users size={14} />}
                         </span>
                         <div className="min-w-0">
@@ -178,7 +178,7 @@ export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                             {formatINR(rs(amt))}
                           </span>
                         ) : (
-                          <span className="text-[11px] text-slate-400">settled</span>
+                          <span className="text-[12px] text-slate-400">settled</span>
                         )}
                         {isMobile && <ChevronRight size={14} className="text-slate-400" />}
                       </div>
@@ -221,7 +221,7 @@ export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                       {status(person)}
                     </p>
                     {(person.upis.length > 0 || person.names.length > 0) && (
-                      <p className="mt-1 break-words text-[11px] text-slate-500">
+                      <p className="mt-1 break-words text-[12px] text-slate-500">
                         Seen in statements as <span className="font-mono text-slate-700">{[...person.upis, ...person.names].join(' · ')}</span>
                       </p>
                     )}
@@ -247,8 +247,8 @@ export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                   {[...person.lines].reverse().map((l, i) => (
                     <div key={i} className="flex items-start justify-between gap-3 py-3">
                       <div className="min-w-0">
-                        <div className="break-words font-mono text-[11px] text-slate-600">{l.text}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
+                        <div className="break-words font-mono text-[12px] text-slate-600">{l.text}</div>
+                        <div className="mt-0.5 text-[12px] text-slate-500">
                           {dayLabel(l.date)} · {l.account}
                         </div>
                       </div>
@@ -256,13 +256,13 @@ export const PeopleView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
                         className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${l.amount < 0 ? 'text-emerald-700' : 'text-slate-900'}`}
                       >
                         {formatINR(rs(Math.abs(l.amount)), { decimals: 2 })}
-                        <span className="ml-1 font-sans text-[10px] font-medium text-slate-500">
+                        <span className="ml-1 font-sans text-[11px] font-medium text-slate-500">
                           {l.amount < 0 ? 'back' : 'out'}
                         </span>
                       </span>
                     </div>
                   ))}
-                  {person.moreLines > 0 && <p className="py-2 text-[11px] text-slate-500">and {person.moreLines} older lines</p>}
+                  {person.moreLines > 0 && <p className="py-2 text-[12px] text-slate-500">and {person.moreLines} older lines</p>}
                 </div>
               </Card>
             </motion.div>
