@@ -157,7 +157,7 @@ def test_turn_on_ask_and_read_on_the_phone(env, monkeypatch):
     phone.allowed = True
     r = c.post("/api/v1/sms/read").json()
     assert (r["added"], r["read"], r["lines"]) == (2, 2, 2)
-    assert c.post("/api/v1/sms/read").json()["read"] == 0  # only newer messages the next time
+    assert c.post("/api/v1/sms/read").json()["added"] == 0  # read again: nothing doubles
     out = c.get("/api/v1/transactions", params={"start": "2026-10-01", "end": "2026-10-31"}).json()["transactions"]
     assert {x["amount"] for x in out} == {436, 2000} and all(x["fromSms"] for x in out)
 
@@ -177,3 +177,23 @@ def test_money_marks_sms_lines(env):
     lines = c.get(f"/api/v1/money/accounts/{code}/lines").json()["lines"]
     assert [x["amount"] for x in lines if x["fromSms"]] == [436]
     assert not any(x["fromSms"] for x in lines if x["date"] < "2026-10-01")
+
+
+def test_digits_filled_in_later_still_count(env, monkeypatch):
+    from pfos import config
+    from pfos.sms import android
+
+    c, ids, _ = env
+    _setup(c, ids)
+    with session_scope() as s:
+        s.get(Account, ids["SBI savings"]).last4 = ""
+    phone = FakePhone([SWIGGY])
+    phone.allowed = True
+    monkeypatch.setattr(config, "DEVICE", "phone")
+    monkeypatch.setattr(android, "_reader", lambda: phone)
+    monkeypatch.setattr(android, "since", lambda last: _ms(2026, 10, 1))
+    c.post("/api/v1/sms/on", json={"on": True})
+    assert c.post("/api/v1/sms/read").json()["added"] == 0  # no account has these digits yet
+    with session_scope() as s:
+        s.get(Account, ids["SBI savings"]).last4 = "7710"
+    assert c.post("/api/v1/sms/read").json()["added"] == 1  # the same SMS, read again, now has its account

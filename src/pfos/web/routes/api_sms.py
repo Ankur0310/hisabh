@@ -58,9 +58,9 @@ def sms_read():
     if not (st["on"] and st["available"] and st["permission"]):
         return {"added": 0, "read": 0, **st}
     with _reading:
-        with session_scope() as s:
-            since = android.since(capture.state(s)["lastRead"])
-        messages = android.read(since)
+        # always the last 45 days: an SMS skipped before (its account's digits weren't filled in yet) is read
+        # again once they are; SMS already added are recognised and not added twice
+        messages = android.read(android.since(0))
         with session_scope() as s:
             res = capture.take(s, messages)
         if res.added:
