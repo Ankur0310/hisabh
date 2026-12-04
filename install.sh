@@ -14,11 +14,37 @@ HISABH_HOME="${HISABH_HOME:-$HOME/.hisabh}"
 BIN="${HISABH_BIN:-$HOME/.local/bin}"
 APP="$HISABH_HOME/app"
 
+PORT="${PFOS_PORT:-8765}"
+WAS_RUNNING=""
+
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() {
     printf '\nhisabh could not be installed: %s\n' "$*" >&2
     printf 'Tell us what happened: https://github.com/%s/issues/new\n' "$REPO" >&2
+    if [ -n "$WAS_RUNNING" ] && [ -x "$BIN/hisabh" ]; then # an update stopped it: start the old version again
+        "$BIN/hisabh" start >/dev/null 2>&1 || true
+    fi
     exit 1
+}
+
+# Close the browser tabs showing hisabh, so an update doesn't leave a tab on a stopped app and then open a
+# second one. Only tabs on this computer's hisabh address; only browsers already open. A Mac asks once
+# whether the terminal may control the browser: without that, the tabs stay open, nothing else changes.
+close_tabs() {
+    [ "$OS" = mac ] || return 0
+    for b in "Google Chrome" "Brave Browser" "Microsoft Edge" "Safari"; do
+        pgrep -xq "$b" 2>/dev/null || continue
+        osascript >/dev/null 2>&1 <<OSA || true
+tell application "$b"
+    repeat with w in (every window)
+        repeat with t in (reverse of (every tab of w))
+            set u to URL of t
+            if u starts with "http://127.0.0.1:$PORT" or u starts with "http://localhost:$PORT" then close t
+        end repeat
+    end repeat
+end tell
+OSA
+    done
 }
 
 case "$(uname -s)" in
@@ -52,6 +78,13 @@ else
 fi
 
 # ---------------------------------------------------------------- 2. the app
+if curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/login" 2>/dev/null; then
+    bold "Closing hisabh first"
+    WAS_RUNNING=1
+    close_tabs
+    if [ -x "$BIN/hisabh" ]; then "$BIN/hisabh" stop >/dev/null 2>&1 || true; fi
+fi
+
 bold "2/4  Downloading hisabh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

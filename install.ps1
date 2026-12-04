@@ -16,9 +16,14 @@ $Bin = Join-Path $env:USERPROFILE '.local\bin'
 New-Item -ItemType Directory -Force -Path $HisabhHome, $Bin | Out-Null
 $env:Path = "$Bin;$env:Path"
 
+$WasRunning = $false
 function Fail($why) {
     Write-Host "`nhisabh could not be installed: $why" -ForegroundColor Red
     Write-Host "Tell us what happened: https://github.com/$Repo/issues/new"
+    $l = Join-Path $App 'tools\install\hisabh.ps1'
+    if ($script:WasRunning -and (Test-Path $l)) {  # an update stopped it: start the old version again
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $l start | Out-Null
+    }
     exit 1
 }
 
@@ -30,6 +35,13 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 }
 uv --version
 
+# stop a running copy first, before anything changes (the browser tab stays: close it yourself)
+$Launcher = Join-Path $App 'tools\install\hisabh.ps1'
+if (Test-Path $Launcher) {
+    try { $script:WasRunning = (Invoke-WebRequest "http://127.0.0.1:8765/login" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch {}
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $Launcher stop | Out-Null
+}
+
 Write-Host "`n2/4  Downloading hisabh" -ForegroundColor White
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("hisabh-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $Tmp | Out-Null
@@ -39,8 +51,6 @@ try {
 } catch { Fail "could not download the app from github.com/$Repo" }
 $Src = Get-ChildItem "$Tmp\x" -Directory | Select-Object -First 1
 
-$Launcher = Join-Path $App 'tools\install\hisabh.ps1'
-if (Test-Path $Launcher) { & powershell -NoProfile -ExecutionPolicy Bypass -File $Launcher stop | Out-Null }
 if (Test-Path "$HisabhHome\app.old") { Remove-Item -Recurse -Force "$HisabhHome\app.old" }
 if (Test-Path $App) { Move-Item $App "$HisabhHome\app.old" }
 Move-Item $Src.FullName $App

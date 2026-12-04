@@ -195,10 +195,11 @@ def main():
     assert config.HOST == "127.0.0.1", "Refusing to run on anything but localhost"
     from pfos.services import phone_sync
 
+    app = create_app()  # first: it creates or upgrades the database that phone sync reads its setting from
     phone_sync.SERVE_ALLOWED = True  # only the real app opens the phone listener, and only if you turned it on
     if phone_sync.start() == "running":
         print(f"Phone sync is on: paired phones on this Wi-Fi can fetch their locked copy (port {phone_sync.port()}).")
-    uvicorn.run(create_app(), host=config.HOST, port=config.PORT, log_level="warning")
+    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning")
 
 
 if __name__ == "__main__":
