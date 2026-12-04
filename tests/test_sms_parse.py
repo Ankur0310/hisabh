@@ -113,3 +113,9 @@ def test_a_date_far_from_the_sms_is_not_trusted():
 )
 def test_not_payments_are_ignored(body):
     assert parse("VM-HDFCBK", body, AT) is None
+
+
+def test_a_currency_sign_without_digits_is_not_an_amount():
+    p = parse("VM-HDFCBK", "Rs., Sent Rs.250.00 From HDFC Bank A/C *4821 To SWIGGY On 03/12/26 Ref 433812345678", AT)
+    assert p and p.amount_paise == 250_00
+    assert parse("VM-HDFCBK", "Your A/c XX4821 debited by Rs., see details.", AT) is None

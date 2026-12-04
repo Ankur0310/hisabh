@@ -23,10 +23,12 @@ NOT_A_PAYMENT = re.compile(
     re.I,
 )
 
-_AMT = r"(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)"
+_AMT = r"(?:rs\.?|inr|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)"  # starts with a digit: "Rs.," is not an amount
 AMOUNT = re.compile(_AMT, re.I)
 # SBI and others: "debited by 250.0" with no currency
-VERB_AMOUNT = re.compile(r"\b(?:debited|credited)\s+(?:by|for|with)\s+(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)", re.I)
+VERB_AMOUNT = re.compile(
+    r"\b(?:debited|credited)\s+(?:by|for|with)\s+(?:rs\.?|inr|₹)?\s*(\d[\d,]*(?:\.\d{1,2})?)", re.I
+)
 BALANCE_BEFORE = re.compile(
     r"(avl\.?|avail(able)?|bal(ance)?|limit|outstanding)\W*(bal(ance)?|lmt|limit)?\W*(is|:)?\W*$", re.I
 )
