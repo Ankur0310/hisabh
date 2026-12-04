@@ -68,4 +68,5 @@ def sms_read():
 
             with session_scope() as s:  # the new lines show on Today and Money at once
                 ledger_sync.ensure_fresh(s)
-    return {"added": res.added, "read": len(messages), "noAccount": res.no_account, **_state()}
+    counts = {"notPayment": res.not_payment, "onStatement": res.on_statement, "seen": res.seen}
+    return {**_state(), "added": res.added, "read": len(messages), "missingAccount": res.no_account, **counts}

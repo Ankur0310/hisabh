@@ -14,7 +14,24 @@ export interface SmsState {
 
 interface ReadResult extends SmsState {
   added: number;
-  read: number;
+  read: number; // bank-looking SMS read from the phone
+  notPayment: number;
+  missingAccount: number; // a payment, but no account has those last digits
+  onStatement: number; // already on an imported statement
+  seen: number; // added before
+}
+
+/** What one read found, in words: how many SMS, and why none were added if none were. */
+export function readSummary(r: ReadResult): string {
+  if (r.added) return `Added ${r.added} payment${r.added === 1 ? '' : 's'} from SMS.`;
+  if (!r.read) return 'No bank SMS found on this phone in the last 45 days.';
+  const why = [
+    r.seen && `${r.seen} added before`,
+    r.onStatement && `${r.onStatement} already on a statement`,
+    r.missingAccount && `${r.missingAccount} for an account whose last digits don't match`,
+    r.notPayment && `${r.notPayment} not payments`,
+  ].filter(Boolean);
+  return `Read ${r.read} bank SMS, nothing new: ${why.join(', ')}.`;
 }
 
 /** Reads new bank SMS (the app calls this when it opens or comes back). Returns how many payments it added. */
@@ -138,8 +155,7 @@ export const SmsCard: React.FC<{ onToast: (m: string) => void; onAddAccount?: ()
                 busy={busy === 'read'}
                 onClick={() =>
                   run('read', async () => {
-                    const n = await readSms();
-                    onToast(n ? `Added ${n} payment${n === 1 ? '' : 's'} from SMS.` : 'No new bank payments.');
+                    onToast(readSummary(await sendJSON<ReadResult>('POST', '/sms/read')));
                   })
                 }
               >

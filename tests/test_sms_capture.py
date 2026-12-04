@@ -193,7 +193,8 @@ def test_digits_filled_in_later_still_count(env, monkeypatch):
     monkeypatch.setattr(android, "_reader", lambda: phone)
     monkeypatch.setattr(android, "since", lambda last: _ms(2026, 10, 1))
     c.post("/api/v1/sms/on", json={"on": True})
-    assert c.post("/api/v1/sms/read").json()["added"] == 0  # no account has these digits yet
+    first = c.post("/api/v1/sms/read").json()
+    assert (first["added"], first["read"], first["missingAccount"]) == (0, 1, 1)  # no account has these digits yet
     with session_scope() as s:
         s.get(Account, ids["SBI savings"]).last4 = "7710"
     assert c.post("/api/v1/sms/read").json()["added"] == 1  # the same SMS, read again, now has its account
