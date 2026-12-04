@@ -4,6 +4,7 @@ from sqlalchemy import select
 
 from pfos.db.models import Account, Category, Transaction
 from pfos.db.session import session_scope
+from webcheck import owner_accounts
 
 
 def _ids():
@@ -13,29 +14,18 @@ def _ids():
     return a, c
 
 
-def test_quick_setup_and_pages(logged_in):
-    r = logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
-    assert r.status_code == 200 and "Created 13 accounts" in r.text
-    a, _ = _ids()
-    for path in [
-        "/",
-        "/accounts",
-        f"/accounts/{a['SBM ZET card']}",
-        f"/accounts/{a['SBM ZET card']}/edit",
-        "/accounts/new",
-        "/transactions",
-        "/transactions/new",
-        "/settings/categories",
-    ]:
+def test_owner_accounts_and_api(logged_in):
+    assert owner_accounts() == 13
+    for path in ["/api/v1/me", "/api/v1/money/accounts", "/api/v1/transactions", "/api/v1/accounts/manage"]:
         assert logged_in.get(path).status_code == 200, path
 
 
 def test_edit_account_opening_balance(logged_in):
-    logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
+    owner_accounts()
     a, _ = _ids()
     r = logged_in.post(
-        f"/accounts/{a['SBI savings']}/edit",
-        data={
+        f"/api/v1/accounts/{a['SBI savings']}",
+        json={
             "name": "SBI savings",
             "kind": "bank",
             "institution": "SBI",
@@ -44,13 +34,16 @@ def test_edit_account_opening_balance(logged_in):
             "opening_date": "2026-09-01",
         },
     )
-    assert r.status_code == 200 and "₹1,90,598.90" in r.text
+    assert r.status_code == 200, r.text
+    with session_scope() as s:
+        acct = s.get(Account, a["SBI savings"])
+        assert acct.opening_balance_paise == 19059890 and acct.opening_date.isoformat() == "2026-09-01"
 
 
 def test_last4_must_be_4_digits(logged_in):
     r = logged_in.post(
-        "/accounts/new",
-        data={
+        "/api/v1/accounts",
+        json={
             "name": "X",
             "kind": "bank",
             "last4": "40209800048",
@@ -61,12 +54,16 @@ def test_last4_must_be_4_digits(logged_in):
     assert r.status_code == 400 and "exactly 4" in r.text
 
 
-def test_add_expense_via_form_and_list(logged_in):
-    logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
+def _rows(c, **q):
+    return c.get("/api/v1/transactions", params=q).json()["transactions"]
+
+
+def test_add_expense_and_list(logged_in):
+    owner_accounts()
     a, c = _ids()
     r = logged_in.post(
-        "/transactions/new",
-        data={
+        "/api/v1/txn/0",
+        json={
             "txn_type": "expense",
             "amount": "237",
             "date": "2026-10-15",
@@ -77,15 +74,14 @@ def test_add_expense_via_form_and_list(logged_in):
             "tags": "office",
         },
     )
-    assert r.status_code == 200
-    r = logged_in.get("/transactions?start=2026-10-01&end=2026-10-31")
-    assert "Swiggy dinner" in r.text and "₹237.00" in r.text
-    r = logged_in.get("/transactions?start=2026-10-01&end=2026-10-31&tag=office&q=swiggy")
-    assert "Swiggy dinner" in r.text
+    assert r.status_code == 200, r.text
+    rows = _rows(logged_in, start="2026-10-01", end="2026-10-31")
+    assert [(x["payee"], x["amount"]) for x in rows] == [("Swiggy dinner", 237)]
+    assert len(_rows(logged_in, start="2026-10-01", end="2026-10-31", q="swiggy")) == 1
 
 
-def test_split_via_form(logged_in):
-    logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
+def test_split(logged_in):
+    owner_accounts()
     a, c = _ids()
     data = {
         "txn_type": "expense",
@@ -97,21 +93,21 @@ def test_split_via_form(logged_in):
         "split_amount": ["1500", "400"],
         "payment_method": "cash",
     }
-    r = logged_in.post("/transactions/new", data=data)
+    r = logged_in.post("/api/v1/txn/0", json=data)
     assert r.status_code == 400 and "add up" in r.text
     data["split_amount"] = ["1500", "500"]
-    assert logged_in.post("/transactions/new", data=data).status_code == 200
+    assert logged_in.post("/api/v1/txn/0", json=data).status_code == 200
     with session_scope() as s:
         t = s.scalar(select(Transaction))
         assert len(t.splits) == 2 and t.category_id is None
 
 
-def test_transfer_via_form_shows_one_line(logged_in):
-    logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
+def test_transfer_shows_one_line(logged_in):
+    owner_accounts()
     a, _ = _ids()
     logged_in.post(
-        "/transactions/new",
-        data={
+        "/api/v1/txn/0",
+        json={
             "txn_type": "transfer",
             "amount": "10000",
             "date": "2026-10-10",
@@ -121,8 +117,8 @@ def test_transfer_via_form_shows_one_line(logged_in):
             "payment_method": "imps",
         },
     )
-    r = logged_in.get("/transactions?start=2026-10-01&end=2026-10-31")
-    assert r.text.count("Move to Kotak") == 1 and "SBI savings → Kotak savings" in r.text
+    rows = _rows(logged_in, start="2026-10-01", end="2026-10-31", kind="transfer")
+    assert [(x["accountName"], x["toAccountName"]) for x in rows] == [("SBI savings", "Kotak savings")]
 
 
 def test_categories_add_rename_hide(logged_in):
@@ -138,34 +134,26 @@ def test_categories_add_rename_hide(logged_in):
         assert cat.is_hidden
 
 
-def test_overview_shows_month_totals(logged_in):
-    logged_in.post("/accounts/quick-setup", data={"opening_date": "2026-06-01"})
+def test_month_totals_on_today(logged_in):
+    owner_accounts()
     a, c = _ids()
     from datetime import date
 
     today = date.today().isoformat()
-    logged_in.post(
-        "/transactions/new",
-        data={
-            "txn_type": "income",
-            "amount": "50000",
-            "date": today,
-            "account_id": a["SBI savings"],
-            "category_income": c["Salary"],
-            "payment_method": "neft",
-        },
-    )
-    logged_in.post(
-        "/transactions/new",
-        data={
-            "txn_type": "expense",
-            "amount": "12500",
-            "date": today,
-            "account_id": a["SBI savings"],
-            "category_expense": c["Rent & Housing"],
-            "payment_method": "upi",
-        },
-    )
-    r = logged_in.get("/")
-    assert "₹50,000</span> went" in r.text and "Spent ₹12,500 in all" in r.text and "₹37,500" in r.text
-    assert "You kept 75% of income" in r.text
+    for kind, amount, cat in (("income", "50000", "Salary"), ("expense", "12500", "Rent & Housing")):
+        r = logged_in.post(
+            "/api/v1/txn/0",
+            json={
+                "txn_type": kind,
+                "amount": amount,
+                "date": today,
+                "account_id": a["SBI savings"],
+                f"category_{kind}": c[cat],
+                "payment_method": "upi",
+            },
+        )
+        assert r.status_code == 200, r.text
+    d = logged_in.get("/api/v1/today").json()
+    assert (d["income"], d["spent"], d["kept"]) == (5000000, 1250000, 3750000), {
+        k: d[k] for k in ("income", "spend", "spent", "kept")
+    }

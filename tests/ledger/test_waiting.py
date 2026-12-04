@@ -9,6 +9,7 @@ from pfos.db.models import Account, Transaction
 from pfos.legacy import v0
 from pfos.match import waiting
 from pfos.store import ledger as store
+from webcheck import questions, said, text_of
 
 D = date(2026, 11, 1)
 
@@ -95,16 +96,15 @@ def test_remembered_answer_is_used_by_the_next_conversion(db):
         assert store.account_balances(s)["Assets:Invest:Wallet:CoinDCX"] == 7500_00
 
 
-def test_waiting_page_lists_and_answers(logged_in):
+def test_waiting_question_lists_and_answers(logged_in):
     from pfos.db.session import session_scope
 
     with session_scope() as s:
         seed(s)
     with session_scope() as s:
         v0.convert(s)
-    page = logged_in.get("/ledger/waiting")
-    assert page.status_code == 200 and "PAYGATE" in page.text and "CoinDCX (top-up or withdrawal)" in page.text
-    assert "View all 2 row(s)" in page.text and 'optgroup label="Investment platforms"' in page.text
+    q = next(q for q in questions(logged_in) if "PAYGATE" in text_of(q))
+    assert "CoinDCX (top-up or withdrawal)" in text_of(q) and q["form"]["action"] == "/ledger/waiting"
     r = logged_in.post(
         "/ledger/waiting",
         data={
@@ -114,10 +114,9 @@ def test_waiting_page_lists_and_answers(logged_in):
             "label": "Platform: CoinDCX",
             "remember": "1",
         },
-        follow_redirects=True,
     )
-    assert r.status_code == 200 and "2 row(s) moved" in r.text
-    assert "PAYGATE" not in r.text.split("Rows waiting")[1]
+    assert r.status_code == 200 and "2 row(s) moved" in said(r)
+    assert not [q for q in questions(logged_in) if "PAYGATE" in text_of(q)]
 
 
 def seed_transfer(s, kotak_first=date(2026, 1, 1)):

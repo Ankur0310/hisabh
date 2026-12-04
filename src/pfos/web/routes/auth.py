@@ -40,20 +40,15 @@ def setup_submit(request: Request, name: str = Form(...), pin: str = Form(...), 
     _login(request)
     from pfos import config
 
-    if config.DEVICE == "phone":  # a phone starts by bringing your data from the laptop, not with the laptop's tour
-        onboarding.finish()
-        return RedirectResponse(
-            "/app/settings/phone?first=1" if _home() == "/app" else "/settings/phone?first=1", status_code=303
-        )
-    onboarding.reach("tour")
-    return RedirectResponse("/welcome/tour", status_code=303)
+    onboarding.finish()
+    if config.DEVICE == "phone":  # a phone starts by bringing your data from the laptop
+        return RedirectResponse("/app/settings/phone?first=1", status_code=303)
+    return RedirectResponse(_home(), status_code=303)
 
 
 def _home() -> str:
-    """Where the app opens: the new screens once they are built (frontend/ → web/spa), else the old pages."""
-    from pfos.web.routes.spa import SPA
-
-    return "/app" if (SPA / "index.html").is_file() else "/"
+    """Where the app opens: the React screens (frontend/ → web/spa)."""
+    return "/app"
 
 
 def _safe_next(path: str) -> str:

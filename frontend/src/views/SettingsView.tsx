@@ -639,7 +639,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
                       const u = new URL(res.url);
                       const up = u.searchParams.get('update');
                       if (up) setUpdate(up);
-                      else onToast(u.searchParams.get('msg') ?? u.searchParams.get('err') ?? 'Checked.');
+                      else onToast(u.searchParams.get('msg') ?? u.searchParams.get('error') ?? 'Checked.');
                     } catch (e) {
                       onToast(String((e as Error).message));
                     }

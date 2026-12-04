@@ -154,8 +154,8 @@ def test_every_imported_line_gets_a_decision_and_answers_add_more(env):  # noqa:
         tid = t.id
     # the owner answers one line: L8 owner on it, L1 rule on the other one
     r = c.post(
-        f"/transactions/{tid}/edit",
-        data={
+        f"/api/v1/txn/{tid}",
+        json={
             "txn_type": "expense",
             "date": "2026-09-02",
             "amount": "640",
@@ -163,10 +163,9 @@ def test_every_imported_line_gets_a_decision_and_answers_add_more(env):  # noqa:
             "category_expense": str(cats["Groceries & Quick Commerce"]),
             "description": "",
             "note": "",
-            "next": "/transactions",
         },
     )
-    assert r.status_code in (200, 303)
+    assert r.status_code == 200, r.text
     with session_scope() as s:
         from pfos.db.models import DecisionRow
 
@@ -184,8 +183,8 @@ def test_every_imported_line_gets_a_decision_and_answers_add_more(env):  # noqa:
             for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "GUPTAKIRANA"))
             if t.tag_source == "owner"
         )
-    page = c.get(f"/transactions/{tid}/edit").text
-    assert "How this line was sorted" in page and "your answer" in page and "parked for you" in page
+    saved = {h["saved"] for h in c.get(f"/api/v1/txn/{tid}").json()["history"]}
+    assert {"owner", "parked"} <= saved  # your answer, after it was parked for you
 
 
 def test_deleting_a_line_deletes_its_decisions(env):  # noqa: F811
@@ -255,8 +254,8 @@ def test_layer_report_counts_what_the_owner_changed(env):  # noqa: F811
         z = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ZOMATO"))
         zid, zdate = z.id, z.date
     c.post(
-        f"/transactions/{zid}/edit",
-        data={
+        f"/api/v1/txn/{zid}",
+        json={
             "txn_type": "expense",
             "date": zdate.isoformat(),
             "amount": "200",
@@ -264,7 +263,6 @@ def test_layer_report_counts_what_the_owner_changed(env):  # noqa: F811
             "category_expense": str(cats["Groceries & Quick Commerce"]),
             "description": "",
             "note": "",
-            "next": "/transactions",
         },
     )
     with session_scope() as s:

@@ -73,14 +73,16 @@ def test_listener_serves_one_path_only(env, monkeypatch):
     assert not phone_sync.running()
 
 
-def test_phone_page_pairs_with_a_qr_code(env):
+def test_pairing_a_phone_makes_a_qr_text(env):
     c, _, _ = env
-    page = c.get("/settings/phone").text
-    assert "Off." in page and 'href="/settings/phone" class="on"' in page
-    assert "Turn phone sync on first" in c.post("/settings/phone/pair", data={"name": "Mine"}).text
+    assert c.get("/api/v1/phone").json()["on"] is False
+    r = c.post("/api/v1/phone/pair", json={"name": "Mine"})
+    assert r.status_code == 409 and "Turn phone sync on first" in r.text
     c.post("/settings/phone/switch", data={"on": "1"})
-    r = c.post("/settings/phone/pair", data={"name": "Mine"})
-    assert "Scan this with the hisabh phone app" in r.text and "qrcode(0" in r.text
+    qr = json.loads(c.post("/api/v1/phone/pair", json={"name": "Mine"}).json()["text"])
+    assert qr["app"] == "hisabh" and qr["k"] and qr["t"]
     assert phone_sync.devices()[0]["name"] == "Mine"
+    listed = c.get("/api/v1/phone").json()["devices"]
+    assert [d["name"] for d in listed] == ["Mine"] and set(listed[0]) == {"id", "name", "added", "seen"}  # no key
     c.post("/settings/phone/switch", data={"on": "0"})
     assert not phone_sync.is_on()

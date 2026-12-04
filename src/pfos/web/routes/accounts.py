@@ -8,95 +8,19 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
 from pfos import settings_store
-from pfos.db.models import Account, ImportFile, Transaction
+from pfos.db.models import Account, Transaction
 from pfos.db.session import session_scope
 from pfos.domain.money import format_inr, to_paise
-from pfos.domain.types import ACCOUNT_KINDS, ASSET_CLASSES, LIABILITY_KINDS, signed_effect
+from pfos.domain.types import ACCOUNT_KINDS, signed_effect
 from pfos.importers import registry
 from pfos.ledger.fx import CURRENCIES
-from pfos.services import accounts as svc
 from pfos.web import forms
-from pfos.web.templating import templates
-
-READERS = [
-    "generic_bank",
-    "generic_card",
-    *sorted(set(registry.LABELS) - {"generic_bank", "generic_card", "manual"}),
-    "manual",
-]
 
 router = APIRouter(prefix="/accounts")
 
 
 def history_start() -> date:
     return date.fromisoformat(settings_store.get("history_start", "2026-06-01"))
-
-
-@router.get("")
-def account_list(request: Request, msg: str = ""):
-    with session_scope() as s:
-        accts = svc.list_accounts(s, include_archived=True)
-        bal = svc.balances(s, accts)
-        groups = []
-        for kind, label in ACCOUNT_KINDS.items():
-            items = [a for a in accts if a.kind == kind and not a.is_archived]
-            if items:
-                groups.append((label, kind in LIABILITY_KINDS, items, sum(bal[a.id] for a in items)))
-        archived = [a for a in accts if a.is_archived]
-        return templates.TemplateResponse(
-            request,
-            "accounts/list.html",
-            {
-                "active": "/accounts",
-                "groups": groups,
-                "archived": archived,
-                "bal": bal,
-                "msg": msg,
-                "has_accounts": bool(accts),
-                "history_start": history_start(),
-            },
-        )
-
-
-@router.post("/quick-setup")
-async def quick_setup(request: Request):
-    form = await request.form()
-    try:
-        start = forms.iso_date(form.get("opening_date", ""), "Start date")
-    except forms.FormError as e:
-        return RedirectResponse(f"/accounts?msg={e}", status_code=303)
-    settings_store.set("history_start", start.isoformat())
-    with session_scope() as s:
-        n = svc.create_owner_accounts(s, start)
-    return RedirectResponse(f"/accounts?msg=Created+{n}+accounts.+Now+add+each+opening+balance.", status_code=303)
-
-
-def _back_to(nxt: str) -> str:
-    """Where to go after adding an account: back to the import that sent you, else the accounts list."""
-    return nxt if nxt.startswith("/import/") and "//" not in nxt else ""
-
-
-def _form_ctx(request, account, error=None, values=None, nxt=""):
-    with session_scope() as s:
-        fds = [a for a in svc.list_accounts(s) if a.kind == "fd" and (not account or a.id != account.id)]
-    return templates.TemplateResponse(
-        request,
-        "accounts/form.html",
-        {
-            "active": "/accounts",
-            "account": account,
-            "error": error,
-            "v": values or {},
-            "kinds": ACCOUNT_KINDS,
-            "asset_classes": ASSET_CLASSES,
-            "fds": fds,
-            "today": history_start().isoformat(),
-            "currencies": list(CURRENCIES),
-            "readers": [(k, registry.LABELS[k]) for k in READERS],
-            "next": _back_to(nxt),
-        },
-        status_code=400 if error else 200,
-    )
 
 
 def _values_from_account(a: Account) -> dict:
@@ -145,53 +69,6 @@ def _apply(s, a: Account, f) -> None:
     a.currency = cur if cur in CURRENCIES else "INR"
     src = f.get("source_parser") or ""
     a.source_parser = src if src in registry.LABELS else registry.default_source(kind)
-
-
-@router.get("/new")
-def new_account(request: Request, next: str = ""):
-    return _form_ctx(request, None, nxt=next)
-
-
-@router.post("/new")
-async def create_account(request: Request):
-    f = await request.form()
-    try:
-        with session_scope() as s:
-            a = Account(opening_date=history_start())
-            _apply(s, a, f)
-            s.add(a)
-            name = a.name
-    except forms.FormError as e:
-        return _form_ctx(request, None, str(e), dict(f), nxt=str(f.get("next", "")))
-    back = _back_to(str(f.get("next", "")))
-    if back:  # added from an import: back to it, with the new account's upload box ready
-        return RedirectResponse(f"{back}?msg={quote(f'{name} added. Add its statements below.')}", status_code=303)
-    return RedirectResponse("/accounts?msg=Account+added.", status_code=303)
-
-
-@router.get("/{account_id}/edit")
-def edit_account(request: Request, account_id: int):
-    with session_scope() as s:
-        a = s.get(Account, account_id)
-        if not a:
-            return RedirectResponse("/accounts", status_code=303)
-        return _form_ctx(request, a, values=_values_from_account(a))
-
-
-@router.post("/{account_id}/edit")
-async def save_account(request: Request, account_id: int):
-    f = await request.form()
-    try:
-        with session_scope() as s:
-            a = s.get(Account, account_id)
-            if not a:
-                return RedirectResponse("/accounts", status_code=303)
-            _apply(s, a, f)
-    except forms.FormError as e:
-        with session_scope() as s:
-            a = s.get(Account, account_id)
-            return _form_ctx(request, a, str(e), dict(f))
-    return RedirectResponse(f"/accounts/{account_id}", status_code=303)
 
 
 @router.post("/{account_id}/archive")
@@ -248,45 +125,3 @@ async def reconcile(request: Request, account_id: int):
             else "Already matches."
         )
     return RedirectResponse(f"/accounts/{account_id}?msg={quote(msg)}", status_code=303)
-
-
-@router.get("/{account_id}")
-def account_detail(request: Request, account_id: int):
-    with session_scope() as s:
-        a = s.get(Account, account_id)
-        if not a:
-            return RedirectResponse("/accounts", status_code=303)
-        txns = list(
-            s.scalars(
-                select(Transaction).where(Transaction.account_id == a.id).order_by(Transaction.date, Transaction.id)
-            )
-        )
-        running, bal = [], a.opening_balance_paise
-        for t in txns:
-            bal += signed_effect(a.kind, t.direction, t.amount_paise)
-            running.append((t, bal))
-        running.reverse()
-        last = s.scalar(
-            select(ImportFile.period_to)
-            .where(ImportFile.account_id == a.id, ImportFile.status == "committed", ImportFile.period_to.is_not(None))
-            .order_by(ImportFile.period_to.desc())
-        )
-        mirrored = any(t.tag_source == "card_mirror" for t in txns)
-        return templates.TemplateResponse(
-            request,
-            "accounts/detail.html",
-            {
-                "as_of": last,
-                "mirrored": mirrored,
-                "msg": request.query_params.get("msg", ""),
-                "today": date.today().isoformat(),
-                "active": "/accounts",
-                "a": a,
-                "rows": running,
-                "balance": bal,
-                "is_liability": a.kind in LIABILITY_KINDS,
-                "kind_label": ACCOUNT_KINDS[a.kind],
-                "asset_label": ASSET_CLASSES.get(a.asset_class, ""),
-                "available": (a.credit_limit_paise - bal) if a.credit_limit_paise is not None else None,
-            },
-        )

@@ -18,10 +18,6 @@ def test_files_are_read_one_by_one_then_checked(setup):  # noqa: F811
     _upload(c, "initial", sbi, "oct.csv", csv_statement(OCT, sep_close - 759))
     _upload(c, "initial", sbi, "broken.csv", b"not,a,statement\n1,2,3\n")
 
-    page = c.get("/import/initial").text
-    assert "Reading your files" in page and "0 of 3 read" in page and 'class="fmt">CSV</span> 3' in page
-    assert "Waiting to be read" in page and 'id="process-form"' in page
-
     with session_scope() as s:
         fids = [f.id for f in s.get(ImportBatch, bid).files]
     seen = [c.post(f"/import/batch/{bid}/read/{fid}").json() for fid in fids]
@@ -37,8 +33,8 @@ def test_files_are_read_one_by_one_then_checked(setup):  # noqa: F811
         b = s.get(ImportBatch, bid)
         stepwise = json.loads(b.summary_json)
         assert b.status == "processed"
-    page = c.get("/import/initial").text
-    assert "3 of 3 read" in page and "Read, with problems" in page
+    files = [f for b in c.get("/api/v1/imports/initial").json()["buckets"] for a in b["accounts"] for f in a["files"]]
+    assert sorted(f["status"] for f in files) == ["failed", "parsed", "parsed"]
 
     c.post(f"/import/batch/{bid}/process")  # the one-step Process gives the same summary
     with session_scope() as s:

@@ -2,12 +2,11 @@
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form
 from fastapi.responses import RedirectResponse
 
 from pfos import settings_store
 from pfos.services import phone_sync
-from pfos.web.templating import templates
 
 router = APIRouter()
 
@@ -33,29 +32,6 @@ def _common() -> dict:
     return {"device": config.DEVICE, "peer": client.peer(), "recent": recent, "version": version}
 
 
-@router.get("/settings/phone")
-def phone_page(request: Request, msg: str = "", err: str = "", update: str = "", first: int = 0):
-    return templates.TemplateResponse(
-        request,
-        "phone.html",
-        {
-            **_common(),
-            "active": "/settings/phone",
-            "msg": msg,
-            "err": err,
-            "update": update,
-            "first": first,
-            "on": phone_sync.is_on(),
-            "running": phone_sync.running(),
-            "allowed": phone_sync.SERVE_ALLOWED,
-            "port": phone_sync.port(),
-            "hosts": phone_sync.lan_addresses(),
-            "devices": phone_sync.devices(),
-            "qr": None,
-        },
-    )
-
-
 @router.post("/settings/phone/switch")
 def phone_switch(on: str = Form("")):
     if on == "1":
@@ -67,33 +43,6 @@ def phone_switch(on: str = Form("")):
     settings_store.set("phone_sync_on", "0")
     phone_sync.stop()
     return _back("Phone sync is off. Your phone keeps its last copy until it syncs again.")
-
-
-@router.post("/settings/phone/pair")
-def phone_pair(request: Request, name: str = Form("My phone")):
-    if not phone_sync.is_on():
-        return _back("Turn phone sync on first.")
-    phone_sync.start()
-    qr = phone_sync.pair(name)
-    import json
-
-    return templates.TemplateResponse(
-        request,
-        "phone.html",
-        {
-            "active": "/settings/phone",
-            "msg": "",
-            "on": True,
-            "running": phone_sync.running(),
-            "allowed": phone_sync.SERVE_ALLOWED,
-            "port": phone_sync.port(),
-            "hosts": qr["hosts"],
-            "devices": phone_sync.devices(),
-            **_common(),
-            "qr": json.dumps(qr, separators=(",", ":")),
-            "qr_name": name,
-        },
-    )
 
 
 @router.post("/settings/phone/{dev_id}/forget")
@@ -112,7 +61,7 @@ def phone_peer(text: str = Form("")):
     try:
         client.pair(text)
     except client.SyncError as e:
-        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+        return RedirectResponse("/settings/phone?error=" + quote(str(e)), status_code=303)
     return sync_now()
 
 
@@ -131,7 +80,7 @@ def sync_now():
     try:
         done = client.sync_now()
     except client.SyncError as e:
-        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+        return RedirectResponse("/settings/phone?error=" + quote(str(e)), status_code=303)
     n, over = done["changed"], len(done["report"])
     msg = f"Synced with the laptop: {n} change{'s' if n != 1 else ''} came in."
     if over:
@@ -151,7 +100,7 @@ def update_check():
     try:
         r = app_update.check()
     except app_update.UpdateError as e:
-        return RedirectResponse("/settings/phone?err=" + quote(str(e)), status_code=303)
+        return RedirectResponse("/settings/phone?error=" + quote(str(e)), status_code=303)
     if not r["newer"]:
         return _back(f"You have the newest version ({r['current']['name']}).")
     return RedirectResponse(f"/settings/phone?update={quote(str(r['latest'].get('name', '')))}#update", status_code=303)
@@ -164,5 +113,5 @@ def update_install():
     try:
         msg = app_update.install()
     except app_update.UpdateError as e:
-        return RedirectResponse("/settings/phone?err=" + quote(str(e)) + "#update", status_code=303)
+        return RedirectResponse("/settings/phone?error=" + quote(str(e)) + "#update", status_code=303)
     return _back(msg)

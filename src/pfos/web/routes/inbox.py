@@ -12,12 +12,8 @@ from fastapi.responses import RedirectResponse
 from pfos.db.session import session_scope
 from pfos.match import failed
 from pfos.parakh import l5_recurring
-from pfos.people import service as people
-from pfos.tagging import engine, local_ai, train
+from pfos.tagging import train
 from pfos.views import inbox
-from pfos.web.routes.review import _parents
-from pfos.web.routes.transactions import setas_options
-from pfos.web.templating import templates
 
 router = APIRouter()
 
@@ -50,70 +46,6 @@ def _build_queue(s) -> list[inbox.Item]:
         cats.append(g)
     people_cards, cats = inbox.person_cards(cats)
     return inbox.collect(s, cats, series, people_cards)
-
-
-@router.get("/inbox")
-def inbox_page(request: Request, q: str = "", msg: str = "", e: int = 0, t: int = 0, p: str = "", g: str = ""):
-    """q: a question's id; or e (a ledger entry, from Money), t (a statement row) or p (a person, from People):
-    the question about it opens first. g: a kind of question (its card at the top); its first question opens."""
-    ai_setup = local_ai.state()  # before the session: it may save the chosen model (its own write)
-    with session_scope() as s:
-        items = queue(s)
-        cur = next((i for i in items if i.id == q), None)
-        if cur is None and (e or t or p):
-            cur = inbox.find(s, items, entry=e, txn=t, person=p)
-            if cur is None and not msg:
-                msg = "That question is already answered. Here is the next one."
-        if cur is None and not (q or e or t or p or g):
-            g = inbox.last_kind()  # back from an answer: stay on the kind you were working on
-        if cur is None and g:
-            cur = next((i for i in items if inbox.family(i.kind) == g), None)
-        cur = cur or (items[0] if items else None)
-        groups: list[tuple[str, list[inbox.Item]]] = []
-        for i in items:
-            if not groups or groups[-1][0] != i.group:
-                groups.append((i.group, []))
-            groups[-1][1].append(i)
-        # one card per kind of question; the list shows the kind of the open question
-        tabs = [
-            dict(kind=inbox.family(its[0].kind), label=label, count=len(its),
-                 total=sum(abs(i.amount_paise) for i in its), about=inbox.ABOUT.get(inbox.family(its[0].kind), ""))
-            for label, its in groups
-        ]  # fmt: skip
-        shown = [i for i in items if cur is not None and i.group == cur.group]
-        if cur is not None:
-            inbox.remember_kind(inbox.family(cur.kind))
-        idx = shown.index(cur) if cur in shown else -1
-        nxt_item = shown[idx + 1] if 0 <= idx < len(shown) - 1 else None
-        if nxt_item is None and cur is not None:  # the last of its kind: on to the next kind
-            later = [i for i in items if i.group != cur.group and items.index(i) > items.index(cur)]
-            nxt_item = later[0] if later else None
-        return templates.TemplateResponse(
-            request,
-            "inbox.html",
-            {
-                "active": "/inbox",
-                "items": items,
-                "groups": groups,
-                "cur": cur,
-                "prev": shown[idx - 1].id if idx > 0 else "",
-                "next": nxt_item.id if nxt_item is not None else "",
-                "tabs": tabs,
-                "shown": shown,
-                "setas": setas_options(s) if cur is not None and cur.kind in ("category", "series") else None,
-                "parents": _parents(s) if cur is not None and cur.kind == "category" else {},
-                "series_values": {k: l5_recurring.value_for(s, k) for k, _ in cur.data.choices}
-                if cur is not None and cur.kind == "series"
-                else {},
-                "lines": {v.person.key: v.lines for v in people.views(s)}
-                if cur is not None and cur.kind == "person"
-                else {},
-                "msg": msg,
-                "person_choices": inbox.PERSON_CHOICES,
-                "ai_setup": ai_setup,
-                "run": dict(engine.STATUS),
-            },
-        )
 
 
 @router.post("/failed/answer")

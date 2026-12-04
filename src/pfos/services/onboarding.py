@@ -199,7 +199,6 @@ PRESETS = [
     ),
     ("cash", "Cash", "Cash I spend", dict(name="Cash", kind="cash", institution="", source_parser="manual")),
 ]
-GROUPS = list(dict.fromkeys(g for _, g, _, _ in PRESETS))
 KINDS = {  # what a typed-in account can be
     "bank": "Bank account",
     "credit_card": "Credit card",
@@ -208,25 +207,6 @@ KINDS = {  # what a typed-in account can be
     "fd": "Fixed deposit",
     "cash": "Cash",
 }
-
-
-def how(fields: dict) -> str:
-    """How this account's data comes in, in plain words."""
-    src = fields.get("source_parser") or ""
-    if src == registry.MANUAL or not src:
-        return "you type the value"
-    if src in registry.GENERIC:
-        return "PDF, CSV or Excel"
-    return "reads its PDF"
-
-
-def picker(s) -> list:
-    """[(group, [(key, label, fields, how, already_added)])] for the accounts step."""
-    have = {a.name for a in s.scalars(select(Account))}
-    out = []
-    for g in GROUPS:
-        out.append((g, [(k, lab, f, how(f), f["name"] in have) for k, gg, lab, f in PRESETS if gg == g]))
-    return out
 
 
 @dataclass

@@ -14,6 +14,7 @@ from pfos.db.models import Account, Holding, ImportBatch, ImportFile, Transactio
 from pfos.db.session import session_scope
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
+from webcheck import said
 
 MF_MAR = [
     [
@@ -46,7 +47,7 @@ def run(c, items):
     with session_scope() as s:
         summary = json.loads(s.get(ImportBatch, bid).summary_json)
     r = c.post(f"/import/batch/{bid}/commit")
-    assert "Imported" in r.text, r.text[:400]
+    assert "Imported" in said(r), said(r)
     return bid, summary
 
 

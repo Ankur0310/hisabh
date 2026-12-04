@@ -11,6 +11,7 @@ from pfos.db import session as dbs
 from pfos.db.models import Transaction
 from pfos.services import phone_sync
 from pfos.sync import client
+from webcheck import said
 
 
 def test_pair_sync_both_ways_and_report(two, tmp_path, monkeypatch):
@@ -64,23 +65,20 @@ def test_pair_sync_both_ways_and_report(two, tmp_path, monkeypatch):
 def test_phone_page_on_a_phone_pairs_by_text(env, monkeypatch):
     c, _, _ = env
     monkeypatch.setattr(config, "DEVICE", "phone")
-    page = c.get("/settings/phone").text
-    assert "Sync with your laptop" in page and "Pair and sync" in page
-    bad = c.post("/settings/phone/peer", data={"text": "hello"}, follow_redirects=True).text
+    assert c.get("/api/v1/phone").json()["device"] == "phone"
+    bad = said(c.post("/settings/phone/peer", data={"text": "hello"}))
     assert "a hisabh pairing code" in bad
     ok = json.dumps(
         {"v": 1, "app": "hisabh", "hosts": ["10.0.0.9"], "port": 8791, "id": "ab", "t": "tok", "k": "a" * 43}
     )
     monkeypatch.setattr(client, "_post", lambda *a, **k: (_ for _ in ()).throw(OSError("no laptop")))
-    r = c.post("/settings/phone/peer", data={"text": ok}, follow_redirects=True).text
-    assert "answer" in r and "Paired with the laptop at 10.0.0.9" in r
+    r = said(c.post("/settings/phone/peer", data={"text": ok}))
+    assert "didn't answer" in r  # paired, but the first sync could not reach the laptop
+    assert c.get("/api/v1/phone").json()["peer"] == {"hosts": ["10.0.0.9"]}  # never the key or the token
 
 
 def test_a_phone_starts_by_pairing_not_with_the_tour(client, monkeypatch):
-    from pfos.web.routes import auth
 
     monkeypatch.setattr(config, "DEVICE", "phone")
-    monkeypatch.setattr(auth, "_home", lambda: "/")  # the old pages; with the new screens built it opens /app
-    r = client.post("/setup", data={"name": "Riya", "pin": "4321", "confirm": "4321"}, follow_redirects=True)
-    assert "bring your money here from your laptop" in r.text and "Start fresh on this phone instead" in r.text
-    assert "/welcome/tour" not in str(r.url)
+    r = client.post("/setup", data={"name": "Riya", "pin": "4321", "confirm": "4321"}, follow_redirects=False)
+    assert r.headers["location"] == "/app/settings/phone?first=1"

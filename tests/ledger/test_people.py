@@ -10,6 +10,7 @@ from pfos.legacy import v0
 from pfos.people import service as people
 from pfos.people.identity import Sighting, cluster, shared_keys, similar
 from pfos.store import ledger as store
+from webcheck import form_keys, landed, questions, said
 
 D = date(2026, 11, 1)
 
@@ -128,53 +129,47 @@ def test_different_answer_stops_the_question(db):
         assert not any({p.key for p in q.people} == {rahul.key, kumar.key} for q in people.questions(s))
 
 
-def test_people_pages(logged_in):
+def _pair(c, *keys):
+    """The people question that asks about exactly these names."""
+    return next(q for q in questions(c, "person") if set(form_keys(q, "all")) == set(keys))
+
+
+def test_people_questions_and_answers(logged_in):
     from pfos.db.session import session_scope
 
     with session_scope() as s:
         seed(s)
     with session_scope() as s:
         v0.convert(s)
-    page = logged_in.get("/people")
-    assert page.status_code == 200 and "about people" in page.text  # questions now live in the Inbox
-    page = logged_in.get("/inbox?g=person")  # the "people to name or join" card
-    assert page.status_code == 200 and "Same person?" in page.text
-    pid = page.text.split("Same person?")[0].rsplit("/inbox?q=", 1)[1].split('"')[0]
-    assert "look alike" in logged_in.get(f"/inbox?q={pid}").text
-    with session_scope() as s:
         rahul, kumar = people.resolve(s, "", "rahulk01").key, people.resolve(s, "", "rk.kumar").key
-    r = logged_in.post("/people/same", data={"keep": rahul, "drop": kumar, "next": "/inbox"}, follow_redirects=True)
-    assert r.status_code == 200 and "Merged" in r.text and "<h1>Inbox</h1>" in r.text
-    r = logged_in.post("/people/rename", data={"key": rahul, "name": "Rahul Kumar"}, follow_redirects=True)
-    assert "Rahul Kumar" in r.text
+    q = _pair(logged_in, rahul, kumar)
+    assert "look alike" in q["heading"] and q["form"]["action"] == "/people/answer"
+    r = logged_in.post("/people/same", data={"keep": rahul, "drop": kumar, "next": "/inbox"})
+    assert r.status_code == 200 and "Merged" in said(r) and landed(r) == "/app/inbox"
+    logged_in.post("/people/rename", data={"key": rahul, "name": "Rahul Kumar"})
+    with session_scope() as s:
+        assert s.scalar(select(PersonRow).where(PersonRow.key == rahul)).name == "Rahul Kumar"
 
 
 def test_people_questions_join_or_keep_apart_and_the_inbox_stays_on_them(logged_in):
-    import re
-
     from pfos.db.session import session_scope
 
     with session_scope() as s:
         seed(s)
     with session_scope() as s:
         v0.convert(s)
-    page = logged_in.get("/inbox?g=person").text
-    assert "Yes, the same person: join them" in page and "No, different people" in page
-    assert page.count(">Save name<") == 0  # one answer for the card, names saved with it
-    n0 = page.count('class="pick')
-    keys = re.findall(r'name="keys" value="([^"]+)"', page)
+    q = questions(logged_in, "person")[0]
+    labels = [b["label"] for b in q["form"]["buttons"]]
+    assert "Yes, the same person: join them" in labels and "No, different people" in labels
+    keys = form_keys(q, "all")
     assert len(keys) >= 2
-    r = logged_in.post("/people/answer", data={"all": keys, "keys": keys, "answer": "different"})
-    assert "different people" in r.text
-    after = logged_in.get("/inbox").text  # back from an answer: still on the people questions
-    assert re.search(r'class="kind-card on" href="/inbox\?g=person"', after) or n0 == 1
+    r = logged_in.post("/people/answer", data={"all": keys, "keys": keys, "answer": "different", "next": "/inbox"})
+    assert "different people" in said(r) and landed(r) == "/app/inbox"
     with session_scope() as s:
         assert not any({p.key for p in q.people} == set(keys) for q in people.questions(s))
 
 
 def test_join_two_people_from_the_inbox(logged_in):
-    import re
-
     from pfos.db.session import session_scope
 
     with session_scope() as s:
@@ -182,17 +177,15 @@ def test_join_two_people_from_the_inbox(logged_in):
     with session_scope() as s:
         v0.convert(s)
         before = len(people.active_people(s))
-    page = logged_in.get("/inbox?g=person").text
-    keys = re.findall(r'name="keys" value="([^"]+)"', page)
+    keys = form_keys(questions(logged_in, "person")[0], "all")
     r = logged_in.post("/people/answer", data={"all": keys, "keys": keys, "answer": "same", "name": "Rahul Kumar"})
-    assert "into one person (Rahul Kumar)" in r.text
+    assert "into one person (Rahul Kumar)" in said(r)
     with session_scope() as s:
         assert len(people.active_people(s)) == before - (len(keys) - 1)
         assert s.scalar(select(PersonRow).where(PersonRow.key == keys[0])).name == "Rahul Kumar"
 
 
 def test_look_alike_names_are_one_question_and_join_under_one_name(logged_in):
-    import re
 
     from pfos.db.session import session_scope
 
@@ -211,13 +204,14 @@ def test_look_alike_names_are_one_question_and_join_under_one_name(logged_in):
         v0.convert(s)
         qs = [q for q in people.questions(s) if q.kind == "same?"]
         assert len(qs) == 1 and {p.name for p in qs[0].people} == {"Ritesh", "Ritesha", "Ritesh S"}
-    page = logged_in.get("/inbox?g=person").text
-    assert "3 names look alike" in page and "Join the ticked ones" in page and page.count('name="name"') == 1
-    keys = re.findall(r'name="all" value="([^"]+)"', page)
+    q = questions(logged_in, "person")[0]
+    assert "3 names look alike" in q["heading"] and len(q["form"]["texts"]) == 1
+    assert "Join the ticked ones" in [b["label"] for b in q["form"]["buttons"]]
+    keys = form_keys(q, "all")
     ritesha = next(k for k in keys if k.endswith("ritesha"))
     ticked = [k for k in keys if k != ritesha]  # Ritesha is someone else
     r = logged_in.post("/people/answer", data={"all": keys, "keys": ticked, "answer": "same", "name": "Ritesh S"})
-    assert "Joined 2 names into one person (Ritesh S)" in r.text
+    assert "Joined 2 names into one person (Ritesh S)" in said(r)
     with session_scope() as s:
         names = sorted(p.name for p in people.active_people(s))
         assert "Ritesh S" in names and "Ritesha" in names and "Mohan" in names and len(names) == 3

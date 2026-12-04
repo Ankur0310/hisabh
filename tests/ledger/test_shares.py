@@ -7,6 +7,7 @@ from pfos.legacy import v0
 from pfos.match import shares
 from pfos.people import service as people
 from pfos.store import ledger as store
+from webcheck import questions, said, text_of
 
 D = date(2026, 11, 1)
 
@@ -130,20 +131,20 @@ def test_share_answer_is_replayed_by_the_converter(db):
         assert store.account_balances(s)["Expenses:Food & Dining:Restaurants"] == 2800_00
 
 
-def test_shares_page(logged_in):
+def test_shares_question_and_answer(logged_in):
     from pfos.db.session import session_scope
 
     db = type("Db", (), {"session_scope": staticmethod(session_scope)})
     with_lines(db)
-    page = logged_in.get("/people/shares")
-    assert page.status_code == 200 and "Rahul K" in page.text and "÷3" in page.text
+    q = questions(logged_in, "share")[0]
+    assert "Rahul K" in text_of(q) and "split 3 ways" in text_of(q)
     with session_scope() as s:
         u = shares.unexplained(s)[0]
         bill = shares.suggestions(s, u)[0]
-    r = logged_in.post(
-        "/people/shares", data={"entry_id": u.entry_id, "choice": f"bill:{bill.entry_id}"}, follow_redirects=True
-    )
-    assert "share of the 05 Nov bill" in r.text and "Every payment from a friend is explained" in r.text
+    r = logged_in.post("/people/shares", data={"entry_id": u.entry_id, "choice": f"bill:{bill.entry_id}"})
+    assert "share of the 05 Nov bill" in said(r)
+    with session_scope() as s:
+        assert shares.unexplained(s) == []
 
 
 def _paid_rahul(day, fp="back"):
@@ -280,18 +281,16 @@ def test_inbox_cards_for_friends_money_render_and_save(logged_in):
 
     db = type("Db", (), {"session_scope": staticmethod(session_scope)})
     with_lines(db, [_rahul_sent(date(2027, 3, 1), "p2"), _rahul_sent(date(2027, 5, 1), "p3")])
-    page = logged_in.get("/inbox?g=share").text
-    assert "Money from friends" in page
-    many = logged_in.get("/inbox?p=rahul-k").text  # either card; open the grouped one by its first payment
+    kinds = {k["kind"]: k["label"] for k in logged_in.get("/api/v1/inbox").json()["kinds"]}
+    assert kinds.get("share") == "Money from friends"
     with session_scope() as s:
         later = sorted(u.entry_id for u in shares.unexplained(s) if u.date.year == 2027)
-    page = logged_in.get(f"/inbox?e={later[0]}").text
-    assert "in 2 payments" in page and "Save for ticked payments" in page and many
+    card = next(q for q in questions(logged_in, "share") if "in 2 payments" in q["heading"])
+    assert "Save for ticked payments" in text_of(card)
     r = logged_in.post(
         "/people/shares",
         data={"entry_ids": [str(i) for i in later], "choice": "income", "next": "/inbox"},
-        follow_redirects=True,
     )
-    assert "Saved 2 payments as gifts / other income" in r.text
-    single = logged_in.get("/inbox?g=share").text
-    assert "What was it for?" in single and "toit" in single.lower()  # the dinner, the clear bill
+    assert "Saved 2 payments as gifts / other income" in said(r)
+    single = questions(logged_in, "share")
+    assert len(single) == 1 and "What was it for?" in text_of(single[0]) and "toit" in text_of(single[0]).lower()

@@ -11,24 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_feedback_shows_the_text_then_hands_it_to_github(logged_in):
-    page = logged_in.get("/feedback", headers={"referer": "http://testserver/money?acct=x"})
-    assert page.status_code == 200 and "Show me what will be sent" in page.text
-    assert 'value="/money"' in page.text  # the page they came from, without its query
-    assert 'href="/feedback"' in logged_in.get("/inbox").text  # in the menu
-
-    r = logged_in.post(
-        "/feedback",
-        data={
-            "kind": "broke",
-            "message": "Card import failed\nIt said no rows",
-            "page": "/money",
-            "include_system": "1",
-        },
-    )
-    assert "Ready to send" in r.text and "Nothing has left this computer yet" in r.text
-    assert "Something broke: Card import failed" in r.text and "Page: /money" in r.text
-    link = next(p.split('"')[0] for p in r.text.split('href="')[1:] if p.startswith("https://github.com/"))
-    url = urlparse(link.replace("&amp;", "&"))
+    info = logged_in.get("/api/v1/feedback").json()
+    assert info["kinds"] and "hisabh" in info["system"]
+    d = logged_in.post(
+        "/api/v1/feedback",
+        json={"kind": "broke", "message": "Card import failed\nIt said no rows", "page": "/money", "system": True},
+    ).json()
+    assert d["title"] == "Something broke: Card import failed" and "Page: /money" in d["body"]
+    url = urlparse(d["issue"])
     assert url.path == f"/{config.REPO}/issues/new"
     q = parse_qs(url.query)
     assert q["title"] == ["Something broke: Card import failed"]
@@ -37,9 +27,9 @@ def test_feedback_shows_the_text_then_hands_it_to_github(logged_in):
 
 def test_feedback_without_system_details_and_with_email(logged_in, monkeypatch):
     monkeypatch.setattr(config, "FEEDBACK_EMAIL", "hello@example.com")
-    r = logged_in.post("/feedback", data={"kind": "idea", "message": "Dark mode toggle", "page": ""})
-    assert "Python" not in r.text.split("Ready to send")[1].split("</pre>")[0]
-    assert "mailto:hello@example.com?subject=An%20idea" in r.text
+    d = logged_in.post("/api/v1/feedback", json={"kind": "idea", "message": "Dark mode toggle", "page": ""}).json()
+    assert "Python" not in d["body"]
+    assert d["mail"].startswith("mailto:hello@example.com?subject=An%20idea")
 
 
 def test_compose_keeps_links_short():

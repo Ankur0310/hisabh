@@ -99,5 +99,5 @@ def test_monthly_flows_per_platform(env, logged_in):
         assert sep["out"] == 5000_00 and sep["gain"] == 500_00
         assert octo["out"] == 132372_24 and octo["net"] == -132372_24 and octo["gain"] == -2627_75
         assert f["rows"][-1]["partial"]
-    page = logged_in.get("/investments").text
-    assert "Month by month" in page and "c-invflow" in page and "By platform, all months" in page
+    flows = logged_in.get("/api/v1/investments").json()["flows"]
+    assert flows["rows"] and flows["platforms"]

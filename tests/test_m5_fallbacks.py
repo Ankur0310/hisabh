@@ -9,6 +9,7 @@ from pfos import settings_store
 from pfos.db.models import EmbeddingRow
 from pfos.db.session import session_scope
 from pfos.tagging import ai, engine, similar
+from webcheck import questions
 
 
 def test_l6_knows_the_merchant_database(env):  # noqa: F811
@@ -94,8 +95,9 @@ def test_ai_gets_hints_answers_two_ways_and_never_sees_money_in(env, ollama, mon
     assert p["reason"] == "medicos in the shop name means a chemist, a pharmacy shop"
     ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
     monkeypatch.setattr(ai, "status", lambda: {"ok": True, "error": ""})
-    page = c.get("/ai").text
-    assert "Or: Shopping" in page and "medicos in the shop name" in page
+    prop = c.get("/api/v1/ai").json()["proposals"][0]
+    assert "Shopping (its second choice)" in [o["label"] for o in prop["groups"][0]["options"]]
+    assert "medicos in the shop name" in prop["reason"]
     engine.discard()
 
 
@@ -115,4 +117,4 @@ def test_the_payment_note_reaches_the_ai_and_the_inbox(env, monkeypatch):  # noq
     monkeypatch.setattr(similar, "embed_model", lambda: "")
     engine.run_job()
     assert asked and asked[0].get("note") == "Book"
-    assert "The note on the payment says <strong>“Book”" in c.get("/inbox?g=category").text
+    assert [q["paymentNote"] for q in questions(c, "category")] == ["Book"]

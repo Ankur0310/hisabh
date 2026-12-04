@@ -8,7 +8,6 @@ from pfos.tagging import ai
 
 def test_inbox_when_a_model_is_chosen_on_the_way(logged_in, ollama):  # noqa: F811
     ollama["tags"] = tags(("llama3.1:8b", 4.9e9, "llama"))
-    r = logged_in.get("/inbox")
+    r = logged_in.get("/api/v1/inbox")
     assert r.status_code == 200 and ai.model() == "llama3.1:8b"
-    assert logged_in.get("/welcome/read").status_code in (200, 303)
-    assert logged_in.get("/ai").status_code == 200
+    assert logged_in.get("/api/v1/ai").json()["chosen"] == "llama3.1:8b"

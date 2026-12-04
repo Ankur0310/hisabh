@@ -26,6 +26,28 @@ jobs:
       - name: Tests
         run: uv run pytest --cov --cov-report=term-missing:skip-covered
 
+  screens:
+    # The built screens (src/pfos/web/spa) are committed so installs work without Node. This fails if they
+    # are older than frontend/: run `cd frontend && npm ci && npm run build` and commit the result.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Type check and build
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: The committed build is up to date
+        run: |
+          if [ -n "$(git status --porcelain -- src/pfos/web/spa)" ]; then
+            git status --short -- src/pfos/web/spa
+            echo "The built screens are out of date: run 'cd frontend && npm ci && npm run build' and commit."
+            exit 1
+          fi
+
   phone-engine:
     # The Android app runs this same Python engine with only phone-buildable packages
     # (mobile/python/requirements-phone.txt): no rapidfuzz, pikepdf, msoffcrypto or pypdfium2.

@@ -9,40 +9,12 @@ from fastapi.responses import RedirectResponse
 from pfos.db.session import session_scope
 from pfos.match import shares
 from pfos.people import service as people
-from pfos.web.templating import templates
 
 router = APIRouter()
 
 
 def _back(msg: str, nxt: str = "") -> RedirectResponse:
-    return RedirectResponse(
-        (nxt if nxt in ("/inbox", "/welcome/people") else "/people") + "?msg=" + quote(msg), status_code=303
-    )
-
-
-@router.get("/people")
-def people_page(request: Request, msg: str = "", p: str = ""):
-    with session_scope() as s:
-        vs = people.views(s)
-        qs = people.questions(s)
-        lines_by_person = {v.person.key: v.lines for v in vs}
-        vs.sort(key=lambda v: (-(v.owes_me > 0 or v.i_owe > 0), -max(v.owes_me, v.i_owe), v.person.name.lower()))
-        cur = next((v for v in vs if v.person.key == p), vs[0] if vs else None)
-        return templates.TemplateResponse(
-            request,
-            "people.html",
-            {
-                "active": "/people",
-                "views": vs,
-                "questions": qs,
-                "asked": {p.key for q in qs for p in q.people},
-                "cur": cur,
-                "lines": lines_by_person,
-                "owes_me": sum(v.owes_me for v in vs if v.owes_me > 0),
-                "i_owe": sum(v.i_owe for v in vs if v.i_owe > 0),
-                "msg": msg,
-            },
-        )
+    return RedirectResponse((nxt if nxt == "/inbox" else "/people") + "?msg=" + quote(msg), status_code=303)
 
 
 @router.post("/people/same")
@@ -100,18 +72,6 @@ def rename(key: Annotated[str, Form()], name: Annotated[str, Form()], back: Anno
     with session_scope() as s:
         people.rename(s, key, name)
     return _back(f"Saved the name {name.strip()}.", back)
-
-
-@router.get("/people/shares")
-def shares_page(request: Request, msg: str = ""):
-    with session_scope() as s:
-        found = shares.unexplained(s)
-        items = [{"u": u, "bills": shares.suggestions(s, u)} for u in found]
-        return templates.TemplateResponse(
-            request,
-            "shares.html",
-            {"active": "/people/shares", "items": items, "total": sum(u.amount_paise for u in found), "msg": msg},
-        )
 
 
 @router.post("/people/shares")

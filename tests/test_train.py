@@ -7,14 +7,13 @@ from pfos import settings_store
 from pfos.db.models import Category, Rule, Transaction
 from pfos.db.session import session_scope
 from pfos.tagging import ai, engine, train
+from webcheck import questions, said, text_of
 
 
 def test_cards_biggest_first_and_verdicts(env):
     c, ids, cats = env
     imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
-    page = c.get("/ai").text
-    assert "Teach the AI" in page and "/settings/rules" in page
-    assert c.get("/train", follow_redirects=False).headers["location"] == "/inbox?g=category"
+    assert c.get("/train", follow_redirects=False).headers["location"] == "/app/inbox"
     with session_scope() as s:
         gs = train.groups(s)
     assert gs[0]["total"] >= gs[-1]["total"]
@@ -39,7 +38,7 @@ def test_cards_biggest_first_and_verdicts(env):
         "lbl_1": vai["label"],
     }  # no r_1 → don't remember
     r = c.post("/train", data=form)
-    assert "Saved 2 payee(s) (1 corrected)" in r.text
+    assert "Saved 2 payee(s) (1 corrected)" in said(r)
     with session_scope() as s:
         assert all(s.get(Transaction, i).review_status == "reviewed" for i in acme["ids"] + vai["ids"])
         assert all(s.get(Transaction, i).category_id == rent for i in vai["ids"])
@@ -111,8 +110,8 @@ def test_new_category_from_a_card(env):
     imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
     with session_scope() as s:
         g = next(g for g in train.groups(s) if g["key"] == "NEHAS")
-    page = c.get("/inbox?g=category").text  # the Inbox category card offers a new category
-    assert "+ New expense category" in page or "+ New income category" in page
+    cards = questions(c, "category")  # a category card offers a new category
+    assert cards and all("new|expense" in text_of(q) or "new|income" in text_of(q) for q in cards)
     r = c.post(
         "/train",
         data={
@@ -126,7 +125,7 @@ def test_new_category_from_a_card(env):
             "r_0": "1",
         },
     )
-    assert "Saved 1 payee(s)" in r.text
+    assert "Saved 1 payee(s)" in said(r)
     with session_scope() as s:
         fam = s.scalar(select(Category).where(Category.name == "Family", Category.kind == "expense"))
         assert fam and all(s.get(Transaction, i).category_id == fam.id for i in g["ids"])
@@ -156,7 +155,7 @@ def test_card_rows_single_override_and_statement_link(env):
             f"row_{big}": f"expense|{cats['Rent & Housing']}",
         },
     )
-    assert "1 single row(s) changed" in r.text
+    assert "1 single row(s) changed" in said(r)
     with session_scope() as s:
         assert s.get(Transaction, big).category_id == cats["Rent & Housing"]
         assert s.get(Transaction, small).category_id == cats["Food & Dining"]
@@ -168,10 +167,10 @@ def test_skip_moves_card_aside_and_can_come_back(env):
     with session_scope() as s:
         first = train.groups(s)[0]
     r = c.post("/train", data={"v_0": "skip", "gid_0": first["gid"], "ids_0": ",".join(map(str, first["ids"]))})
-    assert "brought back below" in r.text and "1 payee you skipped" in r.text
+    assert "brought back below" in said(r) and c.get("/api/v1/ai").json()["skipped"] == 1
     assert first["gid"] in train.skipped()
-    r = c.post("/train/unskip", follow_redirects=True)
-    assert "back in the list" in r.text and not train.skipped()
+    r = c.post("/train/unskip")
+    assert "back in the list" in said(r) and not train.skipped()
 
 
 def test_upi_payment_is_never_a_correct_answer(env):
@@ -191,7 +190,7 @@ def test_upi_payment_is_never_a_correct_answer(env):
             "gid_0": g["gid"],
         },
     )
-    assert "Saved 0 payee(s)" in r.text
+    assert "Saved 0 payee(s)" in said(r)
 
 
 def test_old_ai_upi_answers_go_back_to_default(env):
@@ -216,7 +215,7 @@ def test_small_spends_setting(env):
     settings_store.set("small_spend_limit", "0")
     imp(c, "initial", ids["SBI savings"], "sep.csv", statement(SEP)[0])
     r = c.post("/train/small", data={"limit": "500"})
-    assert "under ₹500" in r.text
+    assert "under ₹500" in said(r)
     with session_scope() as s:
         small = s.scalar(select(Category).where(Category.name == "Small daily spends")).id
         leaf = list(s.scalars(select(Transaction).where(Transaction.raw_narration.like("%LEAF N LOV%"))))

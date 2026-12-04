@@ -215,3 +215,127 @@ def loan_add(body: dict) -> dict:
         "code": code,
         "message": f"Added {fields['name']}. EMIs in your statements are split into interest and principal.",
     }
+
+
+@router.get("/accounts/manage")
+def accounts_manage() -> dict:
+    """Every account (archived too) with its saved details, for editing."""
+    from pfos.db.models import Account
+    from pfos.web.routes.accounts import _values_from_account
+
+    with session_scope() as s:
+        rows = list(s.scalars(select(Account).order_by(Account.is_archived, Account.name)))
+        bal = acct_svc.balances(s)
+        return {
+            "accounts": [
+                {
+                    "id": a.id,
+                    "name": a.name,
+                    "kind": a.kind,
+                    "archived": a.is_archived,
+                    "balance": bal.get(a.id, 0),
+                    "currency": a.currency or "INR",
+                    "manual": a.source_parser == "manual",
+                    "values": {k: str(v) if v is not None else "" for k, v in _values_from_account(a).items()},
+                }
+                for a in rows
+            ],
+            "kinds": [{"key": k, "label": v} for k, v in ACCOUNT_KINDS.items() if k != "loan"],
+            "assetClasses": [{"key": k, "label": v} for k, v in ASSET_CLASSES.items()],
+        }
+
+
+@router.post("/accounts/{account_id}")
+def account_edit(account_id: int, body: dict) -> dict:
+    from pfos.db.models import Account
+    from pfos.web.routes.accounts import _apply
+
+    try:
+        with session_scope() as s:
+            a = s.get(Account, account_id)
+            if a is None:
+                raise HTTPException(404, "That account is gone.")
+            _apply(s, a, FormData(_fields(body)))
+            name = a.name
+    except forms.FormError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True, "message": f"Saved {name}."}
+
+
+@router.get("/loans/{code:path}")
+def loan_json(code: str) -> dict:
+    """A loan's figures and its details, for the Money screen."""
+    from pfos.db.ledger_tables import LedgerAccountRow
+    from pfos.services import loans
+    from pfos.store import ledger as store
+
+    with session_scope() as s:
+        row: LedgerAccountRow | None = store.get_account(s, code)
+        if row is None or row.legacy_account_id is None:
+            raise HTTPException(404, "No such loan")
+        sm = loans.summary(s, row.legacy_account_id)
+        if sm is None:
+            raise HTTPException(404, "No such loan")
+        p = sm.projection
+        return {
+            "accountId": sm.account_id,
+            "name": sm.name,
+            "lender": sm.lender,
+            "digits": sm.digits,
+            "rate": sm.rate_text if sm.rate_bp else "",
+            "emi": sm.emi_paise,
+            "start": sm.start.isoformat(),
+            "owedAtStart": sm.owed_at_start,
+            "owedNow": sm.owed_now,
+            "interestDue": sm.interest_due,
+            "principalPaid": sm.principal_paid,
+            "interestPaid": sm.interest_paid,
+            "payments": sm.payments,
+            "lastPayment": sm.last_payment.isoformat() if sm.last_payment else None,
+            "matchesPayments": sm.matches_payments,
+            "emisLeft": getattr(p, "emis_left", None) if p else None,
+            "lastEmi": p.last_emi.isoformat() if p and getattr(p, "last_emi", None) else None,
+            "interestByFy": [[fy, v] for fy, v in sm.interest_by_fy],
+            "events": [{"id": e.id, "on": e.on_date.isoformat(), "kind": e.kind, "value": e.value} for e in sm.events],
+        }
+
+
+@router.get("/transfers")
+def transfers_json() -> dict:
+    """Pairs to confirm, and the ones already linked."""
+    from pfos.services import transfers as tr_svc
+
+    def side(t: Transaction) -> dict:
+        return {
+            "id": t.id,
+            "date": t.date.isoformat(),
+            "account": t.account.name if t.account else "",
+            "text": t.raw_narration or t.description,
+            "amount": t.amount_paise,
+        }
+
+    with session_scope() as s:
+        sure, maybe = tr_svc.find_pairs(s)
+        linked: dict[str, list[Transaction]] = {}
+        for t in s.scalars(
+            select(Transaction).where(Transaction.transfer_group_id.is_not(None)).order_by(Transaction.date.desc())
+        ):
+            linked.setdefault(str(t.transfer_group_id), []).append(t)
+        pairs = []
+        for gid, ts in list(linked.items())[:300]:
+            o = next((t for t in ts if t.direction == "out"), ts[0])
+            i = next((t for t in ts if t.direction == "in"), None)
+            pairs.append(
+                {
+                    "gid": gid,
+                    "out": side(o),
+                    "in": side(i) if i else None,
+                    "type": o.txn_type.replace("_", " "),
+                    "imported": all(t.import_id for t in ts),
+                }
+            )
+        return {
+            "sure": len(sure),
+            "maybe": [{"out": side(o), "in": side(i)} for o, i in maybe],
+            "pairs": pairs,
+        }

@@ -1,7 +1,6 @@
 """After setup, new statements, undone imports and changed rows reach Today, Money and People,
 and every answer the owner gave survives the ledger being rebuilt."""
 
-import re
 import sys
 from pathlib import Path
 
@@ -15,6 +14,8 @@ from pfos.legacy import v0
 from pfos.match import waiting
 from pfos.services import imports as svc
 from pfos.services import ledger_sync
+from pfos.services import onboarding as ob
+from webcheck import questions
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "demo"))
 make_statements = pytest.importorskip("make_statements")
@@ -54,36 +55,37 @@ def set_up(client, tmp_path):
     stm = tmp_path / "statements"
     make_statements.main(stm)
     client.post("/setup", data={"name": "Riya Kapoor", "pin": "4321", "confirm": "4321"})
-    client.post("/welcome/tour")
-    client.post("/welcome/accounts", data={"pick": ["hdfc", "hdfccard", "icicicard", "axiscard"]})
+    with session_scope() as s:
+        ob.create_accounts(s, ["hdfc", "hdfccard", "icicicard", "axiscard"])
     files = {"HDFC savings": [stm / "HDFC savings Sep-Nov 2026.pdf"]}
     for card, acct in zip(CARDS, ("HDFC credit card", "ICICI credit card", "Axis credit card"), strict=True):
         files[acct] = [stm / f"{card} {m} 2026.pdf" for m in ("Sep", "Oct")]
     _import(client, "initial", files)
-    page = client.post("/welcome/read").text
-    data = {"then": "next"}
-    for k in re.findall(r'name="rel_([^"]+)" value="family"', page):
-        data[f"rel_{k}"] = "family" if "SUNITA" in k else ("work" if "NOBROKER" in k else "friend")
-    client.post("/welcome/people", data=data)
-    assert "Your statement" in client.get("/welcome/done").text
-    client.post("/welcome/finish")
+    with session_scope() as s:  # who each person is (the Inbox's person cards in the app)
+        for c in ob.people_candidates(s):
+            k = c["key"]
+            ob.set_relation(s, k, "family" if "SUNITA" in k else ("work" if "NOBROKER" in k else "friend"))
+    client.get("/api/v1/me")  # the first screen builds the ledger
     return client, stm
+
+
+def _has_nov(client, name: str) -> bool:
+    lines = client.get(f"/api/v1/money/accounts/{_code(name)}/lines").json()["lines"]
+    return any(x["date"].startswith("2026-11") for x in lines)
 
 
 def test_new_month_reaches_money_and_today(set_up):
     client, stm = set_up
     rows, lines = _counts()
     assert rows == lines and rows > 0
-    money = client.get("/money?acct=" + _code("HDFC credit card")).text
-    assert "Nov 2026</td>" not in money  # no November card lines yet
+    assert not _has_nov(client, "HDFC credit card")  # no November card lines yet
 
     nov = {
         acct: [stm / f"{card} Nov 2026.pdf"]
         for card, acct in zip(CARDS, ("HDFC credit card", "ICICI credit card", "Axis credit card"), strict=True)
     }
     _import(client, "monthly", nov)
-    money = client.get("/money?acct=" + _code("HDFC credit card")).text  # the first page after the import
-    assert "Nov 2026</td>" in money
+    assert _has_nov(client, "HDFC credit card")  # the first screen after the import
     rows2, lines2 = _counts()
     assert rows2 > rows and rows2 == lines2  # every statement row is in the ledger exactly once
     with session_scope() as s:
@@ -94,22 +96,18 @@ def test_new_month_reaches_money_and_today(set_up):
     with session_scope() as s:
         bid = s.scalar(select(ImportBatch.id).where(ImportBatch.mode == "monthly"))
     client.post(f"/import/batch/{bid}/undo")
-    assert "Nov 2026</td>" not in client.get("/money?acct=" + _code("HDFC credit card")).text
+    assert not _has_nov(client, "HDFC credit card")
     assert _counts() == (rows, lines)
 
 
 def test_answers_survive_a_rebuild(set_up):
     client, stm = set_up
-    inbox = client.get("/inbox?g=share").text  # the "friends paying their share" card
-    best = None
-    for share in [q for q in re.findall(r"/inbox\?q=([a-z0-9]+)", inbox) if q.startswith("s")]:
-        page = client.get(f"/inbox?q={share}").text
-        best = re.search(r'value="(bill:\d+)" class="primary" id="yes"', page)
-        if best:
-            break
-    assert best, "a friend's payment with a matching bill"
-    entry_id = re.search(r'name="entry_id" value="(\d+)"', page).group(1)
-    bill = best.group(1)
+    q = next(
+        (q for q in questions(client, "share") if (q["form"].get("guess") or {}).get("value", "").startswith("bill:")),
+        None,
+    )
+    assert q, "a friend's payment with a matching bill"
+    entry_id, bill = q["form"]["hidden"]["entry_id"], q["form"]["guess"]["value"]
     client.post("/people/shares", data={"entry_id": entry_id, "choice": bill, "next": "/inbox"})
     with session_scope() as s:
         assert s.scalar(select(func.count()).select_from(ShareAnswerRow)) == 1
@@ -133,7 +131,7 @@ def test_answers_survive_a_rebuild(set_up):
         assert swiggy
         for t in swiggy:
             t.category_id = s.scalar(select(Category.id).where(Category.name == "Entertainment"))
-    client.get("/")
+    client.get("/api/v1/me")
     with session_scope() as s:
         after = _ledger_story(s)
         assert after["answers"] == before["answers"]  # the share answer and the one-off answer were replayed
@@ -198,10 +196,10 @@ def test_an_install_from_before_the_ledger_gets_it_built_once(logged_in):
         s.query(Setting).filter(Setting.key == ledger_sync.KEY).delete()
     with session_scope() as s:
         assert not ledger_sync.has_ledger(s)
-    assert logged_in.get("/people").status_code == 200  # any page brings the ledger up to date
+    assert logged_in.get("/api/v1/people").status_code == 200  # any screen brings the ledger up to date
     with session_scope() as s:
         assert ledger_sync.has_ledger(s) and ledger_sync.ensure_fresh(s) is False
-    assert "Ramesh Nair" in logged_in.get("/people").text
+    assert "Ramesh Nair" in logged_in.get("/api/v1/people").text
 
 
 def test_setup_in_progress_is_left_alone(logged_in):

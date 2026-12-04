@@ -4,12 +4,8 @@ browser as a new GitHub issue (or an email), where the person reads it again bef
 import platform
 import sys
 from importlib import metadata
-from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Form, Request
-
-from pfos import config
-from pfos.web.templating import templates
+from fastapi import APIRouter, Request
 
 router = APIRouter()
 KINDS = {
@@ -45,42 +41,6 @@ def compose(kind: str, message: str, page: str, include_system: bool) -> tuple[s
     if extra:
         body += "\n\n---\n" + "\n".join(extra)
     return title, body[:MAX_URL_BODY]
-
-
-@router.get("/feedback")
-def feedback_page(request: Request, page: str = ""):
-    page = page or _from(request)
-    return templates.TemplateResponse(
-        request,
-        "feedback.html",
-        {"active": "/feedback", "kinds": KINDS, "page": page, "system": system_line(), "sent": None},
-    )
-
-
-@router.post("/feedback")
-def feedback_ready(
-    request: Request,
-    kind: str = Form("idea"),
-    message: str = Form(""),
-    page: str = Form(""),
-    include_system: str = Form(""),
-):
-    title, body = compose(kind, message, page, include_system == "1")
-    issue = f"https://github.com/{config.REPO}/issues/new?" + urlencode({"title": title, "body": body})
-    mail = f"mailto:{config.FEEDBACK_EMAIL}?subject={quote(title)}&body={quote(body)}" if config.FEEDBACK_EMAIL else ""
-    return templates.TemplateResponse(
-        request,
-        "feedback.html",
-        {
-            "active": "/feedback",
-            "kinds": KINDS,
-            "page": page,
-            "system": system_line(),
-            "sent": {"title": title, "body": body, "issue": issue, "mail": mail},
-            "kind": kind,
-            "message": message,
-        },
-    )
 
 
 def _from(request: Request) -> str:

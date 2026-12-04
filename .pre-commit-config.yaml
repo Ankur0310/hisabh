@@ -1,6 +1,6 @@
 # All hooks run from tools installed in the project (uv sync --group dev), so they work offline
 # and in sandboxes that cannot reach GitHub. CI runs the same checks plus a full gitleaks scan.
-exclude: ^src/pfos/web/static/vendor/
+exclude: ^src/pfos/web/(static/vendor|spa)/  # vendored files and the built screens: left as they are
 
 repos:
   - repo: local

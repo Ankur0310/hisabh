@@ -4,15 +4,12 @@
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from pfos import settings_store
 from pfos.db.models import Category, Rule
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
-from pfos.tagging import ai, engine
-from pfos.web.templating import templates
 
 router = APIRouter()
 
@@ -71,82 +68,6 @@ def _parents(s):
     return {k: [(c.id, c.name) for c in tops if c.kind == k] for k in ("expense", "income")}
 
 
-@router.get("/review")
-def review_page():
-    """The old "All to review" table: every line on it is now an Inbox question (payees to put in a category)."""
-    return RedirectResponse("/inbox?g=category", status_code=303)
-
-
-@router.post("/review/ai/run")
-def ai_run():
-    engine.start_background()
-    return RedirectResponse("/ai", status_code=303)
-
-
-@router.get("/review/ai/status")
-def ai_status():
-    st = dict(engine.STATUS)
-    return JSONResponse(st)
-
-
-RULES_PER_PAGE = 50
-
-
-@router.get("/settings/rules")
-def rules_page(request: Request, msg: str = "", q: str = "", cat: str = "", pg: int = 1):
-    """q: words in the payee; cat: a category id, or a type such as "transfer"; pg: the page, RULES_PER_PAGE each."""
-    from pfos.db.models import Transaction
-    from pfos.web.routes.transactions import setas_options
-
-    with session_scope() as s:
-        rules = list(s.scalars(select(Rule).order_by(Rule.times_applied.desc(), Rule.counterparty_name)))
-        cats = {c.id: c for c in s.scalars(select(Category))}
-        rows = [(r, _label(s, r.txn_type, r.category_id, cats)) for r in rules]
-        used = sorted({label for _, label in rows})  # the filter offers only what the rules use
-        words = q.strip().lower()
-        if words:
-            rows = [(r, lb) for r, lb in rows if words in f"{r.counterparty_name} {r.counterparty_key}".lower()]
-        if cat:
-            rows = [(r, lb) for r, lb in rows if lb == cat]
-        pages = max(1, -(-len(rows) // RULES_PER_PAGE))
-        pg = min(max(1, pg), pages)
-        known = {r.counterparty_key for r in rules}
-        payees = [  # payees without a rule yet, most frequent first, to pick from when adding one
-            n
-            for n, k in s.execute(
-                select(Transaction.counterparty_name, Transaction.counterparty_key)
-                .where(Transaction.counterparty_key.is_not(None), Transaction.counterparty_name.is_not(None))
-                .group_by(Transaction.counterparty_key)
-                .order_by(func.count().desc())
-                .limit(400)
-            ).tuples()
-            if k not in known and n
-        ]
-        st = ai.status()
-        return templates.TemplateResponse(
-            request,
-            "rules.html",
-            {
-                "active": "/settings/rules",
-                "rules": rows[(pg - 1) * RULES_PER_PAGE : pg * RULES_PER_PAGE],
-                "n_all": len(rules),
-                "n_found": len(rows),
-                "used": used,
-                "q": q,
-                "cat": cat,
-                "pg": pg,
-                "pages": pages,
-                "per_page": RULES_PER_PAGE,
-                "setas": setas_options(s),
-                "payees": payees,
-                "msg": msg,
-                "ai": st,
-                "model": ai.model(),
-                "threshold": engine.threshold(),
-            },
-        )
-
-
 @router.post("/settings/rules/add")
 async def rule_add(request: Request):
     """A rule you write yourself: this payee, money in or out, always this category (and it sorts past lines now)."""
@@ -197,17 +118,3 @@ def rule_delete(rid: int):
     return RedirectResponse(
         "/settings/rules?msg=Rule+deleted.+Transactions+already+tagged+keep+their+tags.", status_code=303
     )
-
-
-@router.post("/settings/ai")
-async def ai_settings(request: Request):
-    f = await request.form()
-    m = (f.get("model") or "").strip()
-    if m:
-        settings_store.set("ai_model", m)
-    try:
-        th = float(f.get("threshold", "0.85"))
-        settings_store.set("ai_threshold", str(min(0.99, max(0.5, th))))
-    except ValueError:
-        pass
-    return RedirectResponse("/settings/rules?msg=AI+settings+saved.", status_code=303)

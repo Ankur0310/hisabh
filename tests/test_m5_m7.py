@@ -14,10 +14,10 @@ from pfos.services import accounts as acct_svc
 from pfos.services import budgets as budget_svc
 from pfos.services import goals as goal_svc
 from pfos.services import investments as inv_svc
-from pfos.services import lending as lend_svc
 from pfos.services import recurring as rec_svc
 from pfos.services import reports as rep_svc
 from pfos.services import transfers as tr_svc
+from webcheck import said
 
 
 @pytest.fixture
@@ -77,8 +77,7 @@ def test_transfers_auto_and_suggested(env):
         assert b.txn_type == "transfer" and x.transfer_group_id is None
         after = calc.net_worth(acct_svc.list_accounts(s), list(s.scalars(select(Transaction)))).value
         assert before == after  # linking never changes balances
-    page = c.get("/transfers").text
-    assert "Please confirm (1)" in page
+    assert len(c.get("/api/v1/transfers").json()["maybe"]) == 1
     c.post("/transfers/confirm", data={"pair": f"{x.id}-{y.id}"})
     with session_scope() as s:
         assert s.get(Transaction, x.id).transfer_group_id is not None
@@ -106,68 +105,14 @@ def test_us_rupees_from_bank_payments(env):
             "investment",
         )
     r = c.post("/investments/us", data={"handle": "indmoney.s"})
-    assert "US stocks updated" in r.text and "1 new bank payment" in r.text
+    assert "US stocks updated" in said(r) and "1 new bank payment" in said(r)
     with session_scope() as s:
         bal = acct_svc.balances(s)
         assert bal[ids["INDmoney US stocks"]] == 4500_00
         assert inv_svc.sync_us(s) == 0  # idempotent
-    assert "INDmoney US stocks" in c.get("/investments").text
+    assert "INDmoney US stocks" in [i["account"]["name"] for i in c.get("/api/v1/investments").json()["items"]]
 
 
-def test_lending_people_net_worth_and_repayments(env):
-    c, ids, cats = env
-    with session_scope() as s:
-        before = calc.net_worth(acct_svc.list_accounts(s), list(s.scalars(select(Transaction)))).value
-        add(
-            s,
-            ids["Kotak savings"],
-            date(2026, 10, 1),
-            6000_00,
-            "out",
-            "UPI/NEHA/HDFC/1/UPI",
-            "lent",
-            key="NEHA",
-            kind="person",
-        )
-        add(
-            s,
-            ids["Kotak savings"],
-            date(2026, 10, 20),
-            2000_00,
-            "in",
-            "UPI/NEHA/HDFC/2/UPI",
-            "lent_repayment",
-            key="NEHA",
-            kind="person",
-        )
-        maybe = add(
-            s, ids["Kotak savings"], date(2026, 10, 25), 1000_00, "in", "UPI/NEHA/HDFC/3/UPI", key="NEHA", kind="person"
-        )
-        txns = list(s.scalars(select(Transaction)))
-        nw = calc.net_worth(acct_svc.list_accounts(s), txns)
-        assert nw.parts["lent_outstanding"] == 4000_00
-        # lending moved money out of the bank but net worth only drops by what came back… i.e. not at all overall:
-        assert nw.value == before - 6000_00 + 2000_00 + 1000_00 + 4000_00
-        ppl = lend_svc.people(s)
-        assert ppl[0]["receivable"] == 4000_00
-    page = c.get("/lending").text
-    assert "Possible repayments" in page and "₹4,000.00 owed to you" in page
-    c.post("/lending/repayments", data={"ids": [str(maybe.id)]})
-    with session_scope() as s:
-        assert lend_svc.people(s)[0]["receivable"] == 3000_00
-
-
-def test_lending_manual_add(env):
-    c, ids, _ = env
-    c.post(
-        "/lending/add",
-        data={"person": "Rahul", "kind": "lent", "amount": "1500", "date": "2026-11-01", "account_id": ids["Cash"]},
-    )
-    with session_scope() as s:
-        assert lend_svc.people(s)[0]["receivable"] == 1500_00
-
-
-# ---------------- M6
 def test_recurring_detection_and_expected(env):
     c, ids, cats = env
     with session_scope() as s:
@@ -230,7 +175,7 @@ def test_budgets_include_subcategories_and_ignore_transfers(env):
         assert food["spent"] == 850_00 and food["level"] == "warn"
         overall = next(r for r in p["rows"] if r["name"] == "Overall")
         assert overall["spent"] == 850_00
-    assert "Food &amp; Dining" in c.get("/budgets?month=2026-10").text
+    assert "Food & Dining" in c.get("/api/v1/budgets", params={"month": "2026-10"}).text
 
 
 def test_goals_progress(env):
@@ -253,7 +198,7 @@ def test_goals_progress(env):
         g = s.scalar(select(Goal))
         p = goal_svc.progress(g, acct_svc.balances(s), today)
         assert p["saved"] == 300000_00 and p["months"] == 24 and p["monthly"] == (1000000_00 - 300000_00) // 24
-    assert "Shimla café" in c.get("/goals").text
+    assert "Shimla café" in c.get("/api/v1/goals").text
 
 
 # ---------------- M7
@@ -272,10 +217,8 @@ def test_reports_and_networth_history(env):
         h = rep_svc.networth_history(acct_svc.list_accounts(s), txns, 3, today=date(2026, 10, 31))
         assert [x["value"] for x in h] == [0, 75000_00, 45000_00]
     for v in ("monthly&month=2026-10", "yearly&fy=2026", f"category&cat={cats['Rent & Housing']}", "networth"):
-        r = c.get(f"/reports?view={v}")
+        r = c.get(f"/api/v1/reports?view={v}")
         assert r.status_code == 200, v
-    assert "chart.umd.js" in c.get("/reports?view=yearly&fy=2026").text
-    assert c.get("/static/vendor/chart.umd.js").status_code == 200
 
 
 def test_export_csv_matches_report(env):
@@ -295,31 +238,18 @@ def test_backup_and_restore(env):
     from pfos.services import backup
 
     name = backup.list_backups()[0].name
-    assert "Type RESTORE" in c.post("/settings/restore", data={"name": name, "confirm": "no"}).text
+    assert "Type RESTORE" in said(c.post("/settings/restore", data={"name": name, "confirm": "no"}))
     r = c.post("/settings/restore", data={"name": name, "confirm": "RESTORE"})
-    assert "Restored" in r.text
+    assert "Restored" in said(r)
     with session_scope() as s:
         assert s.scalar(select(Transaction).where(Transaction.raw_narration == "AFTER BACKUP")) is None
     mine = [b for b in backup.list_backups() if "before-building-the-ledger" not in b.name]  # not the ledger's own
     assert len(mine) == 2  # safety backup made before restore
 
 
-def test_every_page_renders(env):
+def test_every_screen_answers(env):
     c, ids, _ = env
-    for p in [
-        "/",
-        "/accounts",
-        "/transfers",
-        "/transactions",
-        "/import",
-        "/review",
-        "/lending",
-        "/investments",
-        "/budgets",
-        "/reports",
-        "/goals",
-        "/settings",
-        "/settings/rules",
-        "/settings/categories",
-    ]:
-        assert c.get(p).status_code == 200, p
+    for p in ("me", "today", "inbox", "money/accounts", "transactions", "transfers", "people", "investments",
+              "budgets", "goals", "plan", "reports", "insights", "settings", "rules", "categories/all", "imports",
+              "phone", "ai", "feedback", "accounts/manage"):  # fmt: skip
+        assert c.get(f"/api/v1/{p}").status_code == 200, p

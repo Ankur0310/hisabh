@@ -55,13 +55,20 @@ export const AddAccountModal: React.FC<{
   mode: 'account' | 'loan';
   onClose: () => void;
   onSaved: (message: string) => void;
-}> = ({ open, mode, onClose, onSaved }) => {
+  edit?: { id: number; values: Record<string, string> } | null; // an existing account to change
+}> = ({ open, mode, onClose, onSaved, edit }) => {
   const [kinds, setKinds] = useState<{ key: string; label: string }[]>([]);
   const [classes, setClasses] = useState<{ key: string; label: string }[]>([]);
-  const [a, setA] = useState({ name: '', kind: 'bank', institution: '', last4: '', opening_balance: '0', opening_date: today(), credit_limit: '', statement_day: '', due_day: '', asset_class: '' });
+  const blank = { name: '', kind: 'bank', institution: '', last4: '', opening_balance: '0', opening_date: today(), credit_limit: '', statement_day: '', due_day: '', asset_class: '' };
+  const [a, setA] = useState(blank);
   const [l, setL] = useState({ name: '', lender: '', digits: '', owed: '', date: today(), rate: '', emi: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) setA(edit ? { ...blank, ...edit.values } : blank);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, edit]);
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +90,7 @@ export const AddAccountModal: React.FC<{
       const r =
         mode === 'loan'
           ? await sendJSON<{ message: string }>('POST', '/loans', l)
-          : await sendJSON<{ message: string }>('POST', '/accounts', a);
+          : await sendJSON<{ message: string }>('POST', edit ? `/accounts/${edit.id}` : '/accounts', edit ? { ...edit.values, ...a } : a);
       onSaved(r.message);
       onClose();
       setA({ ...a, name: '', last4: '', institution: '' });
@@ -99,13 +106,13 @@ export const AddAccountModal: React.FC<{
     <Modal
       open={open}
       onClose={onClose}
-      title={mode === 'loan' ? 'Add a loan you are repaying' : 'Add an account'}
+      title={mode === 'loan' ? 'Add a loan you are repaying' : edit ? `Edit ${edit.values.name}` : 'Add an account'}
       sub={mode === 'loan' ? 'EMIs in your statements are then split into interest and principal.' : 'Each statement you import belongs to an account.'}
       footer={
         <>
           <Btn onClick={onClose}>Cancel</Btn>
           <Btn primary busy={busy} onClick={save} disabled={mode === 'loan' ? !l.name.trim() : !a.name.trim()}>
-            {mode === 'loan' ? 'Add loan' : 'Add account'}
+            {mode === 'loan' ? 'Add loan' : edit ? 'Save' : 'Add account'}
           </Btn>
         </>
       }

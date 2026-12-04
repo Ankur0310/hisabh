@@ -71,12 +71,13 @@ const STATUS_TONE: Record<string, string> = {
 const mon = (iso: string) => new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { month: 'short' });
 const day = (iso: string | null) => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
-const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => void; onToast: (m: string) => void; onDone: (go: 'inbox' | 'import') => void }> = ({
+const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => void; onToast: (m: string) => void; onDone: (go: 'inbox' | 'import') => void; onAddAccount: () => void }> = ({
   mode,
   isMobile,
   onBack,
   onToast,
   onDone,
+  onAddAccount,
 }) => {
   const [reload, setReload] = useState(0);
   const { data: d, error } = useLoad<Batch>(() => getJSON(`/imports/${mode}`), [reload]);
@@ -167,7 +168,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
         refresh();
       } else {
         onToast(u.searchParams.get('msg') ?? 'Imported.');
-        onDone(u.pathname.startsWith('/inbox') ? 'inbox' : 'import');
+        onDone(u.pathname.startsWith('/app/inbox') ? 'inbox' : 'import');
       }
     } catch (e) {
       onToast(String((e as Error).message));
@@ -181,7 +182,12 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
   if (d.noAccounts) {
     return (
       <Card>
-        <Empty title="Add your accounts first">Each statement belongs to an account. Add them under Money › Accounts.</Empty>
+        <Empty title="Add your accounts first">Each statement belongs to an account: add your banks, cards and investment apps.</Empty>
+        <div className="flex justify-center">
+          <Btn primary onClick={onAddAccount}>
+            Add an account
+          </Btn>
+        </div>
       </Card>
     );
   }
@@ -437,7 +443,7 @@ const BatchScreen: React.FC<{ mode: string; isMobile: boolean; onBack: () => voi
   );
 };
 
-export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => void; onGoInbox: () => void }> = ({ isMobile, onToast, onGoInbox }) => {
+export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => void; onGoInbox: () => void; onAddAccount: () => void }> = ({ isMobile, onToast, onGoInbox, onAddAccount }) => {
   const [mode, setMode] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const { data: d, error } = useLoad<Landing | null>(() => (mode ? Promise.resolve(null) : getJSON('/imports')), [mode, reload]);
@@ -450,6 +456,7 @@ export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
         isMobile={isMobile}
         onBack={() => setMode(null)}
         onToast={onToast}
+        onAddAccount={onAddAccount}
         onDone={(go) => {
           setMode(null);
           if (go === 'inbox') onGoInbox();

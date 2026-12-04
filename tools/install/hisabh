@@ -101,7 +101,7 @@ ai() {
         ollama pull nomic-embed-text || echo "Skipped; the app still works without it."
     fi
     echo "Local AI is ready. hisabh uses it on this computer only."
-    if running; then open_url "$URL/ai"; fi
+    if running; then open_url "$URL/app/inbox"; fi
 }
 
 samples() {

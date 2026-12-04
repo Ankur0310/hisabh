@@ -29,7 +29,6 @@ from pfos.web.routes import (
     inbox,
     ledger,
     loans,
-    money,
     pages,
     people,
     phone,
@@ -38,7 +37,6 @@ from pfos.web.routes import (
     spa,
     train,
     transactions,
-    welcome,
 )
 
 PUBLIC_PATHS = ("/setup", "/login", "/static", "/app/assets")
@@ -168,8 +166,6 @@ def create_app() -> FastAPI:
     app.include_router(ledger.router)
     app.include_router(people.router)
     app.include_router(inbox.router)
-    app.include_router(money.router)
-    app.include_router(welcome.router)
     app.include_router(feedback.router)
     app.include_router(loans.router)
     app.include_router(ai_setup.router)

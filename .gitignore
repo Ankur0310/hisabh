@@ -42,6 +42,6 @@ build/
 graphify-out/
 src/pfos/_merchants/
 
-# ---- New screens (frontend/) ----
+# ---- Screens (frontend/) ----
+# src/pfos/web/spa/ is the built screens and IS committed: installs download the source and have no Node.
 frontend/node_modules/
-src/pfos/web/spa/

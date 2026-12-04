@@ -68,8 +68,7 @@ def test_a_new_install_runs_with_the_common_layer(logged_in, monkeypatch):
     assert "SWIGGY" in json.dumps(seen["examples"][0])  # the most similar comes first
 
 
-def test_local_ai_page_says_what_it_starts_with(logged_in, ollama):  # noqa: F811
+def test_local_ai_says_what_it_starts_with(logged_in, ollama):  # noqa: F811
     ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
-    page = logged_in.get("/ai").text
-    assert "It doesn&#39;t start from zero" in page or "It doesn't start from zero" in page
-    assert f"{len(starter.EXAMPLES)}</span> worked examples" in page
+    knows = logged_in.get("/api/v1/ai").json()["knows"]
+    assert knows["common"] == len(starter.EXAMPLES) and knows["builtin"] > 0

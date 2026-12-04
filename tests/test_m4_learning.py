@@ -13,6 +13,7 @@ from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
 from pfos.tagging import ai, engine, learned
 from pfos.tagging.counterparty import extract
+from webcheck import answer
 
 
 def test_counterparty_keys():
@@ -67,15 +68,8 @@ def test_bulk_choice_becomes_rule_and_applies_to_similar(env):
     with session_scope() as s:
         leaf = [t.id for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "LEAFNLOV"))]
         salary = s.scalar(select(Transaction).where(Transaction.counterparty_key == "ACMETECH")).id
-    r = c.post(
-        "/transactions/bulk",
-        data={
-            "next": "/transactions",
-            f"set_{leaf[0]}": f"expense|{cats['Cafés & Snacks']}",
-            f"set_{salary}": f"income|{cats['Salary']}",
-        },
-    )
-    assert "Also applied to 1 similar" in r.text
+    assert "Also applied to 1 similar" in answer(c, leaf[0], f"expense|{cats['Cafés & Snacks']}")["message"]
+    answer(c, salary, f"income|{cats['Salary']}")
     with session_scope() as s:
         other = s.get(Transaction, leaf[1])
         assert other.category_id == cats["Cafés & Snacks"] and other.tag_source == "learned_rule"
@@ -99,14 +93,15 @@ def test_owner_choices_are_never_overwritten(env):
     sbi = ids["SBI savings"]
     imp(c, "initial", sbi, "sep.csv", statement(SEP)[0])
     with session_scope() as s:
-        a, b = [t.id for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "LEAFNLOV"))]
-    c.post(
-        "/transactions/bulk",
-        data={"next": "/transactions", f"set_{b}": f"expense|{cats['Groceries & Quick Commerce']}"},
-    )
-    c.post("/transactions/bulk", data={"next": "/transactions", f"set_{a}": f"expense|{cats['Cafés & Snacks']}"})
+        (a, _), (b, b_fp) = [
+            (t.id, t.fingerprint)
+            for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "LEAFNLOV"))
+        ]
+    answer(c, b, f"expense|{cats['Groceries & Quick Commerce']}")
+    answer(c, a, f"expense|{cats['Cafés & Snacks']}")
     with session_scope() as s:
-        assert s.get(Transaction, b).category_id == cats["Groceries & Quick Commerce"]  # your earlier choice stays
+        mine = s.scalar(select(Transaction).where(Transaction.fingerprint == b_fp))
+        assert mine.category_id == cats["Groceries & Quick Commerce"]  # your earlier choice stays
 
 
 def test_lending_rule_only_for_big_amounts(env):
@@ -119,10 +114,10 @@ def test_lending_rule_only_for_big_amounts(env):
         small = s.scalar(
             select(Transaction).where(Transaction.counterparty_key == "NEHAS", Transaction.amount_paise == 15000)
         )
-        big_id, small_id = big.id, small.id
-    c.post("/transactions/bulk", data={"next": "/transactions", f"set_{big_id}": "lent|"})
+        big_id, big_fp, small_id = big.id, big.fingerprint, small.id
+    answer(c, big_id, "lent|")
     with session_scope() as s:
-        assert s.get(Transaction, big_id).txn_type == "lent"
+        assert s.scalar(select(Transaction).where(Transaction.fingerprint == big_fp)).txn_type == "lent"
         assert s.get(Transaction, small_id).txn_type == "expense"  # ₹150 tea isn't a loan
 
 
@@ -350,17 +345,14 @@ def test_merchant_rules_and_ai_guards(monkeypatch):
     assert engine._valid({"type": "income", "category": "Salary", "confidence": 1}, "out", by_name, "business") is None
 
 
-def test_old_review_page_goes_to_the_inbox(env):
+def test_old_addresses_open_the_new_screens(env):
     c, _, _ = env
-    r = c.get("/review", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/inbox?g=category"
-    assert "All to review" not in c.get("/inbox").text
-
-
-def test_settings_tabs_open_and_light_up(env):
-    c, _, _ = env
-    for path in ("/settings/rules", "/settings/categories"):
-        r = c.get(path)
-        assert r.status_code == 200, path
-        assert f'href="{path}" class="on"' in r.text, path
-    assert 'href="/categories"' not in c.get("/settings").text
+    for old, new in (
+        ("/review", "/app/inbox"),
+        ("/settings/rules", "/app/settings/rules"),
+        ("/settings/categories", "/app/settings/categories"),
+        ("/transactions?msg=Saved.", "/app/money/transactions?msg=Saved."),
+        ("/accounts/7", "/app/money/accounts"),
+    ):
+        r = c.get(old, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == new, old

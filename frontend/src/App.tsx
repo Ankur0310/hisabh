@@ -213,7 +213,8 @@ export default function App() {
             onEditTransaction={openTx}
             onOpenAddCash={() => setEditing({ txnId: 0, entryId: null })}
             onOpenAddAccount={(mode) => setAddAccountMode(mode)}
-            onGoImport={() => navigateTo('import')}
+            onGoImport={() => navigateTo("import")}
+            onToast={showToast}
           />
         );
       case 'people':
@@ -225,7 +226,7 @@ export default function App() {
       case 'reports':
         return <ReportsView key={refresh} isMobile={isMobileLayout} />;
       case 'import':
-        return <ImportView key={refresh} isMobile={isMobileLayout} onToast={showToast} onGoInbox={() => navigateTo('inbox')} />;
+        return <ImportView key={refresh} isMobile={isMobileLayout} onToast={showToast} onGoInbox={() => navigateTo('inbox')} onAddAccount={() => setAddAccountMode('account')} />;
       case 'settings':
         return (
           <SettingsView

@@ -9,6 +9,7 @@ from pfos.db.models import Account, ImportBatch, ImportFile, Transaction
 from pfos.db.session import session_scope
 from pfos.services import accounts as acct_svc
 from pfos.services import transfers as tr
+from webcheck import said
 
 
 def _setup(s):
@@ -120,9 +121,8 @@ def test_card_credit_shown_as_credit(logged_in):
         a = s.scalar(select(Account).where(Account.name == "SBI Flipkart card"))
         a.opening_balance_paise = -117_00
         aid = a.id
-    page = c.get(f"/accounts/{aid}").text
-    assert "Credit on card" in page and "117" in page
-    assert "credit" in c.get("/accounts").text
+    row = next(x for x in c.get("/api/v1/accounts/manage").json()["accounts"] if x["id"] == aid)
+    assert row["kind"] == "credit_card" and row["balance"] == -117_00  # money the card owes you
 
 
 def test_ipo_and_us_withdrawal_mirrors(logged_in):
@@ -239,13 +239,12 @@ def test_match_platform_value(logged_in):
             )
         )
         aid = ind.id
-    assert "Match platform value" in c.get(f"/accounts/{aid}").text
     r = c.post(f"/accounts/{aid}/reconcile", data={"amount": "5,83,134.71", "on": "2026-11-23"})
-    assert "adjustment of" in r.text
+    assert "adjustment of" in said(r)
     with session_scope() as s:
         assert acct_svc.balances(s)[aid] == 583134_71
     r = c.post(f"/accounts/{aid}/reconcile", data={"amount": "583134.71", "on": "2026-11-23"})
-    assert "Already matches" in r.text
+    assert "Already matches" in said(r)
 
 
 def test_us_handle_fix_moves_etf_sips_out_of_us(logged_in):

@@ -16,6 +16,7 @@ import { AccountItem, TransactionItem } from '../types/finance';
 import { formatINR } from '../utils/format';
 import { AccountLedgerChart } from '../components/Charts';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { AccountsPanel, LoanPanel, TransfersPanel } from '../components/MoneyExtras';
 import {
   fetchCategories,
   fetchLines,
@@ -42,6 +43,7 @@ interface MoneyViewProps {
   onOpenAddAccount: (mode: 'account' | 'loan') => void;
   onGoImport: () => void;
   onAccountsLoaded?: (accounts: AccountItem[]) => void;
+  onToast: (m: string) => void;
 }
 
 type LedgerFilter = 'all' | 'in' | 'out' | 'transfers' | 'ask';
@@ -154,6 +156,7 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
   onOpenAddCash,
   onOpenAddAccount,
   onAccountsLoaded,
+  onToast,
 }) => {
   const [mobileAccountOpen, setMobileAccountOpen] = useState(false);
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all');
@@ -439,6 +442,8 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
                   </div>
                 )}
 
+                {activeAccount.group === 'Loans' && <LoanPanel code={activeAccount.id} isMobile={isMobile} onToast={onToast} />}
+
                 <div className="mt-5 flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                   {(
                     [
@@ -583,145 +588,23 @@ export const MoneyView: React.FC<MoneyViewProps> = ({
       )}
 
       {/* TAB 3: ACCOUNTS */}
-      {activeTab === 'accounts' && money.data && (
-        <section className={`rounded-2xl border border-slate-200 bg-white ${isMobile ? 'p-4' : 'p-5'}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-base font-semibold text-slate-900">All accounts ({accounts.length})</h2>
-              <p className="text-xs text-slate-500">Tap an account to see its lines</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onOpenAddAccount('account')}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              <Plus size={14} /> Add account
-            </button>
-          </div>
-
-          {isMobile ? (
-            <div className="mt-4 divide-y divide-slate-100">
-              {accounts.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectAccount(acc.id);
-                    onChangeTab('overview');
-                    setMobileAccountOpen(true);
-                  }}
-                  className="flex w-full items-center justify-between gap-3 py-3.5 text-left"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-900">{acc.name}</div>
-                    <div className="mt-0.5 truncate text-xs text-slate-500">
-                      {acc.group} · {acc.lastUpdated ? `till ${acc.lastUpdated}` : 'no statement yet'}
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div
-                      className={`font-mono text-sm font-bold tabular-nums ${
-                        acc.isLiability && acc.balance > 0 ? 'text-rose-600' : 'text-slate-900'
-                      }`}
-                    >
-                      {formatINR(acc.balance)}
-                    </div>
-                    <div className="text-[11px] text-indigo-600">Open ledger</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Account</th>
-                    <th className="px-4 py-3 font-medium">Type</th>
-                    <th className="px-4 py-3 font-medium">Statement till</th>
-                    <th className="px-4 py-3 text-right font-medium">Balance</th>
-                    <th className="px-4 py-3 text-right font-medium">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {accounts.map((acc) => (
-                    <tr key={acc.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-semibold text-slate-900">{acc.name}</td>
-                      <td className="px-4 py-3 text-slate-600">{acc.group}</td>
-                      <td className="px-4 py-3 text-slate-500">{acc.lastUpdated || '—'}</td>
-                      <td
-                        className={`px-4 py-3 text-right font-mono font-semibold tabular-nums ${
-                          acc.isLiability && acc.balance > 0 ? 'text-rose-600' : 'text-slate-900'
-                        }`}
-                      >
-                        {formatINR(acc.balance)}
-                        {acc.isLiability && acc.balance > 0 ? ' due' : ''}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectAccount(acc.id);
-                            onChangeTab('overview');
-                          }}
-                          className="font-medium text-indigo-600 hover:underline"
-                        >
-                          Open ledger
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {activeTab === 'accounts' && (
+        <AccountsPanel
+          isMobile={isMobile}
+          onToast={onToast}
+          onAdd={() => onOpenAddAccount('account')}
+          onOpenLedger={(name) => {
+            const a = accounts.find((x) => x.name === name);
+            if (!a) return;
+            onSelectAccount(a.id);
+            onChangeTab('overview');
+            if (isMobile) setMobileAccountOpen(true);
+          }}
+        />
       )}
 
       {/* TAB 4: TRANSFERS */}
-      {activeTab === 'transfers' && (
-        <section className={`rounded-2xl border border-slate-200 bg-white ${isMobile ? 'p-4' : 'p-6'}`}>
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">Moves between your own accounts</h2>
-            <p className="text-xs text-slate-500">
-              Card bill payments and wallet top-ups don't count as spending. Last 90 days.
-            </p>
-          </div>
-          {transfers.error && <div className="mt-3"><ErrorNote text={transfers.error} /></div>}
-          <div className="mt-4 divide-y divide-slate-100">
-            {transfers.loading ? (
-              <Spinner />
-            ) : (transfers.data?.transactions.length ?? 0) === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500">No moves between your accounts lately.</div>
-            ) : (
-              transfers.data!.transactions.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onEditTransaction(t)}
-                  className="-mx-2 flex w-full items-center justify-between gap-3 rounded-xl px-2 py-3.5 text-left hover:bg-slate-50"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
-                      <ArrowLeftRight size={15} />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-semibold text-slate-900">
-                        {t.accountName} → {t.toAccountName ?? 'not matched yet'}
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{t.rawNarration}</div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">{t.dateLabel}</div>
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                    {formatINR(t.amount)}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-      )}
+      {activeTab === 'transfers' && <TransfersPanel onToast={onToast} />}
     </div>
   );
 };

@@ -15,6 +15,7 @@ from pfos.legacy import v0
 from pfos.match import waiting
 from pfos.services import ledger_sync, loans
 from pfos.store import ledger as store
+from webcheck import said
 
 LAKH = 100_000 * 100  # paise
 
@@ -156,13 +157,10 @@ def test_emis_from_any_account_are_split_and_shown(logged_in):
         g = waiting.Group("SOMEONE", "out", "")
         assert any(o.code == code and "EMI or payment for my Education loan" in o.label for o in waiting.options(s, g))
 
-    page = logged_in.get("/money?acct=" + code).text
-    assert "Owed now" in page and "Interest paid" in page and "FY 2025-26" in page and "plus ₹" in page
-    assert "Section 80E" in page
-    bank_page = logged_in.get("/money?acct=" + "Assets:Bank:Test savings").text
-    assert "EMI, Education loan" in bank_page
-    today = logged_in.get("/?month=2026-02").text
-    assert "Loan repaid" in today and "Loan interest" in today
+    lj = logged_in.get("/api/v1/loans/" + code).json()
+    assert lj["owedNow"] == sm.owed_now and lj["interestPaid"] == sm.interest_paid
+    assert dict(lj["interestByFy"]) == dict(sm.interest_by_fy)
+    assert "EMI, Education loan" in logged_in.get("/api/v1/money/accounts/Assets:Bank:Test savings/lines").text
 
 
 def test_rate_change_and_lender_figure_rebuild_the_split(logged_in):
@@ -172,7 +170,7 @@ def test_rate_change_and_lender_figure_rebuild_the_split(logged_in):
         ledger_sync.ensure_fresh(s)  # adopt this ledger
         before = loans.summary(s, aid)
     r = logged_in.post(f"/loans/{aid}/event", data={"kind": "rate", "on": "2026-03-01", "value": "12"})
-    assert r.status_code == 200 and "New rate saved" in r.text  # followed to Money, which rebuilt first
+    assert r.status_code == 200 and "New rate saved" in said(r)  # followed to the app, which rebuilt first
     with session_scope() as s:
         after = loans.summary(s, aid)
         assert after.interest_paid > before.interest_paid and after.rate_bp == 1200
@@ -186,26 +184,23 @@ def test_rate_change_and_lender_figure_rebuild_the_split(logged_in):
         assert loans.summary(s, aid).payments == 1
 
 
-def test_add_a_loan_in_setup_and_from_money(client):
-    client.post("/setup", data={"name": "Asha Verma", "pin": "4321", "confirm": "4321"})
-    client.post("/welcome/tour")
-    assert "A loan you are repaying" in client.get("/welcome/accounts").text
-    client.post(
-        "/welcome/accounts",
-        data={
-            "pick": ["sbi"],
-            "l_name_0": "Education loan",
-            "l_lender_0": "SBI",
-            "l_digits_0": "48213",
-            "l_owed_0": "20,00,000",
-            "l_date_0": "2026-01-01",
-            "l_rate_0": "9.25%",
-            "l_emi_0": "25000",
+def test_add_a_loan(logged_in):
+    r = logged_in.post(
+        "/api/v1/loans",
+        json={
+            "name": "Education loan",
+            "lender": "SBI",
+            "digits": "48213",
+            "owed": "20,00,000",
+            "date": "2026-01-01",
+            "rate": "9.25%",
+            "emi": "25000",
         },
     )
+    assert r.status_code == 200, r.text
     with session_scope() as s:
         a = s.scalar(select(Account).where(Account.kind == "loan"))
         lr = s.scalar(select(LoanRow))
         assert a.opening_balance_paise == 20 * LAKH and lr.ref_digits == "48213" and lr.rate_bp == 925
-    bad = client.post("/loans/new", data={"name": "Car loan", "owed": "abc"})
-    assert "Enter the amount owed as a number" in bad.text
+    bad = logged_in.post("/api/v1/loans", json={"name": "Car loan", "owed": "abc"})
+    assert bad.status_code == 400 and "Enter the amount owed as a number" in bad.text

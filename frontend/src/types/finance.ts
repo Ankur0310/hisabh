@@ -63,7 +63,6 @@ export interface TransactionItem {
   needsAnswer?: boolean;
   balanceAfter?: number;
   isCategory?: boolean;
-  editUrl?: string; // the current editor for this row, until editing moves to these screens
   toAccountName?: string | null; // a transfer's other side
 }
 

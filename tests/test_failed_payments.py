@@ -10,6 +10,7 @@ from pfos.db.session import session_scope
 from pfos.legacy import v0
 from pfos.match import failed
 from pfos.views import ledger_view as lv
+from webcheck import questions, said, text_of
 
 
 def _row(s, acct, day, text, amount, direction, tag="builtin_rule", typ="expense"):
@@ -80,8 +81,8 @@ def test_failed_lines_count_for_nothing_in_the_ledger(logged_in):
         m = lv.month(s, date(2026, 11, 1), date(2026, 11, 30))
         assert m.spent_paise == 50_00 and m.income_paise == 0
         assert all(p.ok for p in v0.parity(s))  # the balance is the statement's
-    money = logged_in.get("/money?acct=Assets:Bank:Test%20savings").text
-    assert money.count("Failed payment, money came back") == 2
+    lines = logged_in.get("/api/v1/money/accounts/Assets:Bank:Test savings/lines").text
+    assert lines.count("Failed payment, money came back") == 2
 
 
 def test_inbox_asks_and_remembers(logged_in):
@@ -94,12 +95,13 @@ def test_inbox_asks_and_remembers(logged_in):
         s.flush()
         ids = (o.id, i.id, o2.id, i2.id)
         v0.convert(s)
-    page = logged_in.get("/inbox").text
-    assert "Payments that failed and came back" in page and "Did the payment fail?" in page
+    asked = [q for q in questions(logged_in) if "Did the payment fail?" in text_of(q)]
+    assert len(asked) == 2 and asked[0]["group"] == "Payments that failed and came back"
     r = logged_in.post("/failed/answer", data={"out_id": ids[0], "in_id": ids[1], "answer": "yes", "next": "/inbox"})
-    assert "Marked as a failed payment" in r.text
+    assert "Marked as a failed payment" in said(r)
     r = logged_in.post("/failed/answer", data={"out_id": ids[2], "in_id": ids[3], "answer": "no", "next": "/inbox"})
-    assert "Kept as two real payments" in r.text and "Did the payment fail?" not in r.text
+    assert "Kept as two real payments" in said(r)
+    assert not [q for q in questions(logged_in) if "Did the payment fail?" in text_of(q)]
     with session_scope() as s:
         assert s.get(Transaction, ids[0]).txn_type == "failed" and s.get(Transaction, ids[2]).txn_type != "failed"
         assert failed.questions(s) == []
@@ -115,10 +117,6 @@ def test_import_sets_sure_pairs_aside(setup):  # noqa: F811
     bid = _upload(c, "initial", ids["SBI savings"], "sep.csv", csv_statement(rows, 50000.0))
     c.post(f"/import/batch/{bid}/process")
     r = c.post(f"/import/batch/{bid}/commit")
-    assert "Set aside 1 failed payment" in r.text
+    assert "Set aside 1 failed payment" in said(r)
     with session_scope() as s:
         assert len(list(s.scalars(select(Transaction).where(Transaction.txn_type == "failed")))) == 2
-
-
-def test_old_lending_view_is_gone_from_people(logged_in):
-    assert "Lending (old view)" not in logged_in.get("/people").text

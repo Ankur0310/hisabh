@@ -7,6 +7,7 @@ from pfos import settings_store
 from pfos.db.models import DecisionRow, RecurringItem, Transaction
 from pfos.db.session import session_scope
 from pfos.parakh import l5_recurring
+from webcheck import questions, text_of
 
 RENT = [
     ("05/06/2026", 18000.0),
@@ -32,20 +33,16 @@ def test_series_card_answer_and_rule(env):  # noqa: F811
         c, "initial", ids["SBI savings"], "a.csv", statement(sorted(_lines(RENT) + one_off, key=lambda r: r[0][3:5]))[0]
     )
 
-    page = c.get("/inbox").text
-    assert "Payments that repeat" in page
+    assert "Payments that repeat" in {q["group"] for q in questions(c)}
     with session_scope() as s:
         [sr] = [x for x in l5_recurring.cards(s) if x.key == "RAMESHNAIR"]
         sid = l5_recurring.series_id_of(sr)
         assert sr.count == 5 and sr.suggests[0] == "housing.rent"
-    import re
-
-    rid = re.search(r'href="/inbox\?q=(r[0-9a-f]+)"', page).group(1)
-    q = c.get(f"/inbox?q={rid}").text
+    q = text_of(next(q for q in questions(c) if q["group"] == "Payments that repeat"))
     assert "around the 5th of each month, 5 times" in q or "₹18,000 to Ramesh Nair" in q
 
     r = c.post("/inbox/series", data={"sid": sid, "choice": "housing.rent", "remember": "1"})
-    assert r.status_code in (200, 303)
+    assert r.status_code == 200
     with session_scope() as s:
         rows = s.scalars(select(Transaction).where(Transaction.counterparty_key == "RAMESHNAIR")).all()
         rent = [t for t in rows if t.amount_paise == 1800000]
@@ -83,7 +80,6 @@ def test_skip_a_series(env):  # noqa: F811
 
 
 def test_one_card_per_person_both_ways(env):  # noqa: F811
-    import re
 
     c, ids, cats = env
     settings_store.set("small_spend_limit", "0")
@@ -93,11 +89,9 @@ def test_one_card_per_person_both_ways(env):  # noqa: F811
         ("25/09/2026", "UPI/CR/600000000303/MEERA IYER/ICIC/9876511111@okicici/UPI", 0, 2500.0),
     ]
     imp(c, "initial", ids["SBI savings"], "p.csv", statement(rows)[0])
-    page = c.get("/inbox").text
-    assert "Money with people" in page
-    mid = re.search(r'href="/inbox\?q=(m[0-9a-f]+)"', page).group(1)
-    card = c.get(f"/inbox?q={mid}").text
-    assert "Who is this to you?" in card and "you paid ₹10,500" in card and "you received ₹2,500" in card
+    card = next(q for q in questions(c) if q["group"] == "Money with people" and q["title"] == "Meera Iyer")
+    assert "Who is this to you?" in text_of(card)
+    assert "you paid ₹10,500" in text_of(card) and "you received ₹2,500" in text_of(card)
     with session_scope() as s:
         line_ids = [t.id for t in s.scalars(select(Transaction).where(Transaction.counterparty_key == "MEERAIYER"))]
     c.post("/inbox/person", data={"key": "MEERAIYER", "ids": ",".join(map(str, line_ids)), "choice": "family",
@@ -124,11 +118,10 @@ def test_only_this_line_makes_no_rule(env):  # noqa: F811
     with session_scope() as s:
         t = s.scalar(select(Transaction).where(Transaction.amount_paise == 64000))
         tid, other = t.id, s.scalar(select(Transaction).where(Transaction.amount_paise == 38000)).id
-    page = c.get(f"/transactions/{tid}/edit").text
-    assert "Only this line" in page
-    c.post(f"/transactions/{tid}/edit", data={"txn_type": "expense", "date": "2026-09-02", "amount": "640",
-           "account_id": str(ids["SBI savings"]), "category_expense": str(cats["Groceries & Quick Commerce"]),
-           "description": "", "note": "", "next": "/transactions", "scope": "line"})  # fmt: skip
+    r = c.post(f"/api/v1/txn/{tid}", json={"txn_type": "expense", "date": "2026-09-02", "amount": "640",
+               "account_id": str(ids["SBI savings"]), "category_expense": str(cats["Groceries & Quick Commerce"]),
+               "description": "", "note": "", "scope": "line"})  # fmt: skip
+    assert r.status_code == 200, r.text
     with session_scope() as s:
         assert s.scalar(select(Rule).where(Rule.counterparty_key == "GUPTAKIRANA")) is None
         assert s.get(Transaction, other).category_id != cats["Groceries & Quick Commerce"]
@@ -151,43 +144,23 @@ def test_coming_up_on_money(env):  # noqa: F811
         assert [(x["date"], x["state"]) for x in due] == [(date(2026, 11, 5), "due")]  # no statement for Nov yet
         seen = upcoming(s, today=date(2026, 10, 2))
         assert all(x["date"] != date(2026, 10, 5) for x in seen)  # October's rent was paid on the 6th
-    assert c.get("/money").status_code == 200
-
-
-def test_links_open_the_right_question(env):  # noqa: F811
-    import re
-
-    c, ids, cats = env
-    settings_store.set("small_spend_limit", "0")
-    rows = _lines(RENT) + [("20/09/2026", "UPI/DR/600000000601/MEERA IYER/ICIC/9876511111@okicici/UPI", 4000.0, 0)]
-    imp(c, "initial", ids["SBI savings"], "q.csv", statement(sorted(rows, key=lambda r: r[0][3:5] + r[0][:2]))[0])
-    with session_scope() as s:
-        meera = s.scalar(select(Transaction).where(Transaction.counterparty_key == "MEERAIYER")).id
-        rent = s.scalars(select(Transaction).where(Transaction.counterparty_key == "RAMESHNAIR")).first().id
-    page = c.get(f"/inbox?t={meera}").text
-    assert re.search(r'aria-current="true">\s*<span[^>]*><span[^>]*>Meera Iyer', page)
-    page = c.get(f"/inbox?t={rent}").text
-    assert "A payment that repeats" in page
-    page = c.get("/inbox?t=999999").text
-    assert "already answered" in page
+    assert c.get("/api/v1/money/accounts").json()["comingUp"]
 
 
 def test_kept_lists_refresh_after_an_answer(env):  # noqa: F811
     """The Inbox and People lists are kept between pages, and rebuilt as soon as anything is saved."""
-    import re
 
     c, ids, cats = env
     settings_store.set("small_spend_limit", "0")
     rows = [("20/09/2026", "UPI/DR/600000000701/KAVYA RAO/ICIC/9876544444@okicici/UPI", 4000.0, 0)]
     imp(c, "initial", ids["SBI savings"], "k.csv", statement(rows)[0])
-    first = c.get("/inbox").text
-    assert "Kavya Rao" in first and c.get("/inbox").text.count("Kavya Rao") == first.count("Kavya Rao")
+    first = [q["title"] for q in questions(c)]
+    assert "Kavya Rao" in first and [q["title"] for q in questions(c)] == first
     with session_scope() as s:
         tid = s.scalar(select(Transaction).where(Transaction.counterparty_key == "KAVYARAO")).id
     c.post("/inbox/person", data={"key": "KAVYARAO", "ids": str(tid), "choice": "family", "remember": "1"})
-    after = c.get("/inbox").text
-    assert not re.search(r'href="/inbox\?q=m[0-9a-f]+"[^>]*>\s*<span[^>]*><span[^>]*>Kavya Rao', after)
+    assert "Kavya Rao" not in [q["title"] for q in questions(c)]
     with session_scope() as s:  # a change made outside any page is seen too
         t = s.get(Transaction, tid)
         t.txn_type, t.category_id, t.review_status, t.tag_source = "unclassified", None, "needs_review", "none"
-    assert "Kavya Rao" in c.get("/inbox").text
+    assert "Kavya Rao" in [q["title"] for q in questions(c)]

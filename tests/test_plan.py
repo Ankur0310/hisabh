@@ -11,9 +11,9 @@ from pfos.db.models import Category
 from pfos.db.session import session_scope
 
 
-def test_plan_page(env):
+def test_plan(env):
     c, ids, cats = env
-    assert "Start your plan" in c.get("/plan").text
+    assert c.get("/api/v1/plan").json() == {"empty": True}
     rows = [
         (date.today().strftime("%d/%m/%Y"), "UPI/DR/9/VENGALA/YESB/paytm.s1e8/UPI", 21000.0, 0),
         (date.today().strftime("%d/%m/%Y"), "UPI/DR/8/INDmoney/HDFC/indmoneymf/UPI", 10000.0, 0),
@@ -38,8 +38,8 @@ def test_plan_page(env):
             }
         ),
     )
-    page = c.get("/plan").text
-    assert "This month" in page and "Household" in page and "Investing vs plan" in page
+    d = c.get("/api/v1/plan").json()
+    assert not d["empty"] and "Household" in str(d["budgets"]) and d["invest"]
     c.post("/plan/edit", data={"b_0": "40000", "i_0": "115000", "a_0": "1"})
     p = json.loads(settings_store.get("financial_plan"))
     assert p["budgets"][0]["monthly"] == 4000000 and p["invest"][0]["monthly"] == 11500000

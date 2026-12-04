@@ -13,6 +13,7 @@ from pfos.db.session import session_scope
 from pfos.domain import calculations as calc
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
+from webcheck import said
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ def run(c, mode, items, force=False):
     with session_scope() as s:
         summary = json.loads(s.get(ImportBatch, bid).summary_json)
     r = c.post(f"/import/batch/{bid}/commit", data={"force": "1"} if force else {})
-    assert "Imported" in r.text, r.text[:500]
+    assert "Imported" in said(r), said(r)
     return bid, summary
 
 
@@ -164,10 +165,13 @@ def test_file_detail_pages(setup):
         c.post(f"/import/batch/{bid}/upload/{ids[acct]}", files=[("files", (name, text_pdf(data), "application/pdf"))])
     c.post(f"/import/batch/{bid}/process")
     with session_scope() as s:
-        fids = [f.id for f in s.get(ImportBatch, bid).files]
-    pages = [c.get(f"/import/file/{i}").text for i in fids]
-    assert "Holdings" in pages[0] and "Orders" in pages[1] and "amount due" in pages[2]
-    assert c.get("/import/initial").status_code == 200
+        assert [(f.original_name, f.status) for f in s.get(ImportBatch, bid).files] == [
+            ("mf.pdf", "parsed"),
+            ("us.pdf", "parsed"),
+            ("zet.pdf", "parsed"),
+        ]
+    files = [f for b in c.get("/api/v1/imports/initial").json()["buckets"] for a in b["accounts"] for f in a["files"]]
+    assert sorted(f["name"] for f in files) == ["mf.pdf", "us.pdf", "zet.pdf"]
 
 
 def test_kept_files_from_before_m3_can_be_read_without_touching_banks(setup, monkeypatch):
@@ -190,13 +194,13 @@ def test_kept_files_from_before_m3_can_be_read_without_touching_banks(setup, mon
         sbi_before = acct_svc.balances(s)[sbi]
         assert acct_svc.balances(s)[mf] == 0
     monkeypatch.setattr(registry, "is_supported", real)  # M3 arrives
-    assert "can be read now" in c.get("/import").text
+    assert [k["name"] for k in c.get("/api/v1/imports").json()["kept"]] == ["mf.pdf"]
     r = c.post("/import/kept")
-    assert "Moved 1 kept file" in r.text
+    assert "Moved 1 kept file" in said(r)
     with session_scope() as s:
         nb = svc.open_batch(s, "initial").id
     c.post(f"/import/batch/{nb}/process")
-    assert "Imported" in c.post(f"/import/batch/{nb}/commit").text
+    assert "Imported" in said(c.post(f"/import/batch/{nb}/commit"))
     with session_scope() as s:
         b = acct_svc.balances(s)
         assert b[mf] == 25998_70 and b[sbi] == sbi_before
@@ -352,7 +356,9 @@ def test_pdf_under_wrong_account_is_moved(setup):
     r = c.post(
         f"/import/batch/{bid}/upload/{ids['Cash']}", files=[("files", ("cx.pdf", text_pdf(COINDCX), "application/pdf"))]
     )
-    assert "moved from Cash to CoinDCX" in r.text
+    assert r.status_code == 200
+    files = [f for b in c.get("/api/v1/imports/initial").json()["buckets"] for a in b["accounts"] for f in a["files"]]
+    assert "moved from Cash to CoinDCX" in files[0]["error"]
     c.post(f"/import/batch/{bid}/process")
     with session_scope() as s:
         f = s.get(ImportBatch, bid).files[0]

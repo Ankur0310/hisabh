@@ -5,13 +5,11 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
 
 from pfos.db.models import Account
 from pfos.db.session import session_scope
 from pfos.domain.money import to_paise
 from pfos.services import loans
-from pfos.web.templating import templates
 
 router = APIRouter()
 
@@ -51,28 +49,6 @@ def _back(account_id: int, msg: str) -> RedirectResponse:
         a = s.get(Account, account_id)
         code = loans.code_of(a) if a else ""
     return RedirectResponse(f"/money?acct={quote(code)}&msg={quote(msg)}", status_code=303)
-
-
-@router.get("/loans/new")
-def new_page(request: Request, error: str = ""):
-    return templates.TemplateResponse(request, "loans/new.html", {"active": "/money", "error": error})
-
-
-@router.post("/loans/new")
-async def new_save(request: Request):
-    f = await request.form()
-    try:
-        fields = read_new(f)
-    except ValueError as e:
-        return RedirectResponse("/loans/new?error=" + quote(str(e)), status_code=303)
-    if fields is None:
-        return RedirectResponse("/loans/new?error=" + quote("Give the loan a name."), status_code=303)
-    with session_scope() as s:
-        if s.scalar(select(Account.id).where(Account.name == fields["name"][:100])):
-            return RedirectResponse("/loans/new?error=" + quote("You already have an account with that name."), 303)
-        a = loans.create(s, **fields)
-        aid = a.id
-    return _back(aid, f"Added {fields['name']}. EMIs in your statements are split into interest and principal.")
 
 
 @router.post("/loans/{account_id}/terms")

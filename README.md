@@ -4,7 +4,7 @@
 computer, checks every line against the balances the bank printed, sorts them, and asks you only what it
 cannot work out. No bank login, no cloud, no account to create.
 
-![Today in hisabh, with an invented person's money](src/pfos/web/static/tour/today.jpg)
+![Today in hisabh, with an invented person's money](docs/today.jpg)
 
 ## Install
 
@@ -43,18 +43,14 @@ Then:
 
 ## First run
 
-A new person goes through seven steps, then lands on Today:
+Set your name and a PIN, and the app opens on Today. From there:
 
-1. Profile: name and PIN.
-2. Tour: one stop per view (Today, Inbox, Money, People, Investments, Plan, Reports, Import
-   statements), shown with an invented person; skippable, and open again from Settings.
-3. Accounts: tick banks, cards, stocks, mutual funds (one CAMS + KFintech statement), crypto, bonds,
-   cash, or add any other account anywhere, in any currency.
-4. Statements: add every statement per account; locked PDFs ask for their password once.
-5. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
-6. People: say once who each person is (family, friend, my own account, work); that becomes the rule.
-7. Your statement: balances match the statements, every row is placed once, every entry balances,
-   with money in, spent, invested and kept for each month.
+1. Accounts: add each bank, card, investment platform, loan or cash account; any account anywhere, in any
+   currency.
+2. Import statements: add every statement per account; locked PDFs ask for their password once.
+3. Reading: rules first, then the local AI; anything unsure becomes an Inbox question.
+4. Inbox: say once who each person is (family, friend, my own account, work) and what each payee is; that
+   becomes the rule, and the ledger balances against your statements.
 
 ## The screens
 
@@ -111,8 +107,9 @@ another folder. All Python runs through `uv`; the macOS system `python3` is too 
 | --- | --- |
 | `src/pfos/importers` | One reader per statement source, with balance checks |
 | `src/pfos/services` | Imports, transfers, investments, insights, plan |
-| `src/pfos/tagging` | Rules, learned rules, local AI, Train page logic |
-| `src/pfos/web` | FastAPI routes, Jinja2 templates, CSS, bundled Chart.js and font |
+| `src/pfos/tagging` | Rules, learned rules, local AI, teaching the AI from your answers |
+| `frontend/` | The screens: React + TypeScript, built into `src/pfos/web/spa` (`cd frontend && npm ci && npm run build`) |
+| `src/pfos/web` | FastAPI: the JSON the screens read (`/api/v1`), the save actions, the PIN pages, the built screens |
 | `src/pfos/views` | What the Today, Inbox and Money screens show, read from the ledger |
 | `src/pfos/db`, `src/pfos/domain` | Tables, migrations, money in paise, transaction types |
 | `tests/` | Tests on synthetic statements only |

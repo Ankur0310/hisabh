@@ -10,6 +10,7 @@ from tests.test_m4_learning import env  # noqa: F401
 from pfos.db.models import Account, ImportFile
 from pfos.db.session import session_scope
 from pfos.services import imports as svc
+from webcheck import said
 
 OTHER_BANK = text_pdf([["HDFC BANK LTD", "Statement of account", "01/09/2026 OPENING BALANCE 10,000.00"]])
 
@@ -23,42 +24,25 @@ def _upload(c, mode, acct_id, name, data):
 
 def test_add_another_account_from_the_import(env):  # noqa: F811
     c, ids, cats = env
-    page = c.get("/import/monthly").text
-    assert 'href="/accounts/new?next=/import/monthly"' in page
-    form = c.get("/accounts/new?next=/import/monthly").text
-    assert 'name="next" value="/import/monthly"' in form
     r = c.post(
-        "/accounts/new",
-        data={
+        "/api/v1/accounts",
+        json={
             "name": "HDFC savings",
             "kind": "bank",
             "opening_balance": "0",
             "opening_date": "2026-06-01",
             "source_parser": "generic_bank",
-            "next": "/import/monthly",
-        },  # fmt: skip
-        follow_redirects=False,
+        },
     )
-    assert r.status_code == 303 and r.headers["location"].startswith("/import/monthly?msg=HDFC")
-    assert "HDFC savings" in c.get("/import/monthly").text
-    r = c.post(
-        "/accounts/new",
-        data={
-            "name": "Other",
-            "kind": "bank",
-            "opening_balance": "0",
-            "opening_date": "2026-06-01",
-            "next": "https://example.com/",
-        },  # fmt: skip
-        follow_redirects=False,
-    )
-    assert r.headers["location"].startswith("/accounts")  # only ever back to an import
+    assert r.status_code == 200 and r.json()["message"] == "Added HDFC savings."
+    names = [a["name"] for b in c.get("/api/v1/imports/monthly").json()["buckets"] for a in b["accounts"]]
+    assert "HDFC savings" in names
 
 
 def test_a_statement_nothing_recognises_is_left_to_the_accounts_reader(env):  # noqa: F811
     c, ids, cats = env
     bid, r = _upload(c, "monthly", ids["Kotak savings"], "hdfc-sep.pdf", OTHER_BANK)
-    assert "Not read" not in r.text  # a first-page test is never enough to refuse a file
+    assert "Not read" not in said(r)  # a first-page test is never enough to refuse a file
     with session_scope() as s:
         f = s.scalar(select(ImportFile).where(ImportFile.original_name == "hdfc-sep.pdf"))
         assert f.status == "stored"
@@ -73,7 +57,7 @@ def test_another_known_sources_statement_is_not_read_here(env):  # noqa: F811
     with session_scope() as s:  # no INDmoney mutual funds account to move it to
         s.get(Account, ids["INDmoney Mutual funds"]).is_archived = True
     bid, r = _upload(c, "monthly", ids["Kotak savings"], "mf.pdf", text_pdf(MF))
-    assert "Not read: mf.pdf looks like it" in r.text
+    assert "Not read: mf.pdf looks like it" in said(r)
     with session_scope() as s:
         f = s.scalar(select(ImportFile).where(ImportFile.original_name == "mf.pdf"))
         assert f.status == "failed" and f.account_id == ids["Kotak savings"]

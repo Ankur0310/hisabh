@@ -11,12 +11,9 @@ from sqlalchemy import select
 from pfos.db.models import Account, ImportBatch, ImportFile
 from pfos.db.session import session_scope
 from pfos.importers import registry
-from pfos.importers.base import ParsedRow
 from pfos.match import failed
 from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
-from pfos.services import onboarding
-from pfos.web.templating import templates
 
 router = APIRouter(prefix="/import")
 
@@ -48,32 +45,6 @@ def _go(url, msg=""):
     return RedirectResponse(
         url + (("&" if "?" in url else "?") + "msg=" + msg.replace(" ", "+") if msg else ""), status_code=303
     )
-
-
-@router.get("")
-def landing(request: Request, msg: str = ""):
-    with session_scope() as s:
-        batches = list(s.scalars(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(30)))
-        accts = acct_svc.list_accounts(s)
-        cov = svc.coverage(s)
-        history = [(b, json.loads(b.summary_json or "{}"), len(b.files)) for b in batches]
-        kept = [(f, f.account.name) for f in svc.kept_files(s)]
-        grid_months, grid = _coverage_grid(accts, cov)
-        return templates.TemplateResponse(
-            request,
-            "imports/landing.html",
-            {
-                "active": "/import",
-                "history": history,
-                "accounts": accts,
-                "cov": cov,
-                "msg": msg,
-                "modes": MODES,
-                "kept": kept,
-                "grid_months": grid_months,
-                "grid": grid,
-            },
-        )
 
 
 @router.post("/kept")
@@ -139,21 +110,8 @@ def file_view(f: ImportFile, names: dict[int, str]) -> dict:
 
 
 def _page(mode: str) -> str:
-    """Where the batch page lives: inside onboarding for a new person's first import."""
-    return "/welcome/statements" if mode == "initial" and onboarding.active() else f"/import/{mode}"
-
-
-@router.get("/{mode}")
-def batch_page(request: Request, mode: str, msg: str = "", error: str = ""):
-    if mode not in MODES:
-        return RedirectResponse("/import", status_code=303)
-    with session_scope() as s:
-        if not acct_svc.list_accounts(s):
-            return _go("/accounts", "Add your accounts first")
-        ctx = batch_context(s, mode)
-        return templates.TemplateResponse(
-            request, "imports/batch.html", {"active": "/import", "msg": msg, "error": error, **ctx}
-        )
+    """Where the batch page lives."""
+    return f"/import/{mode}"
 
 
 @router.post("/batch/{batch_id}/upload/{account_id}")
@@ -270,9 +228,6 @@ async def commit(request: Request, batch_id: int):
     from pfos.tagging import engine
 
     started = engine.pending_groups() > 0 and engine.start_background()
-    if mode == "initial" and onboarding.active():
-        onboarding.reach("read")
-        return _go("/welcome/read", f"Imported {r['added']} transactions.")
     return _go(
         "/inbox" if started else "/import",
         f"Imported {r['added']} transactions."
@@ -327,34 +282,6 @@ def file_original(file_id: int):
         filename=name,
         content_disposition_type="inline",
     )
-
-
-@router.get("/file/{file_id}")
-def file_detail(request: Request, file_id: int):
-    with session_scope() as s:
-        f = s.get(ImportFile, file_id)
-        if not f:
-            return RedirectResponse("/import", status_code=303)
-        aliases = svc._aliases()
-        rows = [ParsedRow.from_json(r) for r in json.loads(f.rows_json or "[]")]
-        from pfos.tagging import learned as _l
-
-        rmap = _l.rules_map(s)
-        preview = [(r, svc._classify_row(r, f.account, aliases, rmap)) for r in rows]
-        extra = json.loads(f.extra_json or "{}")
-        return templates.TemplateResponse(
-            request,
-            "imports/file.html",
-            {
-                "active": "/import",
-                "f": f,
-                "rows": preview,
-                "errors": json.loads(f.errors_json or "[]"),
-                "warnings": json.loads(f.warnings_json or "[]"),
-                "extra": extra,
-                "liability": f.account.kind == "credit_card",
-            },
-        )
 
 
 def _coverage_grid(accts, cov, n: int = 12):

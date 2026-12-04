@@ -327,14 +327,6 @@ def find(s: Session, items: list[Item], entry: int = 0, txn: int = 0, person: st
     return None
 
 
-def first_of_groups(items: list[Item]) -> dict[str, str]:
-    """Each group's first question id, so a list of groups can link straight to it."""
-    out: dict[str, str] = {}
-    for i in items:
-        out.setdefault(i.group, i.id)
-    return out
-
-
 # Menu badge: the count from the last time a page built the queue (building it can write, and the
 # menu is drawn inside other pages' database sessions, so it never builds the queue itself).
 _cache: dict[str, tuple[float, int]] = {}
@@ -358,14 +350,6 @@ def forget() -> None:
 
 
 _kinds: dict[str, str] = {}  # the kind of question last open, per database
-
-
-def remember_kind(kind: str) -> None:
-    _kinds[str(config.DB_PATH)] = kind
-
-
-def last_kind() -> str:
-    return _kinds.get(str(config.DB_PATH), "")
 
 
 # The question list itself, kept with the data's generation it was built at (see pfos.db.session.generation).

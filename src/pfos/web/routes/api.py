@@ -275,7 +275,6 @@ def transactions(
                     "note": t.note or None,
                     "transferGroup": t.transfer_group_id,
                     "toAccountName": other_side.get(t.transfer_group_id) if t.transfer_group_id else None,
-                    "editUrl": f"/transactions/{t.id}/edit?next=/transactions",
                 }
             )
         return {

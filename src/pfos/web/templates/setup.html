@@ -1,9 +1,8 @@
 {% extends "auth_base.html" %}
 {% block title %}Set up · {{ APP_NAME }}{% endblock %}
 {% block auth %}
-<p class="muted small" style="margin: 0">Step 1 of 6</p>
 <h1>Create your profile</h1>
-<p class="muted">Your name and a PIN to open the app. Next you pick your accounts, add statements, and get a statement of where your money went.</p>
+<p class="muted">Your name and a PIN to open the app. Then add your accounts and import their statements.</p>
 {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
 <form method="post" action="/setup" class="stack">
   <label>Your name <input name="name" value="{{ name or '' }}" required autofocus></label>

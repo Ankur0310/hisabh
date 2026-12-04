@@ -1,15 +1,13 @@
 """Ledger pages (Phase 2): rows waiting for their other side, answered once per payee (or per row)."""
 
-from itertools import groupby
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form
 from fastapi.responses import RedirectResponse
 
 from pfos.db.session import session_scope
 from pfos.match import waiting
-from pfos.web.templating import templates
 
 router = APIRouter()
 
@@ -19,23 +17,6 @@ OUTCOME = {
     "history": "{n} dated before that account's statements, kept as history",
     "in transit": "{n} on the way: the other account's line was not found yet",
 }
-
-
-@router.get("/ledger/waiting")
-def waiting_page(request: Request, msg: str = ""):
-    with session_scope() as s:
-        groups = waiting.waiting_groups(s)
-        cards = []
-        for g in groups:
-            opts = waiting.options(s, g)
-            cards.append(
-                {"g": g, "optgroups": [(name, list(items)) for name, items in groupby(opts, key=lambda o: o.group)]}
-            )
-        return templates.TemplateResponse(
-            request,
-            "waiting.html",
-            {"active": "/ledger/waiting", "cards": cards, "n_rows": sum(len(g.rows) for g in groups), "msg": msg},
-        )
 
 
 @router.post("/ledger/waiting")

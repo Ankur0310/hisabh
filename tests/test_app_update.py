@@ -9,6 +9,7 @@ from tests.test_m4_learning import env  # noqa: F401
 
 from pfos import config
 from pfos.services import app_update
+from webcheck import said
 
 
 class FakeUpdater:
@@ -80,14 +81,11 @@ def test_a_broken_download_is_not_installed(android):
 def test_phone_page_offers_the_update(env, android, monkeypatch):
     c, _, _ = env
     monkeypatch.setattr(config, "DEVICE", "phone")
-    page = c.get("/settings/phone").text
-    assert "This is hisabh 0.1.7" in page and "Check for updates" in page
-    r = c.post("/settings/phone/update/check", follow_redirects=True).text
-    assert "hisabh 0.1.9 is ready" in r and "Update now" in r
-    r = c.post("/settings/phone/update/install", follow_redirects=True).text
-    assert "installer is open" in r
+    assert c.get("/api/v1/phone").json()["version"]["name"] == "0.1.7"
+    assert "update=0.1.9" in str(c.post("/settings/phone/update/check").url)
+    assert "installer is open" in said(c.post("/settings/phone/update/install"))
     android["version.json"] = json.dumps({"code": 7, "name": "0.1.7"}).encode()
-    assert "newest version" in c.post("/settings/phone/update/check", follow_redirects=True).text
+    assert "newest version" in said(c.post("/settings/phone/update/check"))
 
 
 def test_an_unsigned_build_is_not_offered(android):

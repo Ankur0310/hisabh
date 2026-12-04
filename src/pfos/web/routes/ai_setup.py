@@ -9,12 +9,10 @@ from pfos.db.models import Category
 from pfos.db.session import session_scope
 from pfos.domain.types import TXN_TYPES
 from pfos.tagging import engine, local_ai
-from pfos.web.routes.train import teach_context
-from pfos.web.routes.transactions import IN_TYPES, OUT_TYPES, setas_options
-from pfos.web.templating import templates
+from pfos.web.routes.transactions import IN_TYPES, OUT_TYPES
 
 router = APIRouter()
-BACKS = ("/ai", "/welcome/read", "/inbox")
+BACKS = ("/ai", "/inbox")
 
 
 def _back(nxt: str, msg: str = "") -> RedirectResponse:
@@ -58,24 +56,6 @@ def knowledge() -> dict:
     }
 
 
-def panel_context(test: dict | None = None) -> dict:
-    setup = local_ai.state()
-    pending = engine.pending_groups() if setup.ready else 0
-    setas = None
-    if engine.PROPOSALS:
-        with session_scope() as s:
-            setas = setas_options(s)
-    return {
-        "setup": setup,
-        "pending": pending,
-        "run": dict(engine.STATUS),
-        "test": test,
-        "proposals": engine.PROPOSALS,
-        "setas": setas,
-        "knows": knowledge(),
-    }
-
-
 def parse_choice(s, value: str, direction: str) -> tuple[str, int | None] | None:
     """A 'type|category' from the review table's dropdown, checked like the Transactions page does."""
     if "|" not in value:
@@ -97,13 +77,6 @@ def parse_choice(s, value: str, direction: str) -> tuple[str, int | None] | None
         return txn_type, None
     c = s.get(Category, int(cat)) if cat.isdigit() else None
     return (txn_type, c.id) if c is not None and c.kind == kind else None
-
-
-@router.get("/ai")
-def ai_page(request: Request, msg: str = ""):
-    return templates.TemplateResponse(
-        request, "ai.html", {"active": "/ai", "msg": msg, "back": "/ai", **panel_context(), **teach_context()}
-    )
 
 
 @router.get("/ai/status")
@@ -135,16 +108,6 @@ async def ai_pull(request: Request):
         return _back(nxt, "Pick one of the suggested models.")
     started = local_ai.start_pull(name, chat=name != DOWNLOAD[0])
     return _back(nxt, f"Downloading {name}." if started else "A download is already running.")
-
-
-@router.post("/ai/test")
-async def ai_test(request: Request):
-    with session_scope() as s:
-        _, exp, inc = engine._cat_maps(s)
-    result = local_ai.try_it(exp, inc)
-    return templates.TemplateResponse(
-        request, "ai.html", {"active": "/ai", "msg": "", "back": "/ai", **panel_context(test=result), **teach_context()}
-    )
 
 
 @router.post("/ai/save")

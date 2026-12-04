@@ -18,6 +18,7 @@ from pfos.services import accounts as acct_svc
 from pfos.services import imports as svc
 from pfos.services import vault
 from pfos.tagging.builtin_rules import classify, owner_aliases
+from webcheck import said
 
 try:
     import pikepdf
@@ -214,7 +215,7 @@ def test_initial_import_sets_t0_dedupes_and_classifies(setup):
         assert sm["t0_opening"] == 50000_00 and sm["t0_date"] == "2026-09-01"
         assert sm["new"] == 7 and sm["duplicates"] == 1  # overlapping interest row
     r = c.post(f"/import/batch/{bid}/commit")
-    assert "Imported 7 transactions" in r.text
+    assert "Imported 7 transactions" in said(r)
     with session_scope() as s:
         a = s.get(Account, sbi)
         assert a.opening_balance_paise == 50000_00 and a.opening_date == date(2026, 9, 1)
@@ -270,9 +271,9 @@ def test_failed_validation_blocks_commit_unless_forced(setup):
     bid = _upload(c, "initial", ids["Kotak savings"], "bad.csv", bad)
     c.post(f"/import/batch/{bid}/process")
     r = c.post(f"/import/batch/{bid}/commit")
-    assert "failed checks" in r.text
+    assert "failed checks" in said(r)
     r = c.post(f"/import/batch/{bid}/commit", data={"force": "1"})
-    assert "Imported" in r.text
+    assert "Imported" in said(r)
 
 
 @needs_pikepdf
@@ -285,7 +286,7 @@ def test_password_flow_and_remembered_password_reused(setup):
         assert f.status == "needs_password"
         fid = f.id
     r = c.post(f"/import/file/{fid}/password", data={"password": "wrong", "remember": "1"})
-    assert "Wrong password" in r.text
+    assert "Wrong password" in said(r)
     c.post(f"/import/file/{fid}/password", data={"password": "kotak123", "remember": "1"})
     with session_scope() as s:
         assert s.get(ImportFile, fid).status == "stored"
@@ -303,7 +304,7 @@ def test_same_file_twice_rejected(setup):
     data = csv_statement(SEP, 50000.0)
     bid = _upload(c, "initial", ids["SBI savings"], "sep.csv", data)
     r = c.post(f"/import/batch/{bid}/upload/{ids['SBI savings']}", files=[("files", ("copy.csv", data, "text/csv"))])
-    assert "already added" in r.text
+    assert "already added" in said(r)
 
 
 def test_undo_restores_previous_state(setup):
@@ -328,15 +329,15 @@ def test_wrong_format_for_source_is_explained_and_kept(setup):
         assert f.status == "failed" and "PDF report" in f.error
 
 
-def test_import_pages_render(setup):
+def test_import_endpoints_answer(setup):
     c, ids = setup
     bid = _upload(c, "initial", ids["SBI savings"], "sep.csv", csv_statement(SEP, 50000.0))
     c.post(f"/import/batch/{bid}/process")
-    for p in ["/import", "/import/initial", "/import/monthly", "/settings", "/"]:
+    for p in ["/api/v1/imports", "/api/v1/imports/initial", "/api/v1/imports/monthly", "/api/v1/settings"]:
         assert c.get(p).status_code == 200, p
     with session_scope() as s:
-        fid = s.scalar(select(ImportFile)).id
-    assert "All checks passed" in c.get(f"/import/file/{fid}").text
+        summary = json.loads(s.get(ImportBatch, bid).summary_json)
+    assert summary["ready"]
 
 
 def test_restart_requires_pin_again(setup):
@@ -366,7 +367,7 @@ def test_start_fresh(setup):
     bid = _upload(c, "initial", ids["SBI savings"], "sep.csv", csv_statement(SEP, 50000.0))
     c.post(f"/import/batch/{bid}/process")
     c.post(f"/import/batch/{bid}/commit")
-    assert "Type DELETE" in c.post("/settings/start-fresh", data={"confirm": "no"}).text
+    assert "Type DELETE" in said(c.post("/settings/start-fresh", data={"confirm": "no"}))
     c.post("/settings/start-fresh", data={"confirm": "DELETE"})
     with session_scope() as s:
         assert s.scalar(select(Transaction)) is None and s.scalar(select(ImportBatch)) is None

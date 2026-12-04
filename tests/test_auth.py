@@ -20,9 +20,9 @@ def test_setup_validates(client):
     assert r.status_code == 400 and "match" in r.text
 
 
-def test_setup_then_overview(logged_in):
-    r = logged_in.get("/")
-    assert r.status_code == 200 and "Hello, Asha Verma" in r.text
+def test_setup_then_the_app(logged_in):
+    assert logged_in.get("/", follow_redirects=False).headers["location"] == "/app"
+    assert logged_in.get("/api/v1/me").json()["name"] == "Asha Verma"
 
 
 def test_setup_only_once(logged_in):

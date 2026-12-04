@@ -8,6 +8,7 @@ import pytest
 
 from pfos import settings_store
 from pfos.tagging import ai, local_ai
+from webcheck import said
 
 
 def tags(*models):
@@ -36,12 +37,11 @@ def ollama(monkeypatch):
 def test_missing_and_stopped(logged_in, ollama):
     ollama["installed"] = False
     assert local_ai.state().state == "missing"
-    page = logged_in.get("/ai").text
-    assert "Download Ollama" in page and "Check again" in page
-    assert "Set it up first" in logged_in.get("/inbox").text
+    assert logged_in.get("/api/v1/ai").json()["state"] == "missing"
+    assert logged_in.get("/api/v1/inbox").json()["ai"]["ready"] is False
     ollama["installed"] = True
     assert local_ai.state().state == "stopped"
-    assert "installed but not running" in logged_in.get("/ai").text
+    assert logged_in.get("/api/v1/ai").json()["state"] == "stopped"
 
 
 def test_running_with_only_an_embedding_model_offers_a_download(logged_in, ollama, monkeypatch):
@@ -50,8 +50,8 @@ def test_running_with_only_an_embedding_model_offers_a_download(logged_in, ollam
     st = local_ai.state()
     assert st.state == "empty" and st.others == ["nomic-embed-text:latest"]
     assert st.recommended[0] == "llama3.2:3b"  # 8 GB of memory: the small one first
-    page = logged_in.get("/ai").text
-    assert "nomic-embed-text:latest is for other jobs" in page and "llama3.2:3b" in page and "suggested" in page
+    d = logged_in.get("/api/v1/ai").json()
+    assert d["others"] == ["nomic-embed-text:latest"] and d["recommended"][0] == "llama3.2:3b"
 
 
 def test_a_model_already_there_is_used_without_downloading(logged_in, ollama):
@@ -60,14 +60,14 @@ def test_a_model_already_there_is_used_without_downloading(logged_in, ollama):
     assert st.ready and st.chosen == "llama3.1:8b" and "isn't downloaded" in st.note
     assert settings_store.get("ai_model") == "llama3.1:8b" and ai.model() == "llama3.1:8b"
     assert [m.name for m in st.models] == ["mistral:7b", "llama3.1:8b"]
-    page = logged_in.get("/ai").text
-    assert "Using <strong>llama3.1:8b</strong>" in page and "Use a different model" in page
-    assert "Set it up first" not in logged_in.get("/inbox").text
+    d = logged_in.get("/api/v1/ai").json()
+    assert d["ready"] and d["chosen"] == "llama3.1:8b"
+    assert logged_in.get("/api/v1/inbox").json()["ai"]["ready"] is True
 
     r = logged_in.post("/ai/model", data={"model": "mistral:7b"})
-    assert "The app now uses mistral:7b" in r.text and ai.model() == "mistral:7b"
+    assert "The app now uses mistral:7b" in said(r) and ai.model() == "mistral:7b"
     r = logged_in.post("/ai/model", data={"model": "something-else"})
-    assert "Pick one of the models listed" in r.text and ai.model() == "mistral:7b"
+    assert "Pick one of the models listed" in said(r) and ai.model() == "mistral:7b"
 
 
 def test_download_with_progress(logged_in, ollama, monkeypatch):
@@ -86,30 +86,9 @@ def test_download_with_progress(logged_in, ollama, monkeypatch):
         lambda target, args, daemon: type("T", (), {"start": lambda self: target(*args)})(),
     )
     r = logged_in.post("/ai/pull", data={"model": "qwen2.5:7b"})
-    assert "Downloading qwen2.5:7b" in r.text
+    assert "Downloading qwen2.5:7b" in said(r)
     assert local_ai.PULL["state"] == "done" and local_ai.PULL["done"] == 1000 and ai.model() == "qwen2.5:7b"
-    assert "Pick one of the suggested" in logged_in.post("/ai/pull", data={"model": "evil:1b"}).text
-
-
-def test_try_it_on_sample_lines(logged_in, ollama, monkeypatch):
-    ollama["tags"] = tags(("qwen2.5:7b", 4.7e9, "qwen2"))
-    monkeypatch.setattr(
-        ai,
-        "classify",
-        lambda items, keys, examples=None: [
-            {"id": "1", "keys": [{"key": "food.delivery", "confidence": 0.9}], "reason": "Swiggy"},
-            {"id": "2", "keys": [{"key": "bills.electricity", "confidence": 0.9}]},
-            {"id": "3", "keys": [{"key": "health.pharmacy", "confidence": 0.7}]},
-        ],
-    )
-    page = logged_in.post("/ai/test").text
-    assert "It works." in page and "Food delivery" in page and "Pharmacy" in page
-
-
-def test_setup_reading_step_shows_the_setup(client, ollama):
-    client.post("/setup", data={"name": "Asha Verma", "pin": "4321", "confirm": "4321"})
-    page = client.get("/welcome/read").text
-    assert "Set up the local AI" in page and "Inbox › Local AI" in page
+    assert "Pick one of the suggested" in said(logged_in.post("/ai/pull", data={"model": "evil:1b"}))
 
 
 def test_ai_progress_is_shown_live(logged_in, ollama, monkeypatch):
@@ -122,13 +101,12 @@ def test_ai_progress_is_shown_live(logged_in, ollama, monkeypatch):
     monkeypatch.setitem(engine.STATUS, "sure", 8)
     monkeypatch.setitem(engine.STATUS, "applied", 8)
     monkeypatch.setitem(engine.STATUS, "model", "qwen2.5:7b")
-    for page in (logged_in.get("/ai").text, logged_in.get("/inbox").text):
-        assert "The AI is sorting payees" in page and 'id="run-done">12<' in page and 'id="run-groups">40<' in page
-        assert 'id="run-applied">8<' in page and "window.hisabhRun" in page
+    run = logged_in.get("/api/v1/ai").json()["run"]
+    assert (run["state"], run["done"], run["groups"], run["applied"]) == ("running", 12, 40, 8)
     s = logged_in.get("/ai/status").json()
     assert s["run"]["done"] == 12 and s["run"]["groups"] == 40
     monkeypatch.setitem(engine.STATUS, "state", "done")
     monkeypatch.setitem(engine.STATUS, "finished", 1.0)
     monkeypatch.setitem(engine.STATUS, "suggested", 3)
-    page = logged_in.get("/ai").text
-    assert "Last run: 8 lines given the AI's category, 3 kept as its best guess" in page
+    run = logged_in.get("/api/v1/ai").json()["run"]
+    assert (run["state"], run["applied"], run["suggested"]) == ("done", 8, 3)

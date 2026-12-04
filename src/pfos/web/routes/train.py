@@ -46,12 +46,6 @@ def teach_context() -> dict:
     }
 
 
-@router.get("/train")
-def train_page():
-    """The old "Train the AI" cards were the Inbox's category questions again; its teaching tools are on Local AI."""
-    return RedirectResponse("/inbox?g=category", status_code=303)
-
-
 @router.post("/train")
 async def train_save(request: Request):
     f = await request.form()

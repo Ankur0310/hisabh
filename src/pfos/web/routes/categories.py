@@ -4,38 +4,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
-from pfos.db.models import Category, Transaction, TransactionSplit
+from pfos.db.models import Category
 from pfos.db.session import session_scope
-from pfos.web.templating import templates
 
 router = APIRouter(prefix="/settings/categories")
-
-
-@router.get("")
-def cat_list(request: Request, msg: str = "", error: str = ""):
-    with session_scope() as s:
-        cats = list(s.scalars(select(Category).order_by(Category.kind, Category.sort_order, Category.id)))
-        used = dict(s.execute(select(Transaction.category_id, func.count()).group_by(Transaction.category_id)).all())
-        for cid, n in s.execute(
-            select(TransactionSplit.category_id, func.count()).group_by(TransactionSplit.category_id)
-        ).all():
-            used[cid] = used.get(cid, 0) + n
-        tree = {}
-        for kind in ("income", "expense"):
-            tops = [c for c in cats if c.kind == kind and c.parent_id is None]
-            tree[kind] = [(c, [ch for ch in cats if ch.parent_id == c.id]) for c in tops]
-        return templates.TemplateResponse(
-            request,
-            "categories.html",
-            {
-                "active": "/settings/categories",
-                "tree": tree,
-                "used": used,
-                "msg": msg,
-                "error": error,
-                "parents": [c for c in cats if c.parent_id is None],
-            },
-        )
 
 
 @router.post("/add")
