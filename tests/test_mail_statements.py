@@ -500,3 +500,37 @@ def test_receipts_and_trading_notices_are_skipped_and_old_lines_tidied(riya, mon
 def test_a_fund_house_statement_is_not_taken_for_a_mutual_funds_account():
     mf = Account(name="INDmoney Mutual funds", kind="investment", institution="INDmoney", source_parser="indmoney_mf")
     assert auto._score(mf, "Account Statement - Navi Mutual Fund. Folio 123", "enq@camsonline.example") < 2
+
+
+def test_older_and_first_statements_go_in_as_history(client, tmp_path, monkeypatch):
+    stm = tmp_path / "statements"
+    make_statements.main(stm)
+    client.post("/setup", data={"name": "Riya Kapoor", "pin": "4321", "confirm": "4321"})
+    settings_store.set("onboarding", "finished")
+    with session_scope() as s:
+        ob.create_accounts(s, ["hdfccard", "icicicard"])
+        ids = {a.name: a.id for a in s.scalars(select(Account))}
+        bid = svc.open_batch(s, "initial").id
+    n = "HDFC Millennia card Oct 2026.pdf"
+    client.post(f"/import/batch/{bid}/upload/{ids['HDFC credit card']}",
+                files=[("files", (n, (stm / n).read_bytes(), "application/pdf"))])  # fmt: skip
+    client.post(f"/import/batch/{bid}/process")
+    client.post(f"/import/batch/{bid}/commit")
+    oct_rows = rows(ids["HDFC credit card"])
+    box = FakeMailbox(
+        [
+            mail("HDFC Bank <alerts@hdfcbank.example>", "Millennia card statement September",
+                 [("Sep.pdf", (stm / "HDFC Millennia card Sep 2026.pdf").read_bytes())], "n1"),
+            mail("ICICI Bank <cards@icicibank.example>", "Amazon Pay card statement September",
+                 [("isep.pdf", (stm / "ICICI Amazon Pay card Sep 2026.pdf").read_bytes())], "n2"),
+            mail("ICICI Bank <cards@icicibank.example>", "Amazon Pay card statement October",
+                 [("ioct.pdf", (stm / "ICICI Amazon Pay card Oct 2026.pdf").read_bytes())], "n3"),
+        ]
+    )  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    assert (r.imported, r.waiting, r.other) == (3, 0, 0)
+    assert rows(ids["HDFC credit card"]) > oct_rows
+    assert rows(ids["ICICI credit card"]) > 0  # no history before: its first statements went in too
+    assert {e["status"] for e in auto.state()["log"]} == {"imported"}

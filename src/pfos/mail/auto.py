@@ -9,7 +9,8 @@ What happens to each attachment:
 - already: nothing new (you added it before, or it repeats rows you have);
 - password: locked, and none of your saved passwords opens it (add it once in Import with “Remember”);
 - no_account: a statement for none of your accounts, or for more than one that look alike;
-- first / older: the account has no history yet, or the statement is older than its history (use Import);
+A first statement for an account, or one older than its history here, is added as history (its own starting
+balance), like an earlier year in Import.
 - problem: the reader couldn't use it (the reason is shown).
 Files that aren't statements (invoices, tickets) are skipped without a note.
 """
@@ -46,7 +47,8 @@ log = logging.getLogger(__name__)
 ADDRESS, SECRET, ON = "mail_address", "mail_secret", "mail_on"
 LAST_CHECK, LAST_ERROR, SEEN, LOG = "mail_last_check", "mail_last_error", "mail_seen", "mail_log"
 RULES = "mail_rules"  # [{"from", "subject", "account"}]: your answers for emails like this (account None = skip)
-DAYS = 120  # how far back each check looks (emails already handled are skipped without downloading)
+DAYS = 400  # how far back each check looks (emails already handled are skipped without downloading)
+VERSION, CURRENT = "mail_version", "2"  # 2: old and first statements are imported, so look at every email again
 EVERY_HOURS = 4
 KEEP_SEEN, KEEP_LOG = 4000, 60
 WAIT_STATUSES = ("password", "no_account")  # tried again next time (you may save a password or add the account)
@@ -359,13 +361,19 @@ def take_attachment(s, name: str, data: bytes, hints: str, rule: dict | None = N
     has_history = s.scalar(
         select(ImportFile.id).where(ImportFile.account_id == acct.id, ImportFile.status == "committed").limit(1)
     )
-    if not has_history:
-        return Outcome(
-            "first",
-            account=acct.name,
-            note="Add this account's first statements in Import once; after that new ones come in from Gmail.",
-        )
-    b = ImportBatch(mode="monthly", status="collecting")
+    # a first statement, or one older than the history here, goes in as history (its own starting balance);
+    # anything newer as a monthly statement
+    out = _import_one(s, acct, name, data, "monthly" if has_history else "initial")
+    if out.status == "older":
+        out = _import_one(s, acct, name, data, "initial")
+        if out.status == "imported":
+            out.note = " ".join(x for x in ("Added as earlier history.", out.note) if x)
+    return out
+
+
+def _import_one(s, acct: Account, name: str, data: bytes, mode: str) -> Outcome:
+    """One file as its own import (so it can be undone alone). `mode`: monthly, or initial for history."""
+    b = ImportBatch(mode=mode, status="collecting")
     s.add(b)
     s.flush()
     try:
@@ -387,14 +395,9 @@ def take_attachment(s, name: str, data: bytes, hints: str, rule: dict | None = N
         note = f.error or "The reader couldn't use this file."
         _drop(s, b)
         return Outcome("problem", account=target.name, note=note, period=period)
-    if f.period_from and target.opening_date and f.period_from < target.opening_date:
+    if mode == "monthly" and f.period_from and target.opening_date and f.period_from < target.opening_date:
         _drop(s, b)
-        return Outcome(
-            "older",
-            account=target.name,
-            period=period,
-            note="Starts before this account's history in hisabh. Add it in Import as part of an earlier year.",
-        )
+        return Outcome("older", account=target.name, period=period)
     if not f.n_new:
         _drop(s, b)
         return Outcome("already", account=target.name, period=period)
@@ -489,6 +492,11 @@ def _check(today: date) -> Result:
         if not is_on(s):
             return res
         address, secret = _get(s, ADDRESS), _get(s, SECRET)
+        if _get(s, VERSION) != CURRENT:
+            # emails passed over before as "older than its history" or "first statement" are imported now
+            _put(s, SEEN, "[]")
+            _put(s, LOG, json.dumps([e for e in _json(s, LOG, []) if e.get("status") not in ("first", "older")]))
+            _put(s, VERSION, CURRENT)
         seen = set(_json(s, SEEN, []))
         _tidy_log(s)
     if not vault.is_unlocked():
