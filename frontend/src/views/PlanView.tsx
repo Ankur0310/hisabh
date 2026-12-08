@@ -22,6 +22,7 @@ import {
   SubTabs,
 } from '../components/ui';
 import { formatINR } from '../utils/format';
+import { FinancialPlan } from './FinancialPlan';
 
 type Tab = 'plan' | 'budgets' | 'goals';
 
@@ -54,12 +55,24 @@ interface BudgetsData {
   month: string;
   months: string[];
   progress: {
-    rows: { budget: { id: number; category_id: number | null; amount_paise: number }; name: string; spent: number; left: number; pct: number; level: 'ok' | 'warn' | 'over' }[];
+    rows: {
+      budget: { id: number; category_id: number | null; amount_paise: number };
+      name: string;
+      spent: number;
+      left: number;
+      pct: number;
+      level: 'ok' | 'warn' | 'over';
+    }[];
     expenses: number;
     unbudgeted: [string, number][];
   };
   categories: { id: number; name: string }[];
-  recur: { item: { id: number; name: string; amount_paise: number; direction: string }; date: string; seen: unknown; state: string }[];
+  recur: {
+    item: { id: number; name: string; amount_paise: number; direction: string };
+    date: string;
+    seen: unknown;
+    state: string;
+  }[];
   suggestions: {
     name: string;
     key: string;
@@ -74,7 +87,17 @@ interface BudgetsData {
     count: number;
     last: string;
   }[];
-  items: { id: number; name: string; amount_paise: number; direction: string; frequency: string; day: number; is_active: boolean; category: string; source: string }[];
+  items: {
+    id: number;
+    name: string;
+    amount_paise: number;
+    direction: string;
+    frequency: string;
+    day: number;
+    is_active: boolean;
+    category: string;
+    source: string;
+  }[];
   dataTo: string | null;
 }
 
@@ -90,7 +113,8 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
   useEffect(() => {
     if (!d) return;
     const cur: Record<string, string> = {};
-    for (const r of d.progress.rows) cur[r.budget.category_id === null ? 'all' : String(r.budget.category_id)] = String(rs(r.budget.amount_paise));
+    for (const r of d.progress.rows)
+      cur[r.budget.category_id === null ? 'all' : String(r.budget.category_id)] = String(rs(r.budget.amount_paise));
     setLimits(cur);
   }, [d]);
 
@@ -121,7 +145,9 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
           }
         />
         {d.progress.rows.length === 0 && !edit && (
-          <Empty title="No budgets yet">Set a monthly limit for the categories you care about; each month is checked against your statements.</Empty>
+          <Empty title="No budgets yet">
+            Set a monthly limit for the categories you care about; each month is checked against your statements.
+          </Empty>
         )}
         <div className="mt-4 space-y-4">
           {d.progress.rows.map((r) => (
@@ -156,7 +182,10 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
         {edit && (
           <div className="mt-5 border-t border-slate-100 pt-4">
             <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
-              {[{ id: 'all', name: 'Overall (all spending)' }, ...d.categories.map((c) => ({ id: String(c.id), name: c.name }))].map((c) => (
+              {[
+                { id: 'all', name: 'Overall (all spending)' },
+                ...d.categories.map((c) => ({ id: String(c.id), name: c.name })),
+              ].map((c) => (
                 <Field key={c.id} label={c.name}>
                   <Input
                     inputMode="numeric"
@@ -186,7 +215,14 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
       </Card>
 
       <Card>
-        <CardHead title={<span className="inline-flex items-center gap-2"><Repeat size={15} /> Payments that repeat</span>} sub="Salary, rent, SIPs, EMIs: what is due, and what has not shown up." />
+        <CardHead
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Repeat size={15} /> Payments that repeat
+            </span>
+          }
+          sub="Salary, rent, SIPs, EMIs: what is due, and what has not shown up."
+        />
         {d.recur.length > 0 && (
           <div className="mt-4 divide-y divide-slate-100">
             {d.recur.map((r, i) => (
@@ -197,7 +233,9 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
                     {r.state === 'seen' ? 'Seen' : r.state === 'missing' ? 'Not seen yet' : 'Expected'} · {dayLabel(r.date)}
                   </div>
                 </div>
-                <span className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${r.item.direction === 'in' ? 'text-emerald-700' : ''}`}>
+                <span
+                  className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${r.item.direction === 'in' ? 'text-emerald-700' : ''}`}
+                >
                   {inr(r.item.amount_paise)}
                 </span>
               </div>
@@ -257,7 +295,9 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
                         </span>
                       </span>
                     </span>
-                    <span className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${s.direction === 'in' ? 'text-emerald-700' : ''}`}>
+                    <span
+                      className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${s.direction === 'in' ? 'text-emerald-700' : ''}`}
+                    >
                       {inr(s.amount)}
                     </span>
                   </label>
@@ -270,7 +310,13 @@ const Budgets: React.FC<Props> = ({ isMobile, onToast }) => {
                 busy={busy === 'rec'}
                 disabled={!Object.values(picks).some(Boolean)}
                 onClick={() =>
-                  act('rec', '/recurring/add', Object.entries(picks).filter(([, on]) => on).map(([v]) => ['pick', v] as [string, string])).then(() => setPicks({}))
+                  act(
+                    'rec',
+                    '/recurring/add',
+                    Object.entries(picks)
+                      .filter(([, on]) => on)
+                      .map(([v]) => ['pick', v] as [string, string]),
+                  ).then(() => setPicks({}))
                 }
               >
                 <Plus size={13} /> Track the ticked ones
@@ -332,10 +378,17 @@ const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
       </div>
       {form && (
         <Card>
-          <CardHead title={form.id ? 'Edit goal' : 'New goal'} sub="Savings toward it come from the accounts you link, plus anything saved elsewhere." />
+          <CardHead
+            title={form.id ? 'Edit goal' : 'New goal'}
+            sub="Savings toward it come from the accounts you link, plus anything saved elsewhere."
+          />
           <div className={`mt-4 grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
             <Field label="Name">
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Emergency fund" />
+              <Input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="e.g. Emergency fund"
+              />
             </Field>
             <Field label="Target (₹)">
               <Input inputMode="numeric" value={form.target} onChange={(e) => setForm({ ...form, target: e.target.value })} />
@@ -385,7 +438,9 @@ const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
       )}
       {d.goals.length === 0 && !form && (
         <Card>
-          <Empty title="No goals yet">A goal has a target and, if you like, a date; it shows how much to put away each month.</Empty>
+          <Empty title="No goals yet">
+            A goal has a target and, if you like, a date; it shows how much to put away each month.
+          </Empty>
         </Card>
       )}
       <div className={`grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
@@ -441,7 +496,8 @@ const Goals: React.FC<Props> = ({ isMobile, onToast }) => {
             </div>
             {g.progress.monthly !== null && g.progress.remaining > 0 && (
               <p className="mt-2 text-[12px] text-slate-500">
-                Put away about <strong className="font-mono text-slate-800">{inr(g.progress.monthly)}</strong> a month to get there.
+                Put away about <strong className="font-mono text-slate-800">{inr(g.progress.monthly)}</strong> a month to get
+                there.
               </p>
             )}
           </Card>
@@ -462,7 +518,15 @@ interface PlanData {
   plan_inv?: number;
   inv_tot?: number[];
   labels?: string[];
-  budgets?: { name: string; monthly: number | null; yearly: number | null; actual: number[]; year: number; note: string; cats: string[] }[];
+  budgets?: {
+    name: string;
+    monthly: number | null;
+    yearly: number | null;
+    actual: number[];
+    year: number;
+    note: string;
+    cats: string[];
+  }[];
   invest?: { name: string; monthly: number; actual: number[]; note: string }[];
   goals?: [GoalsData['goals'][number], GoalsData['goals'][number]['progress']][];
   future?: { name: string; year: number; amount: number }[];
@@ -470,7 +534,7 @@ interface PlanData {
   p?: { retire_corpus?: number; source?: string };
 }
 
-const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToast, onGo }) => {
+const MyPlan: React.FC<Props & { onGo: (t: Tab) => void; compact?: boolean }> = ({ isMobile, onToast, onGo, compact }) => {
   const [reload, setReload] = useState(0);
   const { data: d, error } = useLoad<PlanData>(() => getJSON('/plan'), [reload]);
   const { busy, act } = useAct(onToast, () => setReload((r) => r + 1));
@@ -478,10 +542,14 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
 
   if (error) return <ErrorNote text={error} />;
   if (!d) return <Spinner />;
+  if (d.empty && compact) return null; // the financial plan above has its own start
   if (d.empty) {
     return (
       <Card>
-        <CardHead title="Start your plan" sub="Set a monthly budget for the categories you care about, and add a goal with a target and a date. Each month is then checked against your real statements." />
+        <CardHead
+          title="Start your plan"
+          sub="Set a monthly budget for the categories you care about, and add a goal with a target and a date. Each month is then checked against your real statements."
+        />
         <div className="mt-4 flex flex-wrap gap-2">
           <Btn primary onClick={() => onGo('budgets')}>
             Set monthly budgets
@@ -495,39 +563,45 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
   const last = labels.length - 1;
   return (
     <div className="space-y-6">
-      <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
-        <Card className="col-span-2 sm:col-span-1">
-          <div className="text-[12px] text-slate-500">Net worth today</div>
-          <div className="mt-1 font-mono text-xl font-bold tabular-nums">{inr(d.nw ?? 0)}</div>
-          {d.plan_now ? (
-            <div className={`mt-1 text-[12px] ${(d.nw ?? 0) >= d.plan_now ? 'text-emerald-700' : 'text-rose-600'}`}>
-              {(d.nw ?? 0) >= d.plan_now ? 'Ahead of plan by ' : 'Behind plan by '}
-              {inr(Math.abs((d.nw ?? 0) - d.plan_now))}
-            </div>
-          ) : null}
-        </Card>
-        <Card>
-          <div className="text-[12px] text-slate-500">Retire at</div>
-          <div className="mt-1 font-mono text-xl font-bold">{d.retire_age}</div>
-          <div className="text-[12px] text-slate-500">{d.years_left} years to go</div>
-        </Card>
-        <Card>
-          <div className="text-[12px] text-slate-500">Target corpus</div>
-          <div className="mt-1 font-mono text-xl font-bold">{formatINR(d.p?.retire_corpus ?? 0)}</div>
-        </Card>
-        <Card>
-          <div className="text-[12px] text-slate-500">Invest a month</div>
-          <div className="mt-1 font-mono text-xl font-bold">{inr(d.plan_inv ?? 0)}</div>
-          <div className="text-[12px] text-slate-500">last month {inr(d.inv_tot?.[last - 1] ?? 0)}</div>
-        </Card>
-      </div>
+      {!compact && (
+        <div className={`grid gap-3 ${isMobile ? 'grid-cols-2' : 'grid-cols-4'}`}>
+          <Card className="col-span-2 sm:col-span-1">
+            <div className="text-[12px] text-slate-500">Net worth today</div>
+            <div className="mt-1 font-mono text-xl font-bold tabular-nums">{inr(d.nw ?? 0)}</div>
+            {d.plan_now ? (
+              <div className={`mt-1 text-[12px] ${(d.nw ?? 0) >= d.plan_now ? 'text-emerald-700' : 'text-rose-600'}`}>
+                {(d.nw ?? 0) >= d.plan_now ? 'Ahead of plan by ' : 'Behind plan by '}
+                {inr(Math.abs((d.nw ?? 0) - d.plan_now))}
+              </div>
+            ) : null}
+          </Card>
+          <Card>
+            <div className="text-[12px] text-slate-500">Retire at</div>
+            <div className="mt-1 font-mono text-xl font-bold">{d.retire_age}</div>
+            <div className="text-[12px] text-slate-500">{d.years_left} years to go</div>
+          </Card>
+          <Card>
+            <div className="text-[12px] text-slate-500">Target corpus</div>
+            <div className="mt-1 font-mono text-xl font-bold">{formatINR(d.p?.retire_corpus ?? 0)}</div>
+          </Card>
+          <Card>
+            <div className="text-[12px] text-slate-500">Invest a month</div>
+            <div className="mt-1 font-mono text-xl font-bold">{inr(d.plan_inv ?? 0)}</div>
+            <div className="text-[12px] text-slate-500">last month {inr(d.inv_tot?.[last - 1] ?? 0)}</div>
+          </Card>
+        </div>
+      )}
 
       <Card>
-        <CardHead title={`This month · ${labels[last] ?? ''}`} sub={d.p?.source} right={<Btn onClick={() => setEdit(edit ? null : {})}>{edit ? 'Close' : 'Edit plan'}</Btn>} />
+        <CardHead
+          title={`This month · ${labels[last] ?? ''}`}
+          sub={d.p?.source}
+          right={<Btn onClick={() => setEdit(edit ? null : {})}>{edit ? 'Close' : 'Edit budgets'}</Btn>}
+        />
         <div className={`mt-4 grid gap-4 ${isMobile ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-3'}`}>
           {(d.budgets ?? []).map((b, i) => {
             const yearly = b.yearly !== null && b.yearly !== undefined;
-            const now = yearly ? b.year : b.actual[last] ?? 0;
+            const now = yearly ? b.year : (b.actual[last] ?? 0);
             const lim = yearly ? b.yearly : b.monthly;
             return (
               <div key={b.name} className="rounded-xl border border-slate-200 p-3.5">
@@ -536,7 +610,13 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
                   {lim === null || lim === undefined ? <span className="text-[12px] text-slate-400">tracking</span> : null}
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold tabular-nums">
-                  {inr(now)} {lim !== null && lim !== undefined && <span className="font-sans text-[12px] font-normal text-slate-500">of {inr(lim)}{yearly ? ' · 12 months' : ''}</span>}
+                  {inr(now)}{' '}
+                  {lim !== null && lim !== undefined && (
+                    <span className="font-sans text-[12px] font-normal text-slate-500">
+                      of {inr(lim)}
+                      {yearly ? ' · 12 months' : ''}
+                    </span>
+                  )}
                 </div>
                 {lim !== null && lim !== undefined && lim > 0 && (
                   <div className="mt-1.5">
@@ -561,11 +641,17 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
         {edit && (
           <div className="mt-4 border-t border-slate-100 pt-4">
             <div className={`grid gap-3 ${isMobile ? 'grid-cols-1' : 'grid-cols-3'}`}>
-              {(d.invest ?? []).filter((g) => g.name !== 'Other').map((g, i) => (
-                <Field key={g.name} label={`Invest: ${g.name} (₹ a month)`}>
-                  <Input inputMode="numeric" defaultValue={String(rs(g.monthly))} onChange={(e) => setEdit((x) => ({ ...(x ?? {}), [`i_${i}`]: e.target.value }))} />
-                </Field>
-              ))}
+              {(d.invest ?? [])
+                .filter((g) => g.name !== 'Other')
+                .map((g, i) => (
+                  <Field key={g.name} label={`Invest: ${g.name} (₹ a month)`}>
+                    <Input
+                      inputMode="numeric"
+                      defaultValue={String(rs(g.monthly))}
+                      onChange={(e) => setEdit((x) => ({ ...(x ?? {}), [`i_${i}`]: e.target.value }))}
+                    />
+                  </Field>
+                ))}
             </div>
             <div className="mt-3">
               <Btn
@@ -577,7 +663,9 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
                     const lim = b.yearly ?? b.monthly;
                     fields.push([`b_${i}`, edit[`b_${i}`] ?? (lim !== null && lim !== undefined ? String(rs(lim)) : '')]);
                   });
-                  (d.invest ?? []).filter((g) => g.name !== 'Other').forEach((g, i) => fields.push([`i_${i}`, edit[`i_${i}`] ?? String(rs(g.monthly))]));
+                  (d.invest ?? [])
+                    .filter((g) => g.name !== 'Other')
+                    .forEach((g, i) => fields.push([`i_${i}`, edit[`i_${i}`] ?? String(rs(g.monthly))]));
                   if (await act('plan', '/plan/edit', fields)) setEdit(null);
                 }}
               >
@@ -590,24 +678,24 @@ const MyPlan: React.FC<Props & { onGo: (t: Tab) => void }> = ({ isMobile, onToas
 
       {(d.invest ?? []).length > 0 && (
         <Card>
-          <CardHead title="Investing vs plan" sub="Money from your banks to each platform" />
+          <CardHead title="Investing per platform" sub="Money from your banks to each platform, against your plan" />
           <div className="mt-4">
             <BarsChart
               labels={labels}
-              series={(d.invest ?? []).filter((g) => g.actual.some(Boolean)).map((g, i) => ({
-                name: g.name,
-                color: ['#4F46E5', '#D97706', '#DB2777', '#0284C7', '#0D9488'][i % 5],
-                values: g.actual.map((v) => rs(Math.max(0, v))),
-              }))}
+              series={(d.invest ?? [])
+                .filter((g) => g.actual.some(Boolean))
+                .map((g, i) => ({
+                  name: g.name,
+                  color: ['#4F46E5', '#D97706', '#DB2777', '#0284C7', '#0D9488'][i % 5],
+                  values: g.actual.map((v) => rs(Math.max(0, v))),
+                }))}
               line={{ name: 'Plan', values: labels.map(() => rs(d.plan_inv ?? 0)) }}
             />
           </div>
         </Card>
       )}
       {d.future && d.future.length > 0 && (
-        <Note tone="indigo">
-          Later: {d.future.map((f) => `${f.name} (${f.year}, ${formatINR(f.amount)})`).join(' · ')}
-        </Note>
+        <Note tone="indigo">Later: {d.future.map((f) => `${f.name} (${f.year}, ${formatINR(f.amount)})`).join(' · ')}</Note>
       )}
     </div>
   );
@@ -627,7 +715,7 @@ export const PlanView: React.FC<Props> = (props) => {
           { id: 'goals', label: 'Goals' },
         ]}
       />
-      {tab === 'plan' && <MyPlan {...props} onGo={setTab} />}
+      {tab === 'plan' && <FinancialPlan {...props} below={<MyPlan {...props} onGo={setTab} compact />} />}
       {tab === 'budgets' && <Budgets {...props} />}
       {tab === 'goals' && <Goals {...props} />}
     </div>

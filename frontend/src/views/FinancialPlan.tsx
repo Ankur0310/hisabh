@@ -1,0 +1,1010 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
+import { getJSON, sendFile, sendJSON } from '../api/client';
+import { useLoad } from '../api/money';
+import {
+  BarsChart,
+  Btn,
+  Card,
+  CardHead,
+  ErrorNote,
+  Field,
+  Input,
+  Meter,
+  monthLabel,
+  Note,
+  Select,
+  Spinner,
+} from '../components/ui';
+import { formatINR, formatINRCompact } from '../utils/format';
+
+// ------------------------------------------------------------------ what the page gets (rupees)
+type ClassKey = 'equity_mf' | 'direct_equity' | 'intl_equity' | 'gold' | 'crypto' | 'debt' | 'cash';
+const CLASS_ORDER: ClassKey[] = ['equity_mf', 'direct_equity', 'intl_equity', 'gold', 'crypto', 'debt', 'cash'];
+
+interface Expense {
+  name: string;
+  monthly: number;
+  inflation: number;
+}
+interface Goal {
+  name: string;
+  year: number;
+  cost: number;
+  inflation: number;
+  every: number;
+  until?: number;
+}
+interface ClassInput {
+  current: number;
+  sip: number;
+  step_up: number;
+  return: number;
+}
+interface Inputs {
+  dob: string;
+  retire_age: number;
+  life_age: number;
+  income: { monthly: number; growth: number; bonus_yearly: number };
+  expenses: Expense[];
+  post: { return: number; inflation: number; margin: number };
+  classes: Record<ClassKey, ClassInput>;
+  goals: Goal[];
+  insurance: { life_cover: number; health_cover: number };
+  loans: number;
+  emergency_months: number;
+  accounts: Record<string, string>;
+  outside: Partial<Record<ClassKey, number>>;
+  source: string;
+}
+interface Row {
+  year: number;
+  age: number;
+  phase: 'start' | 'work' | 'retired';
+  income: number;
+  expenses: number;
+  invest: number;
+  goals: { name: string; amount: number }[];
+  by_class: Partial<Record<ClassKey, number>>;
+  total: number;
+}
+interface Projection {
+  age: number;
+  retire_in: number;
+  retire_year: number;
+  rows: Row[];
+  at_retire: number;
+  fire_number: number;
+  fire_simple: number;
+  gap: number;
+  extra_sip: number;
+  runs_out_age: number | null;
+  fi_age: number | null;
+  short_year: number | null;
+  goals: { name: string; year: number; cost: number; inflated: number; years: number; sip: number; every: number }[];
+  life_cover: { need: number; have: number; gap: number };
+}
+interface Part {
+  key: string;
+  name: string;
+  points: number;
+  max: number;
+  detail: string;
+  tip: string;
+}
+interface PlanPage {
+  empty: boolean;
+  suggested?: Inputs;
+  inputs: Inputs;
+  classes: Record<ClassKey, string>;
+  start: string;
+  today: string;
+  actual: {
+    by_class: Record<ClassKey, number>;
+    accounts: { id: number; name: string; kind: string; class: string | null; value: number }[];
+  };
+  net_worth: number;
+  plan_today: number;
+  plan: Projection;
+  heading: Projection;
+  months: { month: string; income: number; expenses: number; invested: number }[];
+  planned_sip: number;
+  years: {
+    year: number;
+    to: string;
+    income: number;
+    expenses: number;
+    saved: number;
+    rate: number | null;
+    invested: number;
+    net_worth: number;
+    growth: number | null;
+  }[];
+  score: { score: number; band: string; parts: Part[] };
+  score_history: Record<string, number>;
+}
+
+const pct = (x: number | null | undefined, d = 0) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(d)}%`);
+const L = (x: number) => formatINRCompact(Math.round(x));
+
+// ------------------------------------------------------------------ score
+const BAND_TONE: Record<string, string> = {
+  Excellent: 'text-emerald-700',
+  Good: 'text-emerald-700',
+  Fair: 'text-amber-700',
+  'Needs work': 'text-rose-700',
+};
+
+const ScoreGauge: React.FC<{ score: number }> = ({ score }) => {
+  // a half circle from 300 to 900
+  const t = Math.min(1, Math.max(0, (score - 300) / 600));
+  const r = 70;
+  const cx = 90;
+  const cy = 86;
+  const angle = Math.PI * (1 - t);
+  const x = cx + r * Math.cos(angle);
+  const y = cy - r * Math.sin(angle);
+  const color = score >= 750 ? '#059669' : score >= 600 ? '#D97706' : '#E11D48';
+  return (
+    <svg viewBox="0 0 180 100" className="h-28 w-48" role="img" aria-label={`Score ${score} of 900`}>
+      <path
+        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
+        fill="none"
+        stroke="#E2E8F0"
+        strokeWidth={12}
+        strokeLinecap="round"
+      />
+      <path
+        d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${x} ${y}`}
+        fill="none"
+        stroke={color}
+        strokeWidth={12}
+        strokeLinecap="round"
+      />
+      <text x={cx} y={cy - 12} textAnchor="middle" className="fill-slate-900 font-mono text-[30px] font-bold">
+        {score}
+      </text>
+      <text x={cx - r} y={cy + 13} textAnchor="middle" className="fill-slate-400 text-[10px]">
+        300
+      </text>
+      <text x={cx + r} y={cy + 13} textAnchor="middle" className="fill-slate-400 text-[10px]">
+        900
+      </text>
+    </svg>
+  );
+};
+
+const ScoreCard: React.FC<{ d: PlanPage; isMobile: boolean }> = ({ d, isMobile }) => {
+  const hist = Object.entries(d.score_history ?? {}).sort();
+  const prev = hist.length > 1 ? hist[hist.length - 2][1] : null;
+  return (
+    <Card>
+      <CardHead
+        title="Progress score"
+        sub="How well your money follows your plan, from 300 to 900. It moves after every import."
+      />
+      <div className={`mt-3 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-[13rem_1fr]'}`}>
+        <div className="flex flex-col items-center">
+          <ScoreGauge score={d.score.score} />
+          <div className={`text-sm font-semibold ${BAND_TONE[d.score.band] ?? 'text-slate-700'}`}>{d.score.band}</div>
+          {prev !== null && (
+            <div className="mt-0.5 text-[12px] text-slate-500">
+              {d.score.score - prev >= 0 ? '▲' : '▼'} {Math.abs(d.score.score - prev)} since{' '}
+              {monthLabel(hist[hist.length - 2][0])}
+            </div>
+          )}
+          {hist.length > 1 && (
+            <div className="mt-2 flex items-end gap-1" aria-label="Score each month">
+              {hist.slice(-12).map(([m, v]) => (
+                <div
+                  key={m}
+                  title={`${monthLabel(m)}: ${v}`}
+                  className="w-2.5 rounded-sm bg-indigo-200"
+                  style={{ height: `${8 + ((v - 300) / 600) * 32}px` }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+        <ul className="space-y-3">
+          {d.score.parts.map((p) => (
+            <li key={p.key}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-900">{p.name}</span>
+                <span className="font-mono text-[12px] tabular-nums text-slate-500">
+                  {p.points} / {p.max}
+                </span>
+              </div>
+              <div className="mt-1">
+                <Meter
+                  pct={p.points / p.max}
+                  level={p.points / p.max >= 0.75 ? 'ok' : p.points / p.max >= 0.45 ? 'warn' : 'over'}
+                />
+              </div>
+              <p className="mt-1 text-[12px] text-slate-600">{p.detail}</p>
+              <p className="text-[12px] font-medium text-indigo-700">{p.tip}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+};
+
+// ------------------------------------------------------------------ the path: plan vs heading vs you today
+const PathChart: React.FC<{ d: PlanPage }> = ({ d }) => {
+  const [hover, setHover] = useState<number | null>(null);
+  const planRows = d.plan.rows.filter((r) => r.phase !== 'retired' || r.age <= d.inputs.life_age);
+  const headRows = d.heading.rows;
+  const W = 640;
+  const H = 240;
+  const left = 58;
+  const right = 12;
+  const top = 14;
+  const bottom = 26;
+  const ages = [...planRows.map((r) => r.age), ...headRows.map((r) => r.age)];
+  const a0 = Math.min(...ages);
+  const a1 = Math.max(...ages);
+  const max =
+    Math.max(d.plan.fire_number, d.heading.fire_number, ...planRows.map((r) => r.total), ...headRows.map((r) => r.total)) * 1.08;
+  const x = (age: number) => left + ((age - a0) / Math.max(1, a1 - a0)) * (W - left - right);
+  const y = (v: number) => top + ((max - Math.max(0, v)) / max) * (H - top - bottom);
+  const path = (rows: Row[]) => rows.map((r, i) => `${i ? 'L' : 'M'} ${x(r.age).toFixed(1)} ${y(r.total).toFixed(1)}`).join(' ');
+  const nowAge = d.heading.age;
+  const retireX = x(d.inputs.retire_age);
+  const ticks = [0, max / 4, max / 2, (3 * max) / 4];
+  const hr = hover !== null ? headRows[hover] : null;
+  const pr = hr
+    ? planRows.reduce((best, r) => (Math.abs(r.age - hr.age) < Math.abs(best.age - hr.age) ? r : best), planRows[0])
+    : null;
+  return (
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        style={{ height: 'auto', aspectRatio: `${W} / ${H}` }}
+        onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => {
+          const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const age = a0 + ((((e.clientX - box.left) / box.width) * W - left) / (W - left - right)) * (a1 - a0);
+          let best = 0;
+          headRows.forEach((r, i) => {
+            if (Math.abs(r.age - age) < Math.abs(headRows[best].age - age)) best = i;
+          });
+          setHover(best);
+        }}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} stroke="#E2E8F0" strokeDasharray={t ? '3 3' : undefined} />
+            <text x={left - 6} y={y(t) + 3} textAnchor="end" className="fill-slate-400 font-mono text-[11px]">
+              {t ? L(t) : '₹0'}
+            </text>
+          </g>
+        ))}
+        <line x1={retireX} x2={retireX} y1={top} y2={H - bottom} stroke="#94A3B8" strokeDasharray="4 4" />
+        <text x={retireX + 4} y={top + 10} className="fill-slate-500 text-[11px]">
+          retire at {d.inputs.retire_age}
+        </text>
+        <line
+          x1={left}
+          x2={W - right}
+          y1={y(d.heading.fire_number)}
+          y2={y(d.heading.fire_number)}
+          stroke="#059669"
+          strokeDasharray="6 4"
+        />
+        <text x={W - right - 2} y={y(d.heading.fire_number) - 4} textAnchor="end" className="fill-emerald-700 text-[11px]">
+          FIRE number {L(d.heading.fire_number)}
+        </text>
+        <path d={path(planRows)} fill="none" stroke="#94A3B8" strokeWidth={2} />
+        <path d={path(headRows)} fill="none" stroke="#4F46E5" strokeWidth={2} />
+        <circle cx={x(nowAge)} cy={y(d.net_worth)} r={5} fill="#4F46E5" stroke="#fff" strokeWidth={2} />
+        {[...Array(Math.floor((a1 - a0) / 10) + 1)].map((_, i) => {
+          const age = Math.ceil(a0 / 10) * 10 + i * 10;
+          return age <= a1 ? (
+            <text key={age} x={x(age)} y={H - 8} textAnchor="middle" className="fill-slate-400 text-[11px]">
+              age {age}
+            </text>
+          ) : null;
+        })}
+        {hr && <line x1={x(hr.age)} x2={x(hr.age)} y1={top} y2={H - bottom} stroke="#CBD5E1" />}
+      </svg>
+      {hr && (
+        <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] shadow-lg">
+          <div className="font-semibold text-slate-900">
+            {hr.year} · age {Math.floor(hr.age)}
+          </div>
+          <div className="flex justify-between gap-4">
+            <span className="text-slate-600">Where you're heading</span>
+            <span className="font-mono tabular-nums">{formatINR(hr.total)}</span>
+          </div>
+          {pr && (
+            <div className="flex justify-between gap-4">
+              <span className="text-slate-600">The plan</span>
+              <span className="font-mono tabular-nums">{formatINR(pr.total)}</span>
+            </div>
+          )}
+          {hr.goals.length > 0 && (
+            <div className="mt-1 text-slate-500">Pays: {hr.goals.map((g) => `${g.name} ${L(g.amount)}`).join(', ')}</div>
+          )}
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap gap-4 text-[12px] text-slate-600">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-0.5 w-4 bg-indigo-600" /> Where you're heading (from today's money, same SIPs)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-0.5 w-4 bg-slate-400" /> The plan as made
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" /> You today
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------ the editor
+const num = (v: string) => (v.trim() === '' ? 0 : Number(v.replace(/,/g, '')) || 0);
+
+const NumIn: React.FC<{ value: number; onChange: (v: number) => void; percent?: boolean; label?: string }> = ({
+  value,
+  onChange,
+  percent,
+  label,
+}) => {
+  const [text, setText] = useState(percent ? String(+(value * 100).toFixed(2)) : String(Math.round(value)));
+  return (
+    <Input
+      aria-label={label}
+      inputMode="decimal"
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(percent ? num(e.target.value) / 100 : num(e.target.value));
+      }}
+    />
+  );
+};
+
+const Editor: React.FC<{
+  d: PlanPage;
+  isMobile: boolean;
+  onSaved: (x: PlanPage) => void;
+  onClose: () => void;
+  onToast: (m: string) => void;
+}> = ({ d, isMobile, onSaved, onClose, onToast }) => {
+  const [p, setP] = useState<Inputs>(() => JSON.parse(JSON.stringify(d.inputs)));
+  const [restart, setRestart] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const set = (fn: (x: Inputs) => void) =>
+    setP((old) => {
+      const x = JSON.parse(JSON.stringify(old)) as Inputs;
+      fn(x);
+      return x;
+    });
+  const grid = isMobile ? 'grid-cols-1' : 'grid-cols-3';
+  return (
+    <Card>
+      <CardHead
+        title="Edit your plan"
+        sub="Every number the plan uses. Percentages are a year."
+        right={<Btn onClick={onClose}>Close</Btn>}
+      />
+      <div className="mt-4 space-y-6 text-xs">
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">You</h3>
+          <div className={`grid gap-3 ${grid}`}>
+            <Field label="Date of birth">
+              <Input type="date" value={p.dob} onChange={(e) => set((x) => void (x.dob = e.target.value))} />
+            </Field>
+            <Field label="Retire at age">
+              <NumIn value={p.retire_age} onChange={(v) => set((x) => void (x.retire_age = v))} />
+            </Field>
+            <Field label="Plan until age">
+              <NumIn value={p.life_age} onChange={(v) => set((x) => void (x.life_age = v))} />
+            </Field>
+            <Field label="Take-home pay a month (₹)">
+              <NumIn value={p.income.monthly} onChange={(v) => set((x) => void (x.income.monthly = v))} />
+            </Field>
+            <Field label="Pay rise a year (%)">
+              <NumIn percent value={p.income.growth} onChange={(v) => set((x) => void (x.income.growth = v))} />
+            </Field>
+            <Field label="Bonus a year (₹)">
+              <NumIn value={p.income.bonus_yearly} onChange={(v) => set((x) => void (x.income.bonus_yearly = v))} />
+            </Field>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">Monthly expenses</h3>
+          <div className="space-y-2">
+            {p.expenses.map((e, i) => (
+              <div key={i} className="grid grid-cols-[1fr_8rem_6rem_2rem] items-center gap-2">
+                <Input
+                  aria-label="Expense"
+                  value={e.name}
+                  onChange={(v) => set((x) => void (x.expenses[i].name = v.target.value))}
+                />
+                <NumIn label="₹ a month" value={e.monthly} onChange={(v) => set((x) => void (x.expenses[i].monthly = v))} />
+                <NumIn
+                  label="Inflation %"
+                  percent
+                  value={e.inflation}
+                  onChange={(v) => set((x) => void (x.expenses[i].inflation = v))}
+                />
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  className="text-slate-400 hover:text-rose-600"
+                  onClick={() => set((x) => void x.expenses.splice(i, 1))}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+            <p className="text-[12px] text-slate-500">Name · ₹ a month · inflation % a year</p>
+            <Btn onClick={() => set((x) => void x.expenses.push({ name: '', monthly: 0, inflation: 0.06 }))}>
+              <Plus size={12} /> Add expense
+            </Btn>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">Investments</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[34rem] text-left">
+              <thead className="text-[12px] text-slate-500">
+                <tr>
+                  <th className="py-1 font-medium">Kind</th>
+                  <th className="py-1 font-medium">SIP a month (₹)</th>
+                  <th className="py-1 font-medium">SIP rise a year (%)</th>
+                  <th className="py-1 font-medium">Expected return (%)</th>
+                  <th className="py-1 font-medium">Held outside the app (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {CLASS_ORDER.map((k) => (
+                  <tr key={k}>
+                    <td className="py-1 pr-2 font-medium text-slate-800">{d.classes[k]}</td>
+                    <td className="py-1 pr-2">
+                      {k !== 'cash' && (
+                        <NumIn label="SIP" value={p.classes[k].sip} onChange={(v) => set((x) => void (x.classes[k].sip = v))} />
+                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {k !== 'cash' && (
+                        <NumIn
+                          label="Step-up"
+                          percent
+                          value={p.classes[k].step_up}
+                          onChange={(v) => set((x) => void (x.classes[k].step_up = v))}
+                        />
+                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      <NumIn
+                        label="Return"
+                        percent
+                        value={p.classes[k].return}
+                        onChange={(v) => set((x) => void (x.classes[k].return = v))}
+                      />
+                    </td>
+                    <td className="py-1">
+                      <NumIn label="Outside" value={p.outside[k] ?? 0} onChange={(v) => set((x) => void (x.outside[k] = v))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1 text-[12px] text-slate-500">
+            What you hold comes from your accounts. Add here what isn't in the app: EPF, ESOPs, physical gold.
+          </p>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">Goals</h3>
+          <div className="space-y-2">
+            {p.goals.map((g, i) => (
+              <div
+                key={i}
+                className={`grid items-center gap-2 ${isMobile ? 'grid-cols-2' : 'grid-cols-[1fr_6rem_8rem_6rem_6rem_2rem]'}`}
+              >
+                <Input aria-label="Goal" value={g.name} onChange={(v) => set((x) => void (x.goals[i].name = v.target.value))} />
+                <NumIn label="Year" value={g.year} onChange={(v) => set((x) => void (x.goals[i].year = v))} />
+                <NumIn label="Cost today ₹" value={g.cost} onChange={(v) => set((x) => void (x.goals[i].cost = v))} />
+                <NumIn
+                  label="Inflation %"
+                  percent
+                  value={g.inflation}
+                  onChange={(v) => set((x) => void (x.goals[i].inflation = v))}
+                />
+                <Select
+                  aria-label="How often"
+                  value={String(g.every || 0)}
+                  onChange={(v) => set((x) => void (x.goals[i].every = Number(v.target.value)))}
+                >
+                  <option value="0">Once</option>
+                  <option value="1">Every year</option>
+                  <option value="2">Every 2 years</option>
+                  <option value="3">Every 3 years</option>
+                  <option value="5">Every 5 years</option>
+                </Select>
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  className="text-slate-400 hover:text-rose-600"
+                  onClick={() => set((x) => void x.goals.splice(i, 1))}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+            <p className="text-[12px] text-slate-500">Name · year · cost in today's rupees · inflation % · how often</p>
+            <Btn
+              onClick={() =>
+                set(
+                  (x) => void x.goals.push({ name: '', year: new Date().getFullYear() + 5, cost: 0, inflation: 0.06, every: 0 }),
+                )
+              }
+            >
+              <Plus size={12} /> Add goal
+            </Btn>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">After you retire, safety and insurance</h3>
+          <div className={`grid gap-3 ${grid}`}>
+            <Field label="Return after retiring (%)">
+              <NumIn percent value={p.post.return} onChange={(v) => set((x) => void (x.post.return = v))} />
+            </Field>
+            <Field label="Inflation after retiring (%)">
+              <NumIn percent value={p.post.inflation} onChange={(v) => set((x) => void (x.post.inflation = v))} />
+            </Field>
+            <Field label="Extra on top of expenses (%)" hint="For the unexpected, as advisers add.">
+              <NumIn percent value={p.post.margin} onChange={(v) => set((x) => void (x.post.margin = v))} />
+            </Field>
+            <Field label="Life cover (₹)">
+              <NumIn value={p.insurance.life_cover} onChange={(v) => set((x) => void (x.insurance.life_cover = v))} />
+            </Field>
+            <Field label="Health cover (₹)">
+              <NumIn value={p.insurance.health_cover} onChange={(v) => set((x) => void (x.insurance.health_cover = v))} />
+            </Field>
+            <Field label="Emergency fund (months of expenses)">
+              <NumIn value={p.emergency_months} onChange={(v) => set((x) => void (x.emergency_months = v))} />
+            </Field>
+          </div>
+        </section>
+
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">Which kind each account counts as</h3>
+          <div className={`grid gap-2 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {d.actual.accounts.map((a) => (
+              <label key={a.id} className="flex items-center justify-between gap-2">
+                <span className="truncate text-slate-700">
+                  {a.name} <span className="text-slate-400">{L(a.value)}</span>
+                </span>
+                <Select
+                  className="max-w-[12rem]"
+                  value={p.accounts[String(a.id)] ?? ''}
+                  onChange={(e) =>
+                    set((x) => {
+                      if (e.target.value) x.accounts[String(a.id)] = e.target.value;
+                      else delete x.accounts[String(a.id)];
+                    })
+                  }
+                >
+                  <option value="">Guess ({a.class ? d.classes[a.class as ClassKey] : 'not counted'})</option>
+                  {CLASS_ORDER.map((k) => (
+                    <option key={k} value={k}>
+                      {d.classes[k]}
+                    </option>
+                  ))}
+                  <option value="none">Don't count</option>
+                </Select>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-0.5" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
+          <span>
+            Measure from today: what you hold now becomes the plan's starting point. Leave it off to keep measuring from{' '}
+            {new Date(d.start).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}.
+          </span>
+        </label>
+        {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-rose-700">{problem}</p>}
+        <div className="flex gap-2">
+          <Btn
+            primary
+            busy={busy}
+            onClick={async () => {
+              setProblem('');
+              setBusy(true);
+              try {
+                onSaved(await sendJSON<PlanPage>('POST', '/fplan', { plan: p, restart }));
+                onToast('Plan saved.');
+                onClose();
+              } catch (e) {
+                setProblem(e instanceof Error ? e.message : 'That did not work.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Save plan
+          </Btn>
+          <Btn onClick={onClose}>Cancel</Btn>
+        </div>
+      </div>
+    </Card>
+  );
+};
+
+// ------------------------------------------------------------------ the page
+const ImportButton: React.FC<{
+  onDone: (d: PlanPage) => void;
+  onToast: (m: string) => void;
+  primary?: boolean;
+  label?: string;
+}> = ({ onDone, onToast, primary, label = "Import adviser's Excel" }) => {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <input
+        ref={ref}
+        type="file"
+        accept=".xlsx,.xlsm"
+        className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          setBusy(true);
+          try {
+            onDone(await sendFile<PlanPage>('/fplan/import', f));
+            onToast('Plan read from the Excel. Check the numbers under Edit plan.');
+          } catch (x) {
+            onToast(x instanceof Error ? x.message : 'Could not read that file.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <Btn primary={primary} busy={busy} onClick={() => ref.current?.click()}>
+        <FileSpreadsheet size={13} /> {label}
+      </Btn>
+    </>
+  );
+};
+
+export const FinancialPlan: React.FC<{ isMobile: boolean; onToast: (m: string) => void; below?: React.ReactNode }> = ({
+  isMobile,
+  onToast,
+  below,
+}) => {
+  const [fresh, setFresh] = useState<PlanPage | null>(null);
+  const { data: loaded, error } = useLoad<PlanPage>(() => getJSON('/fplan'), []);
+  const d = fresh ?? loaded;
+  const [editing, setEditing] = useState(false);
+  const [showYears, setShowYears] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const invest = useMemo(() => d?.months ?? [], [d]);
+  if (error) return <ErrorNote text={error} />;
+  if (!d) return <Spinner />;
+
+  if (d.empty) {
+    return (
+      <div className="space-y-6">
+        <Card>
+          <CardHead
+            title="Your financial plan"
+            sub="Retirement (FIRE), goals, investments and insurance, year by year, with a progress score that moves with every import."
+          />
+          <div className="mt-4 space-y-3 text-xs text-slate-700">
+            <p>
+              Start from your adviser's planning Excel, or from what the app already knows about your money. You can change every
+              number after.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <ImportButton primary onDone={setFresh} onToast={onToast} />
+              <Btn
+                busy={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    setFresh(await sendJSON<PlanPage>('POST', '/fplan/from-app'));
+                    setEditing(true);
+                  } catch (x) {
+                    onToast(x instanceof Error ? x.message : 'That did not work.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Start from my numbers
+              </Btn>
+            </div>
+            <Note>The Excel is read on this laptop and not kept; only the plan's numbers are saved.</Note>
+          </div>
+        </Card>
+        {below}
+      </div>
+    );
+  }
+
+  const ahead = d.net_worth - d.plan_today;
+  const h = d.heading;
+  const onTrack = h.at_retire >= h.fire_number;
+  const lastMonths = invest.slice(-6);
+  const retireRow = h.rows.find((r) => r.phase === 'work' && Math.round(r.age) >= d.inputs.retire_age) ?? h.rows[h.retire_in];
+  const stats = isMobile ? 'grid-cols-2' : 'grid-cols-4';
+
+  return (
+    <div className="space-y-6">
+      {editing && <Editor d={d} isMobile={isMobile} onSaved={setFresh} onClose={() => setEditing(false)} onToast={onToast} />}
+
+      <div className={`grid gap-3 ${stats}`}>
+        <Card className="col-span-2 sm:col-span-1">
+          <div className="text-[12px] text-slate-500">Net worth today</div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums">{L(d.net_worth)}</div>
+          <div className={`mt-1 text-[12px] ${ahead >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+            {ahead >= 0 ? 'Ahead of plan by ' : 'Behind plan by '}
+            {L(Math.abs(ahead))} ({pct(d.plan_today ? d.net_worth / d.plan_today : 1)} of {L(d.plan_today)})
+          </div>
+        </Card>
+        <Card>
+          <div className="text-[12px] text-slate-500">FIRE number at {d.inputs.retire_age}</div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums">{L(h.fire_number)}</div>
+          <div className="text-[12px] text-slate-500">
+            {h.retire_in} years to go · 25× today's spend {L(h.fire_simple)}
+          </div>
+        </Card>
+        <Card>
+          <div className="text-[12px] text-slate-500">You're heading for</div>
+          <div className={`mt-1 font-mono text-xl font-bold tabular-nums ${onTrack ? 'text-emerald-700' : 'text-rose-600'}`}>
+            {L(h.at_retire)}
+          </div>
+          <div className="text-[12px] text-slate-500">
+            {onTrack
+              ? `${pct(h.at_retire / h.fire_number)} of the FIRE number`
+              : `Short by ${L(h.gap)}: +${L(h.extra_sip)} SIP a month`}
+          </div>
+        </Card>
+        <Card>
+          <div className="text-[12px] text-slate-500">Free to stop working at</div>
+          <div className="mt-1 font-mono text-xl font-bold">
+            {h.fi_age ? `age ${Math.floor(h.fi_age)}` : 'not before ' + d.inputs.retire_age}
+          </div>
+          <div className="text-[12px] text-slate-500">
+            {h.runs_out_age ? `Money runs out at ${h.runs_out_age}` : `Money lasts to ${d.inputs.life_age}`}
+          </div>
+        </Card>
+      </div>
+
+      <ScoreCard d={d} isMobile={isMobile} />
+
+      <Card>
+        <CardHead
+          title="Plan vs where you're heading"
+          sub={`Plan made ${new Date(d.start).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}${d.inputs.source ? ` · ${d.inputs.source}` : ''}`}
+          right={
+            <>
+              <ImportButton onDone={setFresh} onToast={onToast} label="Import Excel" />
+              <Btn primary onClick={() => setEditing(true)}>
+                Edit plan
+              </Btn>
+            </>
+          }
+        />
+        <div className="mt-4">
+          <PathChart d={d} />
+        </div>
+        {h.short_year && (
+          <div className="mt-3">
+            <Note tone="amber">
+              In {h.short_year} the plan spends and invests more than comes in: the bank balance goes below zero. Lower a SIP or
+              an expense, or add the bonus.
+            </Note>
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead title="Investing vs plan" sub={`The plan's SIPs today: ${formatINR(Math.round(d.planned_sip))} a month`} />
+        <div className="mt-4">
+          <BarsChart
+            labels={lastMonths.map((m) => monthLabel(m.month))}
+            series={[
+              { name: 'Invested from your banks', color: '#4F46E5', values: lastMonths.map((m) => Math.max(0, m.invested)) },
+            ]}
+            line={{ name: 'Plan', values: lastMonths.map(() => Math.round(d.planned_sip)) }}
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardHead title="Your investments" sub={`Today vs the plan, and what each grows to by ${d.inputs.retire_age}`} />
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-left text-xs">
+            <thead className="text-[12px] text-slate-500">
+              <tr>
+                <th className="py-1.5 font-medium">Kind</th>
+                <th className="py-1.5 text-right font-medium">You have</th>
+                <th className="py-1.5 text-right font-medium">SIP a month</th>
+                <th className="py-1.5 text-right font-medium">Return</th>
+                <th className="py-1.5 text-right font-medium">At {d.inputs.retire_age}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {CLASS_ORDER.map((k) => (
+                <tr key={k}>
+                  <td className="py-1.5 font-medium text-slate-800">{d.classes[k]}</td>
+                  <td className="py-1.5 text-right font-mono tabular-nums">{L(d.actual.by_class[k] ?? 0)}</td>
+                  <td className="py-1.5 text-right font-mono tabular-nums">
+                    {k === 'cash' ? '—' : formatINR(d.inputs.classes[k].sip)}
+                  </td>
+                  <td className="py-1.5 text-right font-mono tabular-nums">{pct(d.inputs.classes[k].return, 1)}</td>
+                  <td className="py-1.5 text-right font-mono tabular-nums">{L(retireRow?.by_class[k] ?? 0)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className={`grid gap-6 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
+        <Card>
+          <CardHead title="Goals" sub="Cost in that year's rupees, and the SIP that would fund each on its own" />
+          {h.goals.length ? (
+            <ul className="mt-3 divide-y divide-slate-100 text-xs">
+              {h.goals.map((g) => (
+                <li key={`${g.name}-${g.year}`} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-slate-800">{g.name}</div>
+                    <div className="text-[12px] text-slate-500">
+                      {g.year}
+                      {g.every ? `, every ${g.every === 1 ? 'year' : `${g.every} years`}` : ''} · {L(g.cost)} today
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono font-semibold tabular-nums">{L(g.inflated)}</div>
+                    <div className="text-[12px] text-slate-500">{g.sip ? `${formatINR(g.sip)}/month` : 'this year'}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-xs text-slate-500">No goals yet. Add them under Edit plan.</p>
+          )}
+        </Card>
+        <Card>
+          <CardHead title="Insurance" sub="Life cover your family would need if your income stopped (human life value)" />
+          <div className="mt-3 space-y-2 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Life cover needed</span>
+              <span className="font-mono font-semibold tabular-nums">{L(h.life_cover.need)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Life cover you have</span>
+              <span className="font-mono tabular-nums">{L(h.life_cover.have)}</span>
+            </div>
+            <Meter pct={h.life_cover.need ? h.life_cover.have / h.life_cover.need : 1} level={h.life_cover.gap ? 'warn' : 'ok'} />
+            <div className="flex justify-between pt-2">
+              <span className="text-slate-600">Health cover</span>
+              <span className="font-mono tabular-nums">{L(d.inputs.insurance.health_cover)}</span>
+            </div>
+            {h.life_cover.gap > 0 && (
+              <p className="text-[12px] text-amber-700">A term plan of about {L(h.life_cover.gap)} more would close the gap.</p>
+            )}
+          </div>
+        </Card>
+      </div>
+
+      {d.years.length > 0 && (
+        <Card>
+          <CardHead
+            title="Year on year"
+            sub="From your statements: what came in, went out, was saved and invested, and net worth at year end"
+          />
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-left text-xs">
+              <thead className="text-[12px] text-slate-500">
+                <tr>
+                  <th className="py-1.5 font-medium">Year</th>
+                  <th className="py-1.5 text-right font-medium">Income</th>
+                  <th className="py-1.5 text-right font-medium">Spent</th>
+                  <th className="py-1.5 text-right font-medium">Saved</th>
+                  <th className="py-1.5 text-right font-medium">Invested</th>
+                  <th className="py-1.5 text-right font-medium">Net worth</th>
+                  <th className="py-1.5 text-right font-medium">Growth</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {d.years.map((y) => (
+                  <tr key={y.year}>
+                    <td className="py-1.5 font-medium text-slate-800">
+                      {y.year}
+                      {y.to.slice(5) !== '12-31' ? ' (so far)' : ''}
+                    </td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{L(y.income)}</td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{L(y.expenses)}</td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">
+                      {L(y.saved)} <span className="text-slate-400">{pct(y.rate)}</span>
+                    </td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{L(y.invested)}</td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{L(y.net_worth)}</td>
+                    <td
+                      className={`py-1.5 text-right font-mono tabular-nums ${(y.growth ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}
+                    >
+                      {pct(y.growth)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <button
+          type="button"
+          className="flex w-full items-center justify-between text-left"
+          onClick={() => setShowYears((v) => !v)}
+        >
+          <span>
+            <span className="font-display text-base font-semibold text-slate-900">The plan, year by year</span>
+            <span className="mt-0.5 block text-xs text-slate-500">
+              Income, expenses, investing, goals paid, and the corpus, to age {d.inputs.life_age}
+            </span>
+          </span>
+          {showYears ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+        {showYears && (
+          <div className="mt-3 max-h-[28rem] overflow-auto">
+            <table className="w-full min-w-[40rem] text-left text-xs">
+              <thead className="sticky top-0 bg-white text-[12px] text-slate-500">
+                <tr>
+                  <th className="py-1.5 font-medium">Year</th>
+                  <th className="py-1.5 font-medium">Age</th>
+                  <th className="py-1.5 text-right font-medium">Income</th>
+                  <th className="py-1.5 text-right font-medium">Expenses</th>
+                  <th className="py-1.5 text-right font-medium">Invested</th>
+                  <th className="py-1.5 font-medium">Goals paid</th>
+                  <th className="py-1.5 text-right font-medium">Corpus</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {h.rows.slice(1).map((r) => (
+                  <tr key={r.year} className={r.phase === 'retired' ? 'bg-slate-50/60' : ''}>
+                    <td className="py-1 font-mono">{r.year}</td>
+                    <td className="py-1 font-mono">{Math.floor(r.age)}</td>
+                    <td className="py-1 text-right font-mono tabular-nums">{r.income ? L(r.income) : '—'}</td>
+                    <td className="py-1 text-right font-mono tabular-nums">{L(r.expenses)}</td>
+                    <td className="py-1 text-right font-mono tabular-nums">{r.invest ? L(r.invest) : '—'}</td>
+                    <td className="py-1 text-[12px] text-slate-600">
+                      {r.goals.map((g) => `${g.name} ${L(g.amount)}`).join(', ')}
+                    </td>
+                    <td className={`py-1 text-right font-mono tabular-nums ${r.total < 0 ? 'text-rose-600' : ''}`}>
+                      {L(r.total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {below}
+    </div>
+  );
+};

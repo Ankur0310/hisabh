@@ -18,5 +18,22 @@ def run() -> dict:
         inv_svc.sync_us_value(s)
         tr_svc.sync_card_payments(s)
         failed_n = failed.auto_mark(s)
+    _score()
     started = engine.pending_groups() > 0 and engine.start_background()
     return {"linked": linked, "failed": failed_n, "tagging": bool(started)}
+
+
+def _score() -> None:
+    """The plan's progress score moves with every import: keep this month's."""
+    from datetime import date
+
+    from pfos.db.session import session_scope
+    from pfos.services import fplan_track
+
+    try:
+        with session_scope() as s:
+            out = fplan_track.build(s)
+        if not out.get("empty"):
+            fplan_track.remember_score(out["score"]["score"], date.today())
+    except Exception:  # noqa: BLE001 — the import is done; the score is worked out again when the plan opens
+        pass

@@ -53,3 +53,17 @@ export async function sendJSON<T>(method: 'POST' | 'PUT' | 'DELETE', path: strin
   if (!res.ok) throw new Error((out as { detail?: string }).detail ?? `${res.status}`);
   return out as T;
 }
+
+/** Upload one file (multipart) to an /api/v1 action; JSON back. */
+export async function sendFile<T>(path: string, file: File, field = 'file'): Promise<T> {
+  const body = new FormData();
+  body.append(field, file);
+  const res = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', body });
+  if (res.status === 401) {
+    window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    throw new Locked('locked');
+  }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((out as { detail?: string }).detail ?? `${res.status}`);
+  return out as T;
+}
