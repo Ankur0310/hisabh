@@ -48,14 +48,14 @@ class FakeMailbox:
         pass
 
 
-def mail(sender: str, subject: str, files: list[tuple[str, bytes]], msg_id: str) -> bytes:
+def mail(sender: str, subject: str, files: list[tuple[str, bytes]], msg_id: str, body: str = "") -> bytes:
     m = EmailMessage()
     m["From"] = sender
     m["To"] = ADDRESS
     m["Subject"] = subject
     m["Date"] = "Mon, 02 Nov 2026 09:00:00 +0530"
     m["Message-ID"] = f"<{msg_id}@mail.example>"
-    m.set_content("Please find your statement attached.")
+    m.set_content(body or "Please find your statement attached.")
     for name, data in files:
         m.add_attachment(data, maintype="application", subtype="pdf", filename=name)
     return m.as_bytes()
@@ -326,3 +326,91 @@ def test_locked_trading_and_exchange_emails_are_not_listed(riya, monkeypatch):
     downloads = box.fetched
     auto.check()
     assert box.fetched == downloads  # handled: not downloaded again
+
+
+# ------------------------------------------------------------------ locked statements
+AXIS_BODY = (
+    "Dear Customer, your Flipkart Axis Bank Credit Card statement is attached. The attachment is password "
+    "protected. To open it, enter the first four letters of your name in capitals followed by your date of birth "
+    "in DDMM format. For help call us."
+)
+
+
+def locked_axis(month: int, password: str) -> bytes:
+    return text_pdf([make_statements.card_statement("Axis Flipkart card", 2026, month)], password=password, font_size=7)
+
+
+def test_your_details_open_locked_statements_and_are_remembered(riya, monkeypatch):
+    client, stm, ids = riya
+    box = FakeMailbox([mail("Axis Bank <cards@axisbank.example>", "Flipkart card statement",
+                            [("Oct.pdf", locked_axis(10, "RIYA0101"))], "g1", AXIS_BODY)])  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    before = rows(ids["Axis credit card"])
+    assert auto.check().waiting == 1
+    line = auto.state()["log"][0]
+    assert line["status"] == "password" and "first four letters of your name" in line["hint"]
+
+    r = client.post("/api/v1/mail/details", json={"name": "Riya Kapoor", "dob": "1994-01-01"}).json()
+    assert (r["opened"], r["imported"]) == (1, 1)
+    assert rows(ids["Axis credit card"]) > before
+    assert r["details"]["saved"] and r["details"]["dob"] is True and "1994" not in str(r["details"])
+    with session_scope() as s:  # the pattern that worked is saved as a statement password
+        assert [vault.decrypt(p.ciphertext) for p in s.scalars(select(SavedPassword))] == ["RIYA0101"]
+
+    box.messages.append(mail("Axis Bank <cards@axisbank.example>", "Flipkart card statement",
+                             [("Nov.pdf", locked_axis(11, "RIYA0101"))], "g2", AXIS_BODY))  # fmt: skip
+    assert auto.check().imported == 1  # next month: opens by itself
+
+
+def test_typing_the_password_once_opens_the_others_too(riya, monkeypatch):
+    client, stm, ids = riya
+    box = FakeMailbox(
+        [
+            mail("Axis Bank <cards@axisbank.example>", "Flipkart card statement October",
+                 [("Oct.pdf", locked_axis(10, "ax!s-7731"))], "h1", AXIS_BODY),
+            mail("Axis Bank <cards@axisbank.example>", "Flipkart card statement November",
+                 [("Nov.pdf", locked_axis(11, "ax!s-7731"))], "h2", AXIS_BODY),
+        ]
+    )  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    assert auto.check().waiting == 2
+    token = next(e["locked"] for e in auto.state()["log"] if e["file"] == "Oct.pdf")
+    bad = client.post("/api/v1/mail/unlock", json={"token": token, "password": "wrong"})
+    assert bad.status_code == 400 and "doesn't open" in bad.json()["detail"]
+    r = client.post("/api/v1/mail/unlock", json={"token": token, "password": "ax!s-7731"}).json()
+    assert (r["opened"], r["imported"]) == (2, 2)
+    assert {e["status"] for e in r["log"]} == {"imported"}
+    downloads = box.fetched
+    auto.check()
+    assert box.fetched == downloads  # both emails are done with
+
+
+def test_import_screen_uses_your_details_too(riya):
+    client, stm, ids = riya
+    from pfos.services import pw_guess
+
+    with session_scope() as s:
+        pw_guess.save(s, pw_guess.clean(name="Riya Kapoor", dob="1994-01-01"))
+        b = svc.open_batch(s, "monthly")
+        f = svc.add_file(s, b, s.get(Account, ids["Axis credit card"]), "Oct.pdf", locked_axis(10, "riya01011994"))
+        assert f.status == "stored"
+
+
+def test_details_are_checked_and_survive_a_pin_change(riya):
+    client, *_ = riya
+    from pfos.services import pw_guess
+
+    for bad, why in ((dict(pan="ABC123"), "PAN"), (dict(mobile="12345"), "mobile"), (dict(dob="2999-01-01"), "birth")):
+        r = client.post("/api/v1/mail/details", json=bad)
+        assert r.status_code == 400 and why in r.json()["detail"]
+    client.post("/api/v1/mail/details", json={"pan": "abcde 1234f", "mobile": "+91 98765 43210"})
+    client.post("/settings/pin", data={"current": "4321", "pin": "9876", "confirm": "9876"})
+    vault.lock()
+    vault.unlock("9876")
+    with session_scope() as s:
+        d = pw_guess.load(s)
+        assert (d["pan"], d["mobile"]) == ("ABCDE1234F", "9876543210")
+        assert pw_guess.summary(s)["pan"] == "•••••1234F"
+    assert "ABCDE1234F" in pw_guess.candidates(d, [])

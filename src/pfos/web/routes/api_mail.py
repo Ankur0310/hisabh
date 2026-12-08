@@ -57,3 +57,54 @@ def mail_undo(batch_id: int):
 def mail_disconnect():
     auto.disconnect()
     return auto.state()
+
+
+class Unlock(BaseModel):
+    token: str
+    password: str
+
+
+@router.post("/unlock")
+def mail_unlock(body: Unlock):
+    """The password for one waiting locked file: saved, then every waiting file is tried again."""
+    _laptop()
+    if not body.password.strip():
+        raise HTTPException(400, "Enter the password.")
+    try:
+        r = auto.retry_locked(body.password.strip(), body.token)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return {**auto.state(), **r}
+
+
+class Details(BaseModel):
+    name: str = ""
+    dob: str = ""
+    pan: str = ""
+    mobile: str = ""
+
+
+@router.post("/details")
+def mail_details(body: Details):
+    """Your details for locked statements (encrypted with your PIN); waiting files are tried at once."""
+    from pfos.db.session import session_scope
+    from pfos.services import pw_guess
+
+    try:
+        clean = pw_guess.clean(body.name, body.dob, body.pan, body.mobile)
+        with session_scope() as s:
+            pw_guess.save(s, clean)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    r = auto.retry_locked() if config.DEVICE != "phone" else {"opened": 0, "imported": 0}
+    return {**auto.state(), **r}
+
+
+@router.post("/details/forget")
+def mail_details_forget():
+    from pfos.db.session import session_scope
+    from pfos.services import pw_guess
+
+    with session_scope() as s:
+        pw_guess.forget(s)
+    return auto.state()

@@ -103,8 +103,11 @@ class SecretRef:
 
 
 def secret_rows(s) -> list[SecretRef]:
-    row = s.get(Setting, SECRET)
-    return [SecretRef(row)] if row and row.value else []
+    """Everything this feature keeps encrypted with the PIN: the app password and your details for locked files."""
+    from pfos.services.pw_guess import DETAILS
+
+    rows = [s.get(Setting, SECRET), s.get(Setting, DETAILS)]
+    return [SecretRef(r) for r in rows if r and r.value]
 
 
 # ------------------------------------------------------------------ connect
@@ -244,7 +247,10 @@ def _open(s, name: str, data: bytes) -> F.OpenedFile | None:
             return F.open_file(name, data, pw)
         except (F.WrongPassword, F.PasswordRequired):
             continue
-    return None
+    from pfos.services import pw_guess
+
+    got = pw_guess.open_with_details(s, name, data, None)
+    return got[0] if got else None
 
 
 def _drop(s, b: ImportBatch) -> None:
@@ -545,9 +551,110 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
                     "note": out.note,
                     "batch": out.batch,
                     "period": out.period,
+                    **(_keep_locked(msg, data) if out.status == "password" else {}),
                 }
             )
     return entries, done
+
+
+# ------------------------------------------------------------------ locked files: what the email says, unlock once
+def _locked_dir() -> Path:
+    d = svc.statements_dir() / "_mail_locked"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _keep_locked(msg, data: bytes) -> dict:
+    """Keep a locked file here (so it opens without downloading it again) and what the email says about its
+    password, e.g. “The password is your PAN in capitals”."""
+    token = hashlib.sha256(data).hexdigest()[:20]
+    (_locked_dir() / token).write_bytes(data)
+    return {"locked": token, "hint": password_hint(msg), "key": _key(msg, "")}
+
+
+def password_hint(msg) -> str:
+    """The sentences of the email that explain the password (banks always say what it's made of)."""
+    try:
+        body = msg.get_body(preferencelist=("plain", "html"))
+        text = body.get_content() if body else ""
+    except Exception:  # noqa: BLE001 — an odd email: no hint
+        return ""
+    if "<" in text and ">" in text:
+        import html
+
+        text = html.unescape(re.sub(r"(?is)<(script|style).*?</\1>|<[^>]+>", " ", text))
+    text = re.sub(r"\s+", " ", text)
+    said = [x.strip() for x in re.split(r"(?<=[.!?])\s+", text) if re.search(r"password|protected|to open", x, re.I)]
+    return " ".join(said[:3])[:400]
+
+
+def _retry_locked(s, e: dict, password: str | None = None) -> bool:
+    """Try a kept locked file again (with `password`, or with your saved passwords and details). Updates the list
+    line `e` in place; True if it's no longer waiting for a password."""
+    path = _locked_dir() / str(e.get("locked") or "")
+    if not e.get("locked") or not path.exists():
+        return False
+    data = path.read_bytes()
+    if password is not None:
+        try:
+            F.open_file(e["file"], data, password)
+        except (F.WrongPassword, F.PasswordRequired):
+            raise ValueError("That password doesn't open this file.") from None
+        acct = s.scalar(select(Account).where(Account.name == e.get("account"))) if e.get("account") else None
+        known = [pw for _, pw in svc._saved_passwords(s, None)]
+        if password not in known:
+            from pfos.db.models import SavedPassword
+
+            s.add(SavedPassword(account_id=acct.id if acct else None, ciphertext=vault.encrypt(password)))
+            s.flush()
+    out = take_attachment(s, e["file"], data, f"{e.get('from', '')} {e.get('subject', '')} {e['file']}")
+    if out.status == "password":
+        return False
+    e.update(
+        status=out.status if out.status != "skip" else "problem",
+        account=out.account or e.get("account", ""),
+        added=out.added,
+        note=out.note if out.status != "skip" else "Opened, but it isn't a statement hisabh can read.",
+        batch=out.batch,
+        period=out.period,
+        checked=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        locked="",
+        hint="",
+    )
+    path.unlink(missing_ok=True)
+    return True
+
+
+def retry_locked(password: str | None = None, token: str | None = None) -> dict:
+    """Open waiting locked files: one with the password you typed (`token`), then every other one with your saved
+    passwords and details (one bank's password often opens its other emails too). Returns counts."""
+    opened = imported = 0
+    with session_scope() as s:
+        entries = _json(s, LOG, [])
+        seen = set(_json(s, SEEN, []))
+        waiting = [e for e in entries if e.get("status") == "password" and e.get("locked")]
+        if token:
+            first = next((e for e in waiting if e["locked"] == token), None)
+            if first is None:
+                raise ValueError("That file isn't waiting any more. Press Check now.")
+            waiting.remove(first)
+            waiting.insert(0, first)
+        for i, e in enumerate(waiting):
+            if _retry_locked(s, e, password if (token and i == 0) else None):
+                opened += 1
+                imported += e["status"] == "imported"
+                if e.get("key"):
+                    seen.add(e["key"])
+        _put(s, LOG, json.dumps(entries))
+        _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
+    if imported:
+        from pfos.services import import_followup
+
+        try:
+            import_followup.run()
+        except Exception:  # noqa: BLE001
+            log.exception("Gmail: follow-up after import failed")
+    return {"opened": opened, "imported": imported}
 
 
 def _record(entries: list, seen: set, handled: set | None = None) -> None:
@@ -609,7 +716,14 @@ def state() -> dict:
             "everyHours": EVERY_HOURS,
             "days": DAYS,
             "log": entries,
+            "details": _details_summary(s),
         }
+
+
+def _details_summary(s) -> dict:
+    from pfos.services import pw_guess
+
+    return pw_guess.summary(s)
 
 
 def undo(batch_id: int) -> int:

@@ -16,6 +16,16 @@ interface Entry {
   batch: number | null;
   period: string;
   undone?: boolean;
+  locked?: string; // a kept locked file, opened with a password typed here
+  hint?: string; // what the email says the password is made of
+}
+
+interface Details {
+  saved: boolean;
+  name: string;
+  dob: boolean;
+  pan: string; // masked
+  mobile: string; // masked
 }
 
 interface MailState {
@@ -31,7 +41,15 @@ interface MailState {
   everyHours: number;
   days: number;
   log: Entry[];
+  details: Details;
 }
+
+type Opened = MailState & { opened: number; imported: number };
+
+const openedSummary = (r: Opened) =>
+  r.opened
+    ? `Opened ${r.opened} locked file${r.opened === 1 ? '' : 's'}${r.imported ? `, imported ${r.imported}` : ''}.`
+    : 'Saved. None of the waiting files opened with these yet.';
 
 const APP_PASSWORDS = 'https://myaccount.google.com/apppasswords';
 const TWO_STEP = 'https://myaccount.google.com/signinoptions/twosv';
@@ -49,7 +67,40 @@ const STATUS: Record<Entry['status'], { label: string; tone: string }> = {
   problem: { label: "Couldn't read it", tone: 'text-rose-700' },
 };
 
-const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void }> = ({ e, busy, onUndo }) => {
+const Unlock: React.FC<{ e: Entry; onUnlock: (password: string) => Promise<boolean> }> = ({ e, onUnlock }) => {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-2 space-y-2">
+      {e.hint && (
+        <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[12px] text-slate-600">
+          <span className="font-semibold">The email says:</span> {e.hint}
+        </p>
+      )}
+      <div className="flex max-w-sm gap-2">
+        <Input type="password" autoComplete="off" placeholder="Password for this file" value={pw} onChange={(x) => setPw(x.target.value)} />
+        <Btn
+          busy={busy}
+          disabled={!pw.trim()}
+          onClick={async () => {
+            setBusy(true);
+            if (await onUnlock(pw)) setPw('');
+            setBusy(false);
+          }}
+        >
+          Open
+        </Btn>
+      </div>
+    </div>
+  );
+};
+
+const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void; onUnlock: (password: string) => Promise<boolean> }> = ({
+  e,
+  busy,
+  onUndo,
+  onUnlock,
+}) => {
   const s = STATUS[e.status] ?? STATUS.problem;
   return (
     <li className="flex items-start justify-between gap-3 py-2.5">
@@ -65,7 +116,8 @@ const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void }> = ({ e, bus
             : `${s.label}${e.account ? ` · ${e.account}` : ''}`}
           {e.undone && ' · undone'}
         </p>
-        {e.note && !e.undone && <p className="mt-0.5 text-[12px] text-slate-500">{e.note}</p>}
+        {e.note && !e.undone && e.status !== 'password' && <p className="mt-0.5 text-[12px] text-slate-500">{e.note}</p>}
+        {e.status === 'password' && e.locked && <Unlock e={e} onUnlock={onUnlock} />}
       </div>
       {e.status === 'imported' && e.batch && !e.undone && (
         <Btn busy={busy} onClick={onUndo}>
@@ -73,6 +125,96 @@ const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void }> = ({ e, bus
         </Btn>
       )}
     </li>
+  );
+};
+
+const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) => void; onSaved: (s: MailState) => void }> = ({
+  d,
+  open,
+  onToast,
+  onSaved,
+}) => {
+  const [editing, setEditing] = useState(open && !d.saved);
+  const [f, setF] = useState({ name: d.name, dob: '', pan: '', mobile: '' });
+  const [busy, setBusy] = useState('');
+  const [problem, setProblem] = useState('');
+  if (!editing) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5">
+        <p className="text-[12px] text-slate-600">
+          <span className="font-semibold text-slate-800">Details for locked statements: </span>
+          {d.saved
+            ? [d.name, d.dob && 'date of birth', d.pan && `PAN ${d.pan}`, d.mobile && `mobile ${d.mobile}`].filter(Boolean).join(' · ')
+            : 'none yet. Banks lock statements with your PAN, date of birth or name; add them once and hisabh opens those files itself.'}
+        </p>
+        <Btn onClick={() => setEditing(true)}>{d.saved ? 'Change' : 'Add details'}</Btn>
+      </div>
+    );
+  }
+  const save = async () => {
+    setProblem('');
+    setBusy('save');
+    try {
+      const r = await sendJSON<Opened>('POST', '/mail/details', f);
+      onSaved(r);
+      onToast(openedSummary(r));
+      setEditing(false);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+      <div>
+        <p className="font-semibold text-slate-800">Details for locked statements</p>
+        <p className="mt-0.5 text-[12px] text-slate-500">
+          Banks build the password from these (for example your PAN, or the first four letters of your name and your date of
+          birth). hisabh tries the usual patterns and remembers the one that opens each bank's files. Fill in only what you
+          want; {d.saved ? 'typing new values replaces the saved ones.' : 'you can change them later.'}
+        </p>
+      </div>
+      <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+        <Field label="Name as your bank has it">
+          <Input autoComplete="off" value={f.name} onChange={(e) => setF((x) => ({ ...x, name: e.target.value }))} />
+        </Field>
+        <Field label="Date of birth">
+          <Input type="date" value={f.dob} onChange={(e) => setF((x) => ({ ...x, dob: e.target.value }))} />
+        </Field>
+        <Field label="PAN">
+          <Input autoComplete="off" placeholder="ABCDE1234F" value={f.pan} onChange={(e) => setF((x) => ({ ...x, pan: e.target.value.toUpperCase() }))} />
+        </Field>
+        <Field label="Mobile number" hint="The one your bank has. Optional.">
+          <Input inputMode="numeric" autoComplete="off" value={f.mobile} onChange={(e) => setF((x) => ({ ...x, mobile: e.target.value }))} />
+        </Field>
+      </div>
+      {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{problem}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Btn primary busy={busy === 'save'} onClick={save}>
+          Save and open locked files
+        </Btn>
+        <Btn onClick={() => setEditing(false)}>Cancel</Btn>
+        {d.saved && (
+          <Btn
+            busy={busy === 'forget'}
+            onClick={async () => {
+              setBusy('forget');
+              try {
+                onSaved(await sendJSON<MailState>('POST', '/mail/details/forget'));
+                onToast('Details removed. Passwords that already worked stay saved.');
+                setEditing(false);
+              } finally {
+                setBusy('');
+              }
+            }}
+          >
+            Remove details
+          </Btn>
+        )}
+      </div>
+      <p className="text-[12px] text-slate-500">Kept on this laptop, encrypted with your PIN. Never synced, sent or shown in full.</p>
+    </div>
   );
 };
 
@@ -231,7 +373,8 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
   }
 
   const waiting = st.log.filter((e) => ['password', 'no_account', 'first'].includes(e.status));
-  const shown = showAll ? st.log : st.log.slice(0, 6);
+  const ordered = [...st.log.filter((e) => e.status === 'password'), ...st.log.filter((e) => e.status !== 'password')];
+  const shown = showAll ? ordered : ordered.slice(0, 6);
 
   return (
     <Card>
@@ -249,11 +392,19 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
               {waiting.length} statement{waiting.length === 1 ? '' : 's'} waiting for you
             </p>
             <p className="mt-1 text-[12px] text-amber-800">
-              Locked ones: add the file once in Import with “Remember” ticked. Missing accounts: add the account. They're tried
-              again on the next check.
+              Locked ones: type the password once below (the email usually says what it is), or add your details. The
+              password is remembered for that bank's next files. Missing accounts: add the account. They're tried again on the
+              next check.
             </p>
           </div>
         )}
+        <DetailsForm
+          key={st.details.saved ? 'saved' : 'new'}
+          d={st.details}
+          open={st.log.some((e) => e.status === 'password')}
+          onToast={onToast}
+          onSaved={setSt}
+        />
         <div className="flex flex-wrap gap-2">
           <Btn primary busy={busy === 'check' || st.checking} onClick={() => run('check', () => sendJSON<MailState>('POST', '/mail/check'))}>
             Check now
@@ -277,6 +428,17 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
                       return r;
                     })
                   }
+                  onUnlock={async (password) => {
+                    try {
+                      const r = await sendJSON<Opened>('POST', '/mail/unlock', { token: e.locked, password });
+                      setSt(r);
+                      onToast(`${openedSummary(r)} The password is saved for next time.`);
+                      return true;
+                    } catch (x) {
+                      onToast(x instanceof Error ? x.message : 'That did not work.');
+                      return false;
+                    }
+                  }}
                 />
               ))}
             </ul>

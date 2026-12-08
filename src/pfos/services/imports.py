@@ -207,6 +207,18 @@ def add_file(s, batch: ImportBatch, account: Account, name: str, data: bytes) ->
             return f
         except (F.WrongPassword, F.PasswordRequired):
             continue
+    from pfos.services import pw_guess
+
+    got = pw_guess.open_with_details(s, name, data, account.id)  # your PAN, birth date… in the usual patterns
+    if got:
+        opened = got[0]
+        moved = _route_to_right_account(s, f, opened)
+        _store_opened(f, opened)
+        if moved:
+            f.error = moved
+        elif wrong := _not_this_account(s, f, opened):
+            f.status, f.error = "failed", wrong
+        return f
     # keep the locked original until a password is given
     pending = statements_dir() / "_locked"
     pending.mkdir(exist_ok=True)
