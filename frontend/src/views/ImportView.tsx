@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, FileUp, Lock, Loader2, Trash2, Upload } from 'lucide-react';
 import { getJSON, Locked, postForm } from '../api/client';
 import { useLoad } from '../api/money';
+import { MailCard } from '../components/MailCard';
 import { Btn, Card, CardHead, Empty, ErrorNote, Input, inr, Note, Spinner } from '../components/ui';
 
 interface Landing {
@@ -511,6 +512,7 @@ export const ImportView: React.FC<{ isMobile: boolean; onToast: (m: string) => v
           </div>
         )}
       </Card>
+      <MailCard onToast={onToast} />
 
       {d.grid.length > 0 && (
         <Card>

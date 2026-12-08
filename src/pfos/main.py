@@ -21,6 +21,7 @@ from pfos.web.routes import (
     api,
     api_edit,
     api_inbox,
+    api_mail,
     api_pages,
     api_sms,
     auth,
@@ -175,6 +176,7 @@ def create_app() -> FastAPI:
     app.include_router(api_inbox.router)
     app.include_router(api_edit.router)
     app.include_router(api_sms.router)
+    app.include_router(api_mail.router)
     app.include_router(api_pages.router)
     app.include_router(spa.router)
     # Order: last added runs first → LocalOnly, Session, Auth
@@ -201,6 +203,9 @@ def main():
     phone_sync.SERVE_ALLOWED = True  # only the real app opens the phone listener, and only if you turned it on
     if phone_sync.start() == "running":
         print(f"Phone sync is on: paired phones on this Wi-Fi can fetch their locked copy (port {phone_sync.port()}).")
+    from pfos.mail import auto as mail_auto
+
+    mail_auto.start()  # statements from Gmail, if you connected it: checks while the app is unlocked
     uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning")
 
 

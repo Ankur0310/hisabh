@@ -1,0 +1,591 @@
+"""Statements from Gmail: find the statement emails your banks, cards and brokers send, and import them.
+
+Laptop only. Signed in with a Gmail app password, kept encrypted with your PIN like saved statement passwords,
+so checks run only while hisabh is unlocked. Each statement goes in as its own monthly import (undo it from
+Import or Settings); emails are only read, never changed.
+
+What happens to each attachment:
+- imported: read and added to the account it belongs to;
+- already: nothing new (you added it before, or it repeats rows you have);
+- password: locked, and none of your saved passwords opens it (add it once in Import with “Remember”);
+- no_account: a statement for none of your accounts, or for more than one that look alike;
+- first / older: the account has no history yet, or the statement is older than its history (use Import);
+- problem: the reader couldn't use it (the reason is shown).
+Files that aren't statements (invoices, tickets) are skipped without a note.
+"""
+
+from __future__ import annotations
+
+import email
+import email.policy
+import email.utils
+import hashlib
+import json
+import logging
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, cast
+
+from sqlalchemy import select
+
+from pfos import config
+from pfos.db.models import Account, ImportBatch, ImportFile, Setting
+from pfos.db.session import session_scope
+from pfos.importers import files as F
+from pfos.importers import registry
+from pfos.mail import gmail
+from pfos.services import imports as svc
+from pfos.services import vault
+
+log = logging.getLogger(__name__)
+
+ADDRESS, SECRET, ON = "mail_address", "mail_secret", "mail_on"
+LAST_CHECK, LAST_ERROR, SEEN, LOG = "mail_last_check", "mail_last_error", "mail_seen", "mail_log"
+DAYS = 120  # how far back each check looks (emails already handled are skipped without downloading)
+EVERY_HOURS = 4
+KEEP_SEEN, KEEP_LOG = 4000, 60
+WAIT_STATUSES = ("password", "no_account")  # tried again next time (you may save a password or add the account)
+
+CARD_SIGNS = re.compile(r"card\s*(number|no)|amount\s+due|minimum\s+(amount\s+)?due|credit\s+limit", re.I)
+BANK_SIGNS = re.compile(r"statement\s+of\s+account|account\s*(number|no)|savings|closing\s+balance", re.I)
+STATEMENT_SIGNS = re.compile(r"statement|amount\s+due|closing\s+balance|opening\s+balance|contract\s+note", re.I)
+STOP_WORDS = {
+    "bank", "card", "credit", "debit", "savings", "saving", "account", "current", "salary", "the", "of", "and",
+    "india", "limited", "ltd", "my", "first", "new", "old", "joint", "main",
+}  # fmt: skip
+
+
+# ------------------------------------------------------------------ settings on a session
+def _get(s, key: str, default: str = "") -> str:
+    row = s.get(Setting, key)
+    return row.value if row else default
+
+
+def _put(s, key: str, value: str) -> None:
+    row = s.get(Setting, key)
+    if row:
+        row.value = value
+    else:
+        s.add(Setting(key=key, value=value))
+
+
+def _json(s, key: str, default):
+    try:
+        return json.loads(_get(s, key) or "null") or default
+    except ValueError:
+        return default
+
+
+class SecretRef:
+    """The app password's setting row, shaped like a saved password, so a PIN change re-encrypts it too."""
+
+    def __init__(self, row: Setting):
+        self.row = row
+
+    @property
+    def ciphertext(self) -> str:
+        return self.row.value
+
+    @ciphertext.setter
+    def ciphertext(self, value: str) -> None:
+        self.row.value = value
+
+
+def secret_rows(s) -> list[SecretRef]:
+    row = s.get(Setting, SECRET)
+    return [SecretRef(row)] if row and row.value else []
+
+
+# ------------------------------------------------------------------ connect
+def clean_password(text: str) -> str:
+    """Google shows app passwords as four groups of four letters: the spaces don't matter."""
+    return re.sub(r"\s+", "", text or "")
+
+
+def connect(address: str, password: str) -> None:
+    """Sign in once to check, then keep the address and the encrypted app password. Raises ValueError with what
+    to do when it doesn't work."""
+    address, password = (address or "").strip().lower(), clean_password(password)
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+        raise ValueError("Enter your Gmail address.")
+    if len(password) < 12:
+        raise ValueError("Enter the 16-letter app password Google showed you (not your Google password).")
+    if not vault.is_unlocked():
+        raise ValueError("Unlock hisabh with your PIN first.")
+    try:
+        gmail.open_mailbox(address, password).close()
+    except gmail.LoginFailed:
+        raise ValueError(
+            "Gmail didn't accept this. Use an app password (16 letters) made for this address, not your Google "
+            "password. App passwords need 2-Step Verification turned on in your Google account."
+        ) from None
+    except gmail.CantReach as e:
+        raise ValueError(f"{e} Check the internet connection and try again.") from None
+    with session_scope() as s:
+        if _get(s, ADDRESS) != address:  # another mailbox: its emails haven't been looked at
+            _put(s, SEEN, "[]")
+            _put(s, LOG, "[]")
+        _put(s, ADDRESS, address)
+        _put(s, SECRET, vault.encrypt(password))
+        _put(s, ON, "1")
+        _put(s, LAST_ERROR, "")
+        _put(s, LAST_CHECK, "")
+
+
+def disconnect() -> None:
+    """Forget the address and app password. What was imported stays (undo it from the list if you want)."""
+    with session_scope() as s:
+        for key in (ADDRESS, SECRET, ON, LAST_ERROR):
+            _put(s, key, "")
+
+
+def is_on(s) -> bool:
+    return _get(s, ON) == "1" and bool(_get(s, ADDRESS)) and bool(_get(s, SECRET))
+
+
+# ------------------------------------------------------------------ which account
+def _words(a: Account) -> set[str]:
+    text = f"{a.institution} {a.name}".lower()
+    return {w for w in re.findall(r"[a-z]{3,}", text) if w not in STOP_WORDS}
+
+
+def _score(a: Account, text: str, hints: str) -> int:
+    low = f"{text}\n{hints}".lower()
+    n = 0
+    if a.last4 and re.search(rf"(?<!\d){re.escape(a.last4)}(?!\d)", text):
+        n += 4
+    if any(re.search(rf"\b{re.escape(w)}\b", low) for w in _words(a)):
+        n += 2
+    card, bank = bool(CARD_SIGNS.search(text)), bool(BANK_SIGNS.search(text))
+    if a.kind == "credit_card":
+        n += 1 if card and not bank else (-3 if bank and not card else 0)
+    elif a.kind == "bank":
+        n += 1 if bank and not card else (-3 if card and not bank else 0)
+    return n
+
+
+def _detected(text: str) -> str | None:
+    """The source whose own reader recognises this first page, if any."""
+    for p in registry.ALL_PDF:
+        p = cast(Any, p)
+        try:
+            if p.can_parse(text):
+                return p.source
+        except Exception:  # noqa: BLE001, S112 — a reader that can't look at this text
+            continue
+    return None
+
+
+def _best(pool: list[Account], text: str, hints: str, floor: int) -> Account | None:
+    scored = sorted(((_score(a, text, hints), a.id, a) for a in pool), key=lambda x: (-x[0], x[1]))
+    if not scored or scored[0][0] < floor or (len(scored) > 1 and scored[1][0] == scored[0][0]):
+        return None
+    return scored[0][2]
+
+
+def pick_account(accounts: list[Account], kind: str, text: str, hints: str) -> Account | None:
+    """The one account this file belongs to, or None when it's for none of them or it can't tell which.
+    `hints`: the sender and file name."""
+    active = [a for a in accounts if not a.is_archived]
+    if kind == F.PDF:
+        detected = _detected(text)
+        own = [a for a in active if a.source_parser == detected] if detected else []
+        if own:
+            return own[0] if len(own) == 1 else _best(own, text, hints, floor=1)
+        pool = [a for a in active if a.source_parser in registry.GENERIC]
+    else:
+        pool = [a for a in active if a.source_parser in registry.TABULAR_OK or a.source_parser == "indmoney_equity"]
+    return _best(pool, text, hints, floor=2)
+
+
+def _text_of(opened: F.OpenedFile) -> str:
+    try:
+        if opened.kind == F.PDF:
+            from pfos.importers.pdf_text import first_page_text
+
+            return first_page_text(opened.data)
+        from pfos.importers.tabular import read_rows
+
+        return "\n".join(" ".join(str(c) for c in row) for row in read_rows(opened.kind, opened.data)[:60])
+    except Exception:  # noqa: BLE001 — unreadable: not a statement we can use
+        return ""
+
+
+# ------------------------------------------------------------------ one attachment
+@dataclass
+class Outcome:
+    status: str
+    account: str = ""
+    added: int = 0
+    note: str = ""
+    batch: int | None = None
+    period: str = ""
+
+
+def _open(s, name: str, data: bytes) -> F.OpenedFile | None:
+    """Open the file, trying your saved statement passwords if it's locked. None if none opens it."""
+    try:
+        return F.open_file(name, data, None)
+    except F.PasswordRequired:
+        pass
+    for _row, pw in svc._saved_passwords(s, None):
+        try:
+            return F.open_file(name, data, pw)
+        except (F.WrongPassword, F.PasswordRequired):
+            continue
+    return None
+
+
+def _drop(s, b: ImportBatch) -> None:
+    for f in list(b.files):
+        svc.remove_file(s, f)
+    s.flush()
+    s.delete(b)
+
+
+def take_attachment(s, name: str, data: bytes, hints: str) -> Outcome:
+    """Find the account for one attached file and import it on its own (see the module notes)."""
+    try:
+        opened = _open(s, name, data)
+    except Exception:  # noqa: BLE001 — not a file the app can open (an image saved as .pdf, a damaged file)
+        return Outcome("skip")
+    if opened is None:
+        return Outcome("password", note="Locked, and none of your saved statement passwords opens it.")
+    text = _text_of(opened)
+    if not text.strip():
+        return Outcome("skip")
+    accounts = list(s.scalars(select(Account)))
+    acct = pick_account(accounts, opened.kind, text, hints)
+    if acct is None:
+        detected = _detected(text) if opened.kind == F.PDF else None
+        if detected:
+            label = registry.LABELS.get(detected, detected)
+            return Outcome("no_account", note=f"A {label} statement for an account that isn't in hisabh yet.")
+        if STATEMENT_SIGNS.search(text) and _looks_financial(text):
+            return Outcome("no_account", note="A statement, but it isn't clear which of your accounts it's for.")
+        return Outcome("skip")
+    has_history = s.scalar(
+        select(ImportFile.id).where(ImportFile.account_id == acct.id, ImportFile.status == "committed").limit(1)
+    )
+    if not has_history:
+        return Outcome(
+            "first",
+            account=acct.name,
+            note="Add this account's first statements in Import once; after that new ones come in from Gmail.",
+        )
+    b = ImportBatch(mode="monthly", status="collecting")
+    s.add(b)
+    s.flush()
+    try:
+        f = svc.add_file(s, b, acct, name, data)
+    except svc.ImportError_:
+        _drop(s, b)
+        return Outcome("already", account=acct.name)
+    if f.status == "needs_password":
+        _drop(s, b)
+        return Outcome("password", account=acct.name, note="Locked, and none of your saved passwords opens it.")
+    if f.status == "failed":
+        note = f.error
+        _drop(s, b)
+        return Outcome("problem", account=acct.name, note=note)
+    summary = svc.process_batch(s, b)
+    target = s.get(Account, f.account_id)  # the file may have been moved to the account it belongs to
+    period = f"{f.period_from:%d %b} – {f.period_to:%d %b %Y}" if f.period_from and f.period_to else ""
+    if f.status != "parsed":
+        note = f.error or "The reader couldn't use this file."
+        _drop(s, b)
+        return Outcome("problem", account=target.name, note=note, period=period)
+    if f.period_from and target.opening_date and f.period_from < target.opening_date:
+        _drop(s, b)
+        return Outcome(
+            "older",
+            account=target.name,
+            period=period,
+            note="Starts before this account's history in hisabh. Add it in Import as part of an earlier year.",
+        )
+    if not f.n_new:
+        _drop(s, b)
+        return Outcome("already", account=target.name, period=period)
+    try:
+        r = svc.commit_batch(s, b)
+    except svc.ImportError_ as e:
+        _drop(s, b)
+        return Outcome("problem", account=target.name, note=str(e), period=period)
+    notes = (summary.get("accounts", {}).get(str(target.id)) or {}).get("notes") or []
+    return Outcome("imported", account=target.name, added=r["added"], note=" ".join(notes), batch=b.id, period=period)
+
+
+def _looks_financial(text: str) -> bool:
+    return bool(re.search(r"(₹|rs\.?|inr)\s*\d|balance|amount", text, re.I))
+
+
+# ------------------------------------------------------------------ one email
+def _attachments(msg) -> list[tuple[str, bytes]]:
+    out = []
+    for part in msg.walk():
+        name = part.get_filename()
+        if not name or part.is_multipart():
+            continue
+        if Path(name).suffix.lower().lstrip(".") not in gmail.FILES:
+            continue
+        data = part.get_payload(decode=True)
+        if data:
+            out.append((Path(name).name, data))
+    return out
+
+
+def _key(msg, uid: str) -> str:
+    raw = (msg.get("Message-ID") or f"uid:{uid}").strip()
+    return hashlib.sha256(raw.encode()).hexdigest()[:20]
+
+
+def _sender(msg) -> str:
+    return email.utils.parseaddr(str(msg.get("From") or ""))[1].lower()
+
+
+def _sent_on(msg) -> str:
+    try:
+        return email.utils.parsedate_to_datetime(str(msg.get("Date"))).date().isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+
+# ------------------------------------------------------------------ a check
+@dataclass
+class Result:
+    emails: int = 0
+    imported: int = 0
+    added: int = 0
+    already: int = 0
+    waiting: int = 0
+    other: int = 0
+    error: str = ""
+    entries: list = field(default_factory=list)
+
+
+_running = threading.Lock()
+
+
+def check(today: date | None = None) -> Result:
+    """Look through the last DAYS days of email and import the statements. One check at a time."""
+    if not _running.acquire(blocking=False):
+        return Result(error="A check is already running.")
+    try:
+        return _check(today or date.today())
+    finally:
+        _running.release()
+
+
+def is_checking() -> bool:
+    return _running.locked()
+
+
+def _check(today: date) -> Result:
+    res = Result()
+    with session_scope() as s:
+        if not is_on(s):
+            return res
+        address, secret = _get(s, ADDRESS), _get(s, SECRET)
+        seen = set(_json(s, SEEN, []))
+    if not vault.is_unlocked():
+        res.error = "locked"
+        return res
+    try:
+        password = vault.decrypt(secret)
+    except Exception:  # noqa: BLE001 — encrypted with another PIN (a restored backup): connect again
+        return _finish(res, "Connect Gmail again: the saved app password can't be opened with this PIN.", today)
+    try:
+        box = gmail.open_mailbox(address, password)
+    except gmail.LoginFailed:
+        return _finish(res, "Gmail no longer accepts the app password. Make a new one and connect again.", today)
+    except gmail.CantReach as e:
+        return _finish(res, str(e), today)
+    try:
+        for uid in box.search(today - timedelta(days=DAYS)):
+            try:
+                if box.size(uid) > gmail.MAX_MESSAGE:
+                    continue
+                msg = email.message_from_bytes(box.fetch(uid), policy=email.policy.default)
+            except Exception as e:  # noqa: BLE001 — one unreadable email doesn't stop the rest
+                log.warning("Gmail: couldn't download a message: %s", e)
+                continue
+            key = _key(msg, uid)
+            if key in seen:
+                continue
+            files = _attachments(msg)
+            if not files:
+                seen.add(key)
+                continue
+            res.emails += 1
+            done = True
+            for name, data in files:
+                hints = f"{_sender(msg)} {msg.get('Subject') or ''} {name}"
+                try:
+                    with session_scope() as s:
+                        out = take_attachment(s, name, data, hints)
+                except Exception as e:  # noqa: BLE001 — record it and go on with the next file
+                    log.exception("Gmail: importing %s failed", name)
+                    out = Outcome("problem", note=f"Something went wrong reading it: {e}")
+                if out.status in WAIT_STATUSES:
+                    done = False
+                _count(res, out)
+                if out.status != "skip":
+                    res.entries.append(
+                        {
+                            "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                            "sent": _sent_on(msg),
+                            "from": _sender(msg),
+                            "subject": str(msg.get("Subject") or "")[:100],
+                            "file": name,
+                            "status": out.status,
+                            "account": out.account,
+                            "added": out.added,
+                            "note": out.note,
+                            "batch": out.batch,
+                            "period": out.period,
+                        }
+                    )
+            if done:
+                seen.add(key)
+    finally:
+        box.close()
+    with session_scope() as s:
+        _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
+    if res.imported:
+        from pfos.services import import_followup
+
+        try:
+            import_followup.run()
+        except Exception:  # noqa: BLE001 — the rows are in; linking runs again on the next import
+            log.exception("Gmail: follow-up after import failed")
+    return _finish(res, "", today)
+
+
+def _count(res: Result, out: Outcome) -> None:
+    if out.status == "imported":
+        res.imported += 1
+        res.added += out.added
+    elif out.status == "already":
+        res.already += 1
+    elif out.status in WAIT_STATUSES:
+        res.waiting += 1
+    elif out.status != "skip":
+        res.other += 1
+
+
+def _finish(res: Result, error: str, today: date) -> Result:
+    res.error = error
+    with session_scope() as s:
+        old = _json(s, LOG, [])
+        # one line per file: a file waiting again replaces its earlier line
+        fresh = {(e["file"], e["subject"]) for e in res.entries}
+        kept = [e for e in old if (e.get("file"), e.get("subject")) not in fresh]
+        _put(s, LOG, json.dumps((res.entries[::-1] + kept)[:KEEP_LOG]))
+        _put(s, LAST_ERROR, error)
+        _put(s, LAST_CHECK, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    return res
+
+
+# ------------------------------------------------------------------ state for the screen
+def state() -> dict:
+    with session_scope() as s:
+        entries = _json(s, LOG, [])
+        undone = {
+            b.id
+            for b in s.scalars(
+                select(ImportBatch).where(ImportBatch.id.in_([e["batch"] for e in entries if e.get("batch")]))
+            )
+            if b.status == "undone"
+        }
+        for e in entries:
+            e["undone"] = e.get("batch") in undone
+        return {
+            "available": config.DEVICE != "phone",
+            "connected": bool(_get(s, ADDRESS) and _get(s, SECRET)),
+            "on": is_on(s),
+            "address": _get(s, ADDRESS),
+            "lastCheck": _get(s, LAST_CHECK),
+            "error": _get(s, LAST_ERROR),
+            "checking": is_checking(),
+            "unlocked": vault.is_unlocked(),
+            "everyHours": EVERY_HOURS,
+            "days": DAYS,
+            "log": entries,
+        }
+
+
+def undo(batch_id: int) -> int:
+    """Take back one statement imported from Gmail. Returns how many rows were removed."""
+    with session_scope() as s:
+        if batch_id not in {e.get("batch") for e in _json(s, LOG, [])}:
+            raise ValueError("That import didn't come from Gmail.")
+        b = s.get(ImportBatch, batch_id)
+        if b is None:
+            raise ValueError("That import no longer exists.")
+        try:
+            n = svc.undo_batch(s, b)
+        except svc.ImportError_ as e:
+            raise ValueError(str(e)) from None
+        from pfos.services import investments as inv_svc
+
+        inv_svc.sync_booked_gains(s)
+        inv_svc.sync_us_value(s)
+    return n
+
+
+# ------------------------------------------------------------------ in the background
+_wake = threading.Event()
+_thread: threading.Thread | None = None
+
+
+def _due() -> bool:
+    with session_scope() as s:
+        if not is_on(s):
+            return False
+        last = _get(s, LAST_CHECK)
+    if not vault.is_unlocked():
+        return False
+    if not last:
+        return True
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(last) >= timedelta(hours=EVERY_HOURS)
+    except ValueError:
+        return True
+
+
+def _loop() -> None:
+    while True:
+        _wake.wait(timeout=600)
+        _wake.clear()
+        try:
+            if _due():
+                check()
+        except Exception:  # noqa: BLE001 — never let the background check stop
+            log.exception("Gmail check failed")
+        time.sleep(1)
+
+
+def start() -> None:
+    """Checks every few hours while the app runs (laptop only), and soon after you unlock it."""
+    global _thread
+    if config.DEVICE == "phone" or _thread is not None:
+        return
+    _thread = threading.Thread(target=_loop, name="gmail-statements", daemon=True)
+    _thread.start()
+
+
+def kick() -> None:
+    """Look now if a check is due (called after you unlock the app)."""
+    _wake.set()
+
+
+def check_soon() -> bool:
+    """Check now in the background (the Check now button). False if one is already running."""
+    if is_checking():
+        return False
+    threading.Thread(target=check, name="gmail-check-now", daemon=True).start()
+    return True

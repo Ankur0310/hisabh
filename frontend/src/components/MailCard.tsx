@@ -1,0 +1,273 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ExternalLink, Mail, Undo2 } from 'lucide-react';
+import { getJSON, sendJSON } from '../api/client';
+import { Btn, Card, CardHead, Field, Input, Note, Spinner } from './ui';
+
+interface Entry {
+  checked: string;
+  sent: string;
+  from: string;
+  subject: string;
+  file: string;
+  status: 'imported' | 'already' | 'password' | 'no_account' | 'first' | 'older' | 'problem';
+  account: string;
+  added: number;
+  note: string;
+  batch: number | null;
+  period: string;
+  undone?: boolean;
+}
+
+interface MailState {
+  available: boolean; // laptop only
+  connected: boolean;
+  on: boolean;
+  address: string;
+  lastCheck: string;
+  error: string;
+  checking: boolean;
+  unlocked: boolean;
+  everyHours: number;
+  days: number;
+  log: Entry[];
+}
+
+const APP_PASSWORDS = 'https://myaccount.google.com/apppasswords';
+const TWO_STEP = 'https://myaccount.google.com/signinoptions/twosv';
+
+const when = (iso: string) =>
+  iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'not yet';
+
+const STATUS: Record<Entry['status'], { label: string; tone: string }> = {
+  imported: { label: 'Imported', tone: 'text-emerald-700' },
+  already: { label: 'Already in hisabh', tone: 'text-slate-500' },
+  password: { label: 'Needs its password', tone: 'text-amber-700' },
+  no_account: { label: 'No matching account', tone: 'text-amber-700' },
+  first: { label: 'Add first statements in Import', tone: 'text-amber-700' },
+  older: { label: 'Older than its history', tone: 'text-slate-500' },
+  problem: { label: "Couldn't read it", tone: 'text-rose-700' },
+};
+
+const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void }> = ({ e, busy, onUndo }) => {
+  const s = STATUS[e.status] ?? STATUS.problem;
+  return (
+    <li className="flex items-start justify-between gap-3 py-2.5">
+      <div className="min-w-0">
+        <p className="truncate text-xs font-medium text-slate-800">{e.subject || e.file}</p>
+        <p className="truncate text-[12px] text-slate-500">
+          {e.from}
+          {e.sent && ` · ${new Date(e.sent).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`} · {e.file}
+        </p>
+        <p className={`mt-0.5 text-[12px] ${e.undone ? 'text-slate-400 line-through' : s.tone}`}>
+          {e.status === 'imported'
+            ? `Added ${e.added} line${e.added === 1 ? '' : 's'} to ${e.account}${e.period ? ` (${e.period})` : ''}`
+            : `${s.label}${e.account ? ` · ${e.account}` : ''}`}
+          {e.undone && ' · undone'}
+        </p>
+        {e.note && !e.undone && <p className="mt-0.5 text-[12px] text-slate-500">{e.note}</p>}
+      </div>
+      {e.status === 'imported' && e.batch && !e.undone && (
+        <Btn busy={busy} onClick={onUndo}>
+          <Undo2 size={12} /> Undo
+        </Btn>
+      )}
+    </li>
+  );
+};
+
+/** Statements from Gmail: connect once with an app password; statement emails are then imported by themselves. */
+export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }) => {
+  const [st, setSt] = useState<MailState | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [address, setAddress] = useState('');
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState('');
+  const [showAll, setShowAll] = useState(false);
+
+  const load = useCallback(() => {
+    getJSON<MailState>('/mail').then(setSt).catch(() => undefined);
+  }, []);
+
+  useEffect(load, [load]);
+
+  // while a check runs, look again every two seconds; tell what it found when it ends
+  const checking = st?.checking ?? false;
+  useEffect(() => {
+    if (!checking) return;
+    const before = st?.log.length ?? 0;
+    const t = window.setInterval(async () => {
+      const next = await getJSON<MailState>('/mail').catch(() => null);
+      if (!next) return;
+      setSt(next);
+      if (!next.checking) {
+        window.clearInterval(t);
+        const fresh = next.log.filter((e) => e.checked >= (st?.lastCheck ?? ''));
+        const added = fresh.filter((e) => e.status === 'imported').length;
+        onToast(
+          next.error
+            ? next.error
+            : added
+              ? `Imported ${added} statement${added === 1 ? '' : 's'} from Gmail.`
+              : next.log.length > before
+                ? 'Checked Gmail: nothing new to import.'
+                : 'Checked Gmail: no new statement emails.',
+        );
+      }
+    }, 2000);
+    return () => window.clearInterval(t);
+  }, [checking]);
+
+  const run = async (key: string, fn: () => Promise<MailState>) => {
+    setBusy(key);
+    try {
+      setSt(await fn());
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : 'That did not work.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!st) {
+    return (
+      <Card>
+        <Spinner />
+      </Card>
+    );
+  }
+  if (!st.available) return null;
+
+  const title = (
+    <span className="inline-flex items-center gap-2">
+      <Mail size={15} /> Statements from Gmail
+    </span>
+  );
+
+  if (!st.connected) {
+    return (
+      <Card>
+        <CardHead title={title} sub="Bank statements and card bills that come by email are imported by themselves." />
+        <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-xs text-slate-700">
+          <li>
+            Turn on{' '}
+            <a href={TWO_STEP} target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 hover:underline">
+              2-Step Verification
+            </a>{' '}
+            in your Google account, if it isn't on.
+          </li>
+          <li>
+            Open{' '}
+            <a href={APP_PASSWORDS} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 hover:underline">
+              App passwords <ExternalLink size={11} />
+            </a>
+            , make one named “hisabh” and copy the 16 letters Google shows.
+          </li>
+          <li>Enter your Gmail address and that app password here.</li>
+        </ol>
+        <div className="mt-4 max-w-md space-y-3">
+          <Field label="Gmail address">
+            <Input type="email" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="you@gmail.com" />
+          </Field>
+          <Field label="App password" hint="16 letters; spaces don't matter. Not your Google password.">
+            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{problem}</p>}
+          <Btn
+            primary
+            busy={busy === 'connect'}
+            disabled={!address.trim() || !password.trim()}
+            onClick={async () => {
+              setProblem('');
+              setBusy('connect');
+              try {
+                setSt(await sendJSON<MailState>('POST', '/mail/connect', { address, password }));
+                setPassword('');
+                onToast('Gmail connected. Looking for statements now.');
+              } catch (e) {
+                setProblem(e instanceof Error ? e.message : 'That did not work.');
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            Connect Gmail
+          </Btn>
+        </div>
+        <div className="mt-4">
+          <Note tone="indigo">
+            Read only: hisabh searches for statement emails and downloads their attachments. Nothing is sent, deleted or
+            marked read. The app password stays on this laptop, locked with your PIN, and you can remove it at any time in
+            your Google account.
+          </Note>
+        </div>
+      </Card>
+    );
+  }
+
+  const waiting = st.log.filter((e) => ['password', 'no_account', 'first'].includes(e.status));
+  const shown = showAll ? st.log : st.log.slice(0, 6);
+
+  return (
+    <Card>
+      <CardHead
+        title={title}
+        sub={`${st.address}. Checks every ${st.everyHours} hours while hisabh is unlocked. Last check ${when(st.lastCheck)}.`}
+      />
+      <div className="mt-3 space-y-3 text-xs text-slate-700">
+        {st.checking && (
+          <p className="flex items-center gap-2 text-indigo-700">
+            <Spinner /> Looking through the last {st.days} days of email…
+          </p>
+        )}
+        {st.error && !st.checking && <p className="rounded-xl bg-rose-50 px-3 py-2 text-rose-700">{st.error}</p>}
+        {!st.unlocked && <p className="text-amber-700">Checks wait until you unlock hisabh with your PIN.</p>}
+        {waiting.length > 0 && (
+          <div className="rounded-xl bg-amber-50 p-3 text-amber-900">
+            <p className="font-semibold">
+              {waiting.length} statement{waiting.length === 1 ? '' : 's'} waiting for you
+            </p>
+            <p className="mt-1 text-[12px] text-amber-800">
+              Locked ones: add the file once in Import with “Remember” ticked. Missing accounts: add the account. They're tried
+              again on the next check.
+            </p>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Btn primary busy={busy === 'check' || st.checking} onClick={() => run('check', () => sendJSON<MailState>('POST', '/mail/check'))}>
+            Check now
+          </Btn>
+          <Btn busy={busy === 'off'} onClick={() => run('off', () => sendJSON<MailState>('POST', '/mail/disconnect'))}>
+            Disconnect
+          </Btn>
+        </div>
+        {st.log.length > 0 ? (
+          <>
+            <ul className="divide-y divide-slate-100 border-t border-slate-100">
+              {shown.map((e) => (
+                <Row
+                  key={`${e.checked}-${e.file}-${e.subject}`}
+                  e={e}
+                  busy={busy === `undo${e.batch}`}
+                  onUndo={() =>
+                    run(`undo${e.batch}`, async () => {
+                      const r = await sendJSON<MailState & { removed: number }>('POST', `/mail/undo/${e.batch}`);
+                      onToast(`Undone: removed ${r.removed} line${r.removed === 1 ? '' : 's'}.`);
+                      return r;
+                    })
+                  }
+                />
+              ))}
+            </ul>
+            {st.log.length > 6 && (
+              <button type="button" className="text-[12px] font-semibold text-indigo-600" onClick={() => setShowAll((v) => !v)}>
+                {showAll ? 'Show fewer' : `Show all ${st.log.length}`}
+              </button>
+            )}
+          </>
+        ) : (
+          !st.checking && <p className="text-slate-500">No statement emails found yet.</p>
+        )}
+      </div>
+    </Card>
+  );
+};

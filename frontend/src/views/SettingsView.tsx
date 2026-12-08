@@ -3,6 +3,7 @@ import { Camera, Check, Copy, ExternalLink, Lock, Pause, Play, Plus, Smartphone,
 import { getJSON, postForm, sendJSON } from '../api/client';
 import { useLoad } from '../api/money';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { MailCard } from '../components/MailCard';
 import { SmsCard } from '../components/SmsCard';
 import { Btn, Card, CardHead, Empty, ErrorNote, Field, Input, Note, Select, Spinner, SubTabs, Textarea } from '../components/ui';
 
@@ -86,6 +87,7 @@ const GeneralTab: React.FC<Props> = ({ isMobile, onToast, onLockNow }) => {
             </Btn>
           </div>
         </Card>
+        <MailCard onToast={onToast} />
         <Card>
           <CardHead title="Exchange rates" sub="For accounts in other currencies; totals show in rupees at these rates." />
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">

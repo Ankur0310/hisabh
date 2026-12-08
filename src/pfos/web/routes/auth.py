@@ -91,6 +91,9 @@ def login_submit(request: Request, pin: str = Form(...), next: str = Form("/")):
                 status_code=409,
             )
         _login(request)
+        from pfos.mail import auto as mail_auto
+
+        mail_auto.kick()  # a Gmail check that waited for the PIN can run now
         target = _safe_next(next)
         return RedirectResponse(_home() if target == "/" else target, status_code=303)
     security.lockout.record_failure()

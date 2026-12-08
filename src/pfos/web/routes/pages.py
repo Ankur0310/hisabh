@@ -108,7 +108,9 @@ def change_pin(request: Request, current: str = Form(...), pin: str = Form(...),
     if error:
         return RedirectResponse(f"/settings?error={error.replace(' ', '+')}", status_code=303)
     with session_scope() as s:
-        vault.rekey(current, pin, list(s.scalars(select(SavedPassword))))
+        from pfos.mail import auto as mail_auto
+
+        vault.rekey(current, pin, [*s.scalars(select(SavedPassword)), *mail_auto.secret_rows(s)])
     settings_store.set("pin_hash", security.hash_pin(pin))
     return RedirectResponse("/settings?msg=PIN+changed.", status_code=303)
 
