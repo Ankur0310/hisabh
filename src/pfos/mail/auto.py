@@ -53,6 +53,13 @@ WAIT_STATUSES = ("password", "no_account")  # tried again next time (you may sav
 CARD_SIGNS = re.compile(r"card\s*(number|no)|amount\s+due|minimum\s+(amount\s+)?due|credit\s+limit", re.I)
 BANK_SIGNS = re.compile(r"statement\s+of\s+account|account\s*(number|no)|savings|closing\s+balance", re.I)
 STATEMENT_SIGNS = re.compile(r"statement|amount\s+due|closing\s+balance|opening\s+balance|contract\s+note", re.I)
+# emails about trading, not statements hisabh reads (exchange balance mails, contract notes, margin statements)
+NOT_STATEMENTS = re.compile(
+    r"margin\s+statement|contract\s+note|retention\s+statement|securities\s+balance|funds\s*/\s*securities|"
+    r"trades?\s+executed|obligation|bill\s+of\s+supply|tax\s+invoice",
+    re.I,
+)
+NOT_STATEMENT_SENDERS = ("nse.co.in", "bseindia.in", "nsdl.co.in", "cdslindia.com", "cdslstatement.com")
 STOP_WORDS = {
     "bank", "card", "credit", "debit", "savings", "saving", "account", "current", "salary", "the", "of", "and",
     "india", "limited", "ltd", "my", "first", "new", "old", "joint", "main",
@@ -241,10 +248,35 @@ def _open(s, name: str, data: bytes) -> F.OpenedFile | None:
 
 
 def _drop(s, b: ImportBatch) -> None:
-    for f in list(b.files):
-        svc.remove_file(s, f)
-    s.flush()
+    """Throw away a one-file import that won't be kept: its stored copies, then the import (its files go with it)."""
+    for f in b.files:
+        try:
+            Path(f.stored_path).unlink()
+        except OSError:
+            pass
     s.delete(b)
+    s.flush()
+
+
+def _guess_from_hints(accounts: list[Account], hints: str) -> list[Account]:
+    """For a file that can't be opened: the accounts the sender, subject or file name points to."""
+    tokens = re.findall(r"[a-z]+", hints.lower())  # "axisbank" in an address counts for Axis
+    hits = [
+        a
+        for a in accounts
+        if not a.is_archived
+        and a.source_parser != registry.MANUAL
+        and (
+            any(tok.startswith(w) for w in _words(a) for tok in tokens)
+            or (a.last4 and re.search(rf"(?<!\d){re.escape(a.last4)}(?!\d)", hints))
+        )
+    ]
+    return hits
+
+
+def is_noise(sender: str, subject: str, name: str) -> bool:
+    """Trading and exchange emails that come with locked PDFs but aren't statements hisabh reads."""
+    return sender.endswith(NOT_STATEMENT_SENDERS) or bool(NOT_STATEMENTS.search(f"{subject} {name}"))
 
 
 def take_attachment(s, name: str, data: bytes, hints: str) -> Outcome:
@@ -254,7 +286,15 @@ def take_attachment(s, name: str, data: bytes, hints: str) -> Outcome:
     except Exception:  # noqa: BLE001 — not a file the app can open (an image saved as .pdf, a damaged file)
         return Outcome("skip")
     if opened is None:
-        return Outcome("password", note="Locked, and none of your saved statement passwords opens it.")
+        # only worth asking about when it looks like the statement of one of your accounts
+        guess = _guess_from_hints(list(s.scalars(select(Account))), hints)
+        if not guess:
+            return Outcome("skip")
+        return Outcome(
+            "password",
+            account=guess[0].name if len(guess) == 1 else "",
+            note="Locked, and none of your saved passwords opens it. Add it once in Import with “Remember” ticked.",
+        )
     text = _text_of(opened)
     if not text.strip():
         return Outcome("skip")
@@ -396,6 +436,7 @@ _progress: dict = {"total": 0, "done": 0, "imported": 0, "step": "", "now": "", 
 
 def _check(today: date) -> Result:
     res = Result()
+    stopped = ""
     with session_scope() as s:
         if not is_on(s):
             return res
@@ -424,18 +465,36 @@ def _check(today: date) -> Result:
             if key not in seen and size <= gmail.MAX_MESSAGE:
                 todo.append(uid)
         _progress.update(total=len(todo), step="Reading statement emails")
+        failures, stopped = 0, ""
         for uid in todo:
             try:
-                msg = email.message_from_bytes(box.fetch(uid), policy=email.policy.default)
-            except Exception as e:  # noqa: BLE001 — one unreadable email doesn't stop the rest
-                log.warning("Gmail: couldn't download a message: %s", e)
-                _progress["done"] += 1
-                continue
+                raw = box.fetch(uid)
+            except Exception as e:  # noqa: BLE001 — a timed-out connection can't be used again: sign in afresh
+                log.warning("Gmail: download timed out or failed (%s); signing in again", e)
+                box.close()
+                try:
+                    box = gmail.open_mailbox(address, password)
+                    raw = box.fetch(uid)
+                except Exception as e2:  # noqa: BLE001 — leave this email for the next check
+                    log.warning("Gmail: couldn't download a message: %s", e2)
+                    _progress["done"] += 1
+                    failures += 1
+                    if failures >= 3:
+                        stopped = (
+                            f"Gmail stopped answering after {_progress['done']} of {len(todo)} emails ({e2}). "
+                            "What was read is kept; the rest are read on the next check."
+                        )
+                        break
+                    continue
+            failures = 0
+            msg = email.message_from_bytes(raw, policy=email.policy.default)
             _progress["now"] = str(msg.get("Subject") or "")[:80]
             entries, done = _take_email(msg, res)
             if done:
                 seen.add(_key(msg, uid))
-            _record(entries, seen)  # saved as it goes: the list fills while the check runs
+            subject = str(msg.get("Subject") or "")[:100]
+            handled = {(n, subject) for n, _ in _attachments(msg)}
+            _record(entries, seen, handled)  # saved as it goes: the list fills while the check runs
             _progress["done"] += 1
             _progress["imported"] = res.imported
     finally:
@@ -448,7 +507,7 @@ def _check(today: date) -> Result:
             import_followup.run()
         except Exception:  # noqa: BLE001 — the rows are in; linking runs again on the next import
             log.exception("Gmail: follow-up after import failed")
-    return _finish(res, "", today)
+    return _finish(res, stopped, today)
 
 
 def _take_email(msg, res: Result) -> tuple[list, bool]:
@@ -460,6 +519,8 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
         res.emails += 1
     for name, data in files:
         hints = f"{_sender(msg)} {msg.get('Subject') or ''} {name}"
+        if is_noise(_sender(msg), str(msg.get("Subject") or ""), name):
+            continue
         try:
             with session_scope() as s:
                 out = take_attachment(s, name, data, hints)
@@ -489,12 +550,14 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
     return entries, done
 
 
-def _record(entries: list, seen: set) -> None:
+def _record(entries: list, seen: set, handled: set | None = None) -> None:
+    """Save the new list lines and the handled emails. `handled`: (file, subject) of the email just read, whose
+    earlier lines go (a file waiting again, or now skipped, doesn't stay listed twice)."""
     with session_scope() as s:
-        if entries:
-            old = _json(s, LOG, [])
-            fresh = {(e["file"], e["subject"]) for e in entries}  # a file waiting again replaces its earlier line
-            kept = [e for e in old if (e.get("file"), e.get("subject")) not in fresh]
+        gone = (handled or set()) | {(e["file"], e["subject"]) for e in entries}
+        old = _json(s, LOG, [])
+        kept = [e for e in old if (e.get("file"), e.get("subject")) not in gone]
+        if entries or len(kept) != len(old):
             _put(s, LOG, json.dumps((entries[::-1] + kept)[:KEEP_LOG]))
         _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
 

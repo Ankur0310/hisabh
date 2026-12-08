@@ -111,6 +111,7 @@ def test_wrong_password_is_explained_and_nothing_saved(riya, monkeypatch):
         auto.connect("riya", APP_PASSWORD)
 
 
+@pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning")
 def test_emailed_statements_go_to_their_accounts_once(riya, monkeypatch):
     client, stm, ids = riya
     invoice = text_pdf([["TAX INVOICE", "Order 4471 for one pair of shoes", "Total Rs. 1,299"]])
@@ -160,6 +161,7 @@ def test_emailed_statements_go_to_their_accounts_once(riya, monkeypatch):
     assert next(e for e in res["log"] if e["file"] == "estatement.pdf")["undone"]
 
 
+@pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning")
 def test_locked_statement_waits_for_a_saved_password(riya, monkeypatch):
     client, stm, ids = riya
     lines = make_statements.card_statement("Axis Flipkart card", 2026, 10)
@@ -237,3 +239,90 @@ def test_a_check_that_breaks_says_so(riya, monkeypatch):
     st = auto.state()
     assert "connection reset" in r.error and "connection reset" in st["error"]
     assert st["lastCheck"] and not st["checking"] and st["progress"]["step"] == ""
+
+
+def test_a_timed_out_download_signs_in_again(riya, monkeypatch):
+    client, stm, ids = riya
+
+    class Flaky(FakeMailbox):
+        broken = True
+
+        def fetch(self, uid):
+            if self.broken:
+                self.broken = False
+                raise TimeoutError("The read operation timed out")
+            return super().fetch(uid)
+
+    box = Flaky([mail("HDFC Bank <alerts@hdfcbank.example>", "Millennia card statement",
+                      [("Statement_Oct.pdf", (stm / "HDFC Millennia card Oct 2026.pdf").read_bytes())], "d1")])  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    assert (r.imported, r.error) == (1, "")
+
+
+def test_gmail_that_stops_answering_is_reported(riya, monkeypatch):
+    class Dead(FakeMailbox):
+        def fetch(self, uid):
+            raise TimeoutError("cannot read from timed out object")
+
+    msgs = [mail("Bank <a@bank.example>", "Statement", [("s.pdf", b"%PDF-1.4")], f"e{i}") for i in range(5)]
+    use(monkeypatch, Dead(msgs))
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    assert "stopped answering after 3 of 5" in r.error
+    assert "stopped answering" in auto.state()["error"]
+
+
+@pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning")
+def test_a_dropped_import_leaves_nothing_behind(riya, tmp_path):
+    from pfos.db.models import ImportBatch, ImportFile
+
+    client, stm, ids = riya
+    copy = tmp_path / "copy.pdf"
+    copy.write_bytes(b"x")
+    with session_scope() as s:
+        b = ImportBatch(mode="monthly", status="collecting")
+        s.add(b)
+        s.flush()
+        s.add(
+            ImportFile(
+                batch=b,
+                account_id=ids["HDFC savings"],
+                original_name="x.pdf",
+                stored_path=str(copy),
+                file_hash="0" * 64,
+            )
+        )
+        s.flush()
+        bid = b.id
+        auto._drop(s, b)
+    with session_scope() as s:
+        assert s.get(ImportBatch, bid) is None
+        assert not s.scalars(select(ImportFile).where(ImportFile.batch_id == bid)).all()
+    assert not copy.exists()
+
+
+def test_locked_trading_and_exchange_emails_are_not_listed(riya, monkeypatch):
+    locked = text_pdf([["Some locked report", "Client code ZZ0001"]], password="ZZ0001")
+    box = FakeMailbox(
+        [
+            mail("INDmoney <statements@transactions.indmoney.example>", "Daily Margin Statement from INDmoney",
+                 [("GMG_ZZ0001.PDF", locked)], "f1"),
+            mail("INDmoney <statements@transactions.indmoney.example>", "Contract Note for trades on 08/11/2026",
+                 [("CN_ZZ0001.PDF", locked)], "f2"),
+            mail("NSE <nse_alerts@nse.co.in>", "Funds/Securities Balance", [("ZZ0001_1.pdf", locked)], "f3"),
+            mail("Shop <orders@shop.example>", "Your monthly statement", [("locked.pdf", locked)], "f4"),
+        ]
+    )  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    with session_scope() as s:  # a line left by the first version, for one of these emails
+        auto._put(s, auto.LOG, '[{"file": "CN_ZZ0001.PDF", "subject": "Contract Note for trades on 08/11/2026", '
+                               '"status": "password"}]')  # fmt: skip
+    r = auto.check()
+    assert (r.waiting, r.imported) == (0, 0)
+    assert auto.state()["log"] == []
+    downloads = box.fetched
+    auto.check()
+    assert box.fetched == downloads  # handled: not downloaded again

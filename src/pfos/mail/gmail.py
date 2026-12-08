@@ -13,12 +13,15 @@ from datetime import date
 
 HOST = "imap.gmail.com"
 PORT = 993
-TIMEOUT = 60
+TIMEOUT = 120
 MAX_MESSAGE = 25 * 1024 * 1024  # Gmail's own attachment limit
 
 # Emails that may carry a statement: any attachment we can read, with a statement-like word somewhere. The
 # reader still checks every file, so this only keeps the download small.
-WORDS = ("statement", "estatement", "bill", "holdings", "report", "contract")
+WORDS = ("statement", "estatement", "bill", "holdings", "report")
+# trading and exchange emails (locked PDFs that aren't statements hisabh reads): not even downloaded
+SKIP_SUBJECTS = ("contract note", "margin statement", "retention statement", "securities balance", "trades executed")
+SKIP_FROM = ("nse.co.in", "bseindia.in")
 FILES = ("pdf", "csv", "xls", "xlsx")
 
 
@@ -33,7 +36,8 @@ class CantReach(Exception):
 def gmail_query(since: date) -> str:
     files = " OR ".join(f"filename:{x}" for x in FILES)
     words = " OR ".join(WORDS)
-    return f"has:attachment ({files}) ({words}) after:{since:%Y/%m/%d}"
+    skip = " ".join(f"-subject:({x})" for x in SKIP_SUBJECTS) + " " + " ".join(f"-from:{d}" for d in SKIP_FROM)
+    return f"has:attachment ({files}) ({words}) {skip} after:{since:%Y/%m/%d}"
 
 
 class GmailImap:
