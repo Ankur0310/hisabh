@@ -57,13 +57,16 @@ STATEMENT_SIGNS = re.compile(r"statement|amount\s+due|closing\s+balance|opening\
 # emails about trading, not statements hisabh reads (exchange balance mails, contract notes, margin statements)
 NOT_STATEMENTS = re.compile(
     r"margin\s+statement|contract\s+note|retention\s+statement|securities\s+balance|funds\s*/\s*securities|"
-    r"trades?\s+executed|obligation|bill\s+of\s+supply|tax\s+invoice|funds\s*&\s*securities|holding\s+cum\s+transaction",
+    r"trades?\s+executed|obligation|bill\s+of\s+supply|funds\s*&\s*securities|holding\s+cum\s+transaction|"
+    r"mtf\s+position|funding\s+statement|\breceipt\b|\binvoice\b|do'?s\s+and\s+don'?ts",
     re.I,
 )
-NOT_STATEMENT_SENDERS = ("nse.co.in", "bseindia.in", "nsdl.co.in", "cdslindia.com", "cdslstatement.com")
+# exchanges and depositories (their emails are notices and balance confirmations) and payment receipts
+NOT_STATEMENT_SENDERS = ("nse.co.in", "bseindia.in", "nsdl.co.in", "cdslindia", "cdslstatement", "stripe.com")
 STOP_WORDS = {
     "bank", "card", "credit", "debit", "savings", "saving", "account", "current", "salary", "the", "of", "and",
-    "india", "limited", "ltd", "my", "first", "new", "old", "joint", "main",
+    "india", "limited", "ltd", "my", "first", "new", "old", "joint", "main", "mutual", "fund", "funds", "equity",
+    "stocks", "shares", "investments", "investment", "wallet", "statement", "pay",
 }  # fmt: skip
 
 
@@ -302,7 +305,22 @@ def rule_for(s, sender: str, subject: str) -> dict | None:
 
 def is_noise(sender: str, subject: str, name: str) -> bool:
     """Trading and exchange emails that come with locked PDFs but aren't statements hisabh reads."""
-    return sender.endswith(NOT_STATEMENT_SENDERS) or bool(NOT_STATEMENTS.search(f"{subject} {name}"))
+    domain = sender.rpartition("@")[2]
+    return any(d in domain for d in NOT_STATEMENT_SENDERS) or bool(NOT_STATEMENTS.search(f"{subject} {name}"))
+
+
+def _tidy_log(s) -> None:
+    """Drop lines that no longer apply: emails now skipped as noise (the search no longer finds them, so they'd
+    stay forever), and waiting lines from before files were kept (still-waiting emails come back with a file)."""
+    old = _json(s, LOG, [])
+    keep = [
+        e
+        for e in old
+        if not is_noise(e.get("from", ""), e.get("subject", ""), e.get("file", ""))
+        and not (e.get("status") in WAIT_STATUSES and not e.get("locked"))
+    ]
+    if len(keep) != len(old):
+        _put(s, LOG, json.dumps(keep))
 
 
 def take_attachment(s, name: str, data: bytes, hints: str, rule: dict | None = None) -> Outcome:
@@ -472,6 +490,7 @@ def _check(today: date) -> Result:
             return res
         address, secret = _get(s, ADDRESS), _get(s, SECRET)
         seen = set(_json(s, SEEN, []))
+        _tidy_log(s)
     if not vault.is_unlocked():
         res.error = "locked"
         return res

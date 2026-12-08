@@ -1,6 +1,7 @@
 """Statements from Gmail: emailed statements go to the right account by themselves, once, and can be undone.
 A fake mailbox stands in for Gmail; every person, card and email here is invented."""
 
+import json
 import sys
 from email.message import EmailMessage
 from pathlib import Path
@@ -469,3 +470,33 @@ def test_subject_pattern_ignores_dates_and_numbers():
         "Your December 2026 statement for Kotak A/c X0994"
     )
     assert auto.is_noise("transactions@transactions.indmoney.example", "Weekly Statement - Funds & Securities", "w.pdf")
+
+
+def test_receipts_and_trading_notices_are_skipped_and_old_lines_tidied(riya, monkeypatch):
+    for sender, subject, name in (
+        ("invoice+statements+acct_1x@stripe.com", "Your receipt from Some Labs Inc. #2754", "Invoice-AB12-0001.pdf"),
+        ("statements@transactions.indmoney.example", "MTF Position & Funding Statement for 09/09/2026", "MT_1.PDF"),
+        ("easiautoreg@cdslindia.co.in", "Mail from CDSL", "DOs_and_DONTs.pdf"),
+    ):
+        assert auto.is_noise(sender, subject, name), subject
+    assert not auto.is_noise(
+        "bankstatements@kotak.example", "Your November 2026 statement for Kotak A/c X0994", "54.pdf"
+    )
+
+    use(monkeypatch, FakeMailbox([]))
+    auto.connect(ADDRESS, APP_PASSWORD)
+    old = [
+        {"file": "MT_1.PDF", "subject": "MTF Position & Funding Statement for 09/09/2026", "from": "x@indmoney.example",
+         "status": "no_account"},
+        {"file": "a.pdf", "subject": "Your statement", "from": "x@bank.example", "status": "no_account"},
+        {"file": "b.pdf", "subject": "Card statement", "from": "x@bank.example", "status": "imported", "added": 3},
+    ]  # fmt: skip
+    with session_scope() as s:
+        auto._put(s, auto.LOG, json.dumps(old))
+    auto.check()
+    assert [e["file"] for e in auto.state()["log"]] == ["b.pdf"]
+
+
+def test_a_fund_house_statement_is_not_taken_for_a_mutual_funds_account():
+    mf = Account(name="INDmoney Mutual funds", kind="investment", institution="INDmoney", source_parser="indmoney_mf")
+    assert auto._score(mf, "Account Statement - Navi Mutual Fund. Folio 123", "enq@camsonline.example") < 2

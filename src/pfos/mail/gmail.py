@@ -27,8 +27,10 @@ SKIP_SUBJECTS = (
     "securities balance",
     "trades executed",
     "holding cum transaction",
+    "mtf position",
+    "receipt",
 )
-SKIP_FROM = ("nse.co.in", "bseindia.in")
+SKIP_FROM = ("nse.co.in", "bseindia.in", "cdslindia.co.in", "stripe.com")
 FILES = ("pdf", "csv", "xls", "xlsx")
 
 
