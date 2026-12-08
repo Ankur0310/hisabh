@@ -44,6 +44,17 @@ class Result:
     error: str = ""  # the first such error (its kind, never the SMS text)
     newest_ms: int = 0
     lines: list[int] = field(default_factory=list)
+    # SMS that mention money but weren't added, with why: to check nothing real is missed (shown once, not kept)
+    skipped: list[dict[str, Any]] = field(default_factory=list)
+
+
+MONEY_HINT = re.compile(r"(rs\.?|inr|₹)\s*\d|\b(debited|credited|spent|withdrawn|a/?c|card)\b", re.I)
+KEEP_SKIPPED = 200
+
+
+def _skip(res: Result, sender: str, body: str, at_ms: int, why: str) -> None:
+    if len(res.skipped) < KEEP_SKIPPED and MONEY_HINT.search(body):
+        res.skipped.append({"sender": sender, "text": body[:300], "at": at_ms, "why": why})
 
 
 def is_sms(t: Transaction) -> bool:
@@ -145,6 +156,7 @@ def take(s, messages: list[dict[str, Any]]) -> Result:
         except Exception as e:  # noqa: BLE001 - one odd SMS must not stop the rest
             res.unreadable += 1
             res.error = res.error or f"{type(e).__name__}: {str(e)[:120]}"
+            _skip(res, str(m.get("sender") or ""), str(m.get("body") or ""), when(m), "The reader broke on it")
     s.flush()
     for t, c, cat_id in decided:
         record(s, t, c, cat_id)
@@ -167,10 +179,12 @@ def _take_one(s, m, res: Result, accounts, no_account, cats, aliases, rmap, deci
     p = parse(sender, body, datetime.fromtimestamp(at_ms / 1000))
     if p is None:
         res.not_payment += 1
+        _skip(res, sender, body, at_ms, "Not read as a payment")
         return
     acct = _account(accounts, p)
     if acct is None:
         res.no_account += 1
+        _skip(res, sender, body, at_ms, f"No account ending {p.last4}" if p.last4 else "No account digits in it")
         if p.last4:
             n = no_account.get(p.last4, {})
             no_account[p.last4] = {"sender": sender, "count": int(n.get("count", 0)) + 1, "last": p.on.isoformat()}

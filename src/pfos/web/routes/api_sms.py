@@ -80,5 +80,6 @@ def sms_read():
             with session_scope() as s:  # the new lines show on Today and Money at once
                 ledger_sync.ensure_fresh(s)
     counts = {"notPayment": res.not_payment, "onStatement": res.on_statement, "seen": res.seen,
-              "unreadable": res.unreadable, "error": res.error}  # fmt: skip
+              "unreadable": res.unreadable, "error": res.error,
+              "skipped": sorted(res.skipped, key=lambda x: -x["at"])}  # fmt: skip
     return {**_state(), "added": res.added, "read": len(messages), "missingAccount": res.no_account, **counts}

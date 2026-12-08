@@ -54,7 +54,7 @@ public final class SmsReader {
         activity.startActivity(i);
     }
 
-    /** Messages received after sinceMs (oldest first, at most limit), as JSON [{sender, body, at}]. */
+    /** Messages received after sinceMs (newest first, at most limit), as JSON [{sender, body, at}]. */
     public static String read(long sinceMs, int limit) throws Exception {
         JSONArray out = new JSONArray();
         if (!hasPermission()) {
@@ -67,7 +67,7 @@ public final class SmsReader {
                 cols,
                 Telephony.Sms.DATE + " > ?",
                 new String[] { String.valueOf(sinceMs) },
-                Telephony.Sms.DATE + " ASC"
+                Telephony.Sms.DATE + " DESC" // newest first: if there are more than limit, the old ones wait
             )
         ) {
             if (c == null) {

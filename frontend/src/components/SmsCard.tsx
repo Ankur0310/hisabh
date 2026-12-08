@@ -21,6 +21,14 @@ interface ReadResult extends SmsState {
   seen: number; // added before
   unreadable?: number; // SMS that broke the reader (skipped)
   error?: string; // what went wrong, if anything
+  skipped?: Skipped[]; // SMS that mention money but weren't added, and why
+}
+
+interface Skipped {
+  sender: string;
+  text: string;
+  at: number;
+  why: string;
 }
 
 /** What one read found, in words: how many SMS, and why none were added if none were. */
@@ -56,6 +64,8 @@ const when = (ms: number) =>
 export const SmsCard: React.FC<{ onToast: (m: string) => void; onAddAccount?: () => void }> = ({ onToast, onAddAccount }) => {
   const [st, setSt] = useState<SmsState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<Skipped[] | null>(null);
+  const [showSkipped, setShowSkipped] = useState(false);
 
   const load = useCallback(() => {
     getJSON<SmsState>('/sms').then(setSt).catch(() => undefined);
@@ -159,7 +169,9 @@ export const SmsCard: React.FC<{ onToast: (m: string) => void; onAddAccount?: ()
                 busy={busy === 'read'}
                 onClick={() =>
                   run('read', async () => {
-                    onToast(readSummary(await sendJSON<ReadResult>('POST', '/sms/read')));
+                    const r = await sendJSON<ReadResult>('POST', '/sms/read');
+                    setSkipped(r.skipped ?? []);
+                    onToast(readSummary(r));
                   })
                 }
               >
@@ -170,6 +182,30 @@ export const SmsCard: React.FC<{ onToast: (m: string) => void; onAddAccount?: ()
               </Btn>
             </div>
           </>
+        )}
+
+        {skipped && skipped.length > 0 && (
+          <div className="rounded-xl border border-slate-200 p-3">
+            <button type="button" className="w-full text-left font-semibold text-slate-800" onClick={() => setShowSkipped((v) => !v)}>
+              {skipped.length} SMS mention money but weren't added {showSkipped ? '▴' : '▾'}
+            </button>
+            <p className="mt-0.5 text-[12px] text-slate-500">
+              To check nothing is missed. Most are offers, reminders or balance alerts. If a real payment is here, tell us its
+              wording (without your numbers) so the reader learns it.
+            </p>
+            {showSkipped && (
+              <ul className="mt-2 max-h-96 divide-y divide-slate-100 overflow-y-auto">
+                {skipped.map((m, i) => (
+                  <li key={`${m.at}-${i}`} className="py-2">
+                    <p className="text-[12px] text-slate-500">
+                      {m.sender} · {when(m.at)} · <span className="font-semibold text-amber-700">{m.why}</span>
+                    </p>
+                    <p className="mt-0.5 whitespace-pre-line break-words text-[12px] text-slate-700">{m.text}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
         {st.noAccount.length > 0 && (

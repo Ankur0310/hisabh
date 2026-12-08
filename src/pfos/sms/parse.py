@@ -15,13 +15,16 @@ from datetime import date, datetime, timedelta
 # Not a payment that happened: say nothing about it.
 NOT_A_PAYMENT = re.compile(
     r"\b(otp|one[- ]time password|verification code|passcode)\b"
-    r"|\bwill be (debited|deducted|charged|credited)\b|\bis due\b|\bdue (on|by|date)\b|\bminimum (amount )?due\b"
+    r"|\bwill be (debited|deducted|charged|credited|refunded|reversed)\b|\bis due\b|\bdue (on|by|date)\b|\bminimum (amount )?due\b"
     r"|\b(has )?requested\b|\bcollect request\b|\bpayment request\b"
-    r"|\b(failed|declined|unsuccessful|could not be|not processed|rejected)\b"
     r"|\b(scheduled|upcoming|reminder)\b"
     r"|\bpre-?approved\b|\bapply now\b|\boffer\b|\bcashback of upto\b|\beligible for\b",
     re.I,
 )
+
+# a failed payment says nothing, unless the SMS is the money coming back for it
+FAILED = re.compile(r"\b(failed|declined|unsuccessful|could not be|not processed|rejected)\b", re.I)
+GIVEN_BACK = re.compile(r"\b(reversed|refunded|refund of|credited back)\b", re.I)
 
 _AMT = r"(?:rs\.?|inr|₹)\s*(\d[\d,]*(?:\.\d{1,2})?)"  # starts with a digit: "Rs.," is not an amount
 AMOUNT = re.compile(_AMT, re.I)
@@ -34,12 +37,14 @@ BALANCE_BEFORE = re.compile(
 )
 
 OUT_WORDS = re.compile(
-    r"\b(debited|debit|spent|sent|paid|withdrawn|withdrawal|purchase|transferred to|deducted)\b", re.I
+    r"\b(debited|debit|spent|sent|paid|withdrawn|withdrawal|purchase|transferred|deducted|used for)\b"
+    r"|^txn\b|\bdr\.",
+    re.I,
 )
 IN_WORDS = re.compile(r"\b(credited|received|deposited|refund(ed)?|reversed|reversal)\b", re.I)
 
 DIGITS = re.compile(
-    r"(?:[xX*]+\s?|ending\s+(?:with|in)?\s*|a/?c\s*(?:no\.?)?\s*[xX*]*|acct\s*[xX*]*|card\s*(?:no\.?)?\s*[xX*]*)(\d{3,4})\b",
+    r"(?:[xX*]+\s?|ending\s+(?:with|in)?\s*|a/?c\s*(?:no\.?)?\s*[xX*]*|acct\s*[xX*]*|card\s*(?:no\.?)?\s*[xX*]*)(\d{3,5})\b",
     re.I,
 )
 CARD = re.compile(r"\b(credit card|debit card|card)\b", re.I)
@@ -170,6 +175,8 @@ def parse(sender: str, body: str, received: datetime) -> SmsPayment | None:
     text = re.sub(r"[ \t]+", " ", (body or "").strip())
     if not text or NOT_A_PAYMENT.search(text):
         return None
+    if FAILED.search(text) and not GIVEN_BACK.search(text):
+        return None
     amount, balance = _amount(text)
     direction = _direction(text)
     if not amount or not direction:
@@ -180,7 +187,7 @@ def parse(sender: str, body: str, received: datetime) -> SmsPayment | None:
     return SmsPayment(
         amount_paise=amount,
         direction=direction,
-        last4=digits.group(1) if digits else "",
+        last4=digits.group(1)[-4:] if digits else "",
         card=bool(CARD.search(text)),
         payee=re.sub(r"\s+", " ", payee)[:60],
         vpa=vpa,

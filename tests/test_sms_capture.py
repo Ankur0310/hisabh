@@ -207,3 +207,16 @@ def test_one_odd_sms_does_not_stop_the_rest(env):
     with session_scope() as s:
         r = capture.take(s, [odd, FRIEND])
     assert (r.added, r.unreadable) == (1, 1) and r.error.startswith("ValueError")
+
+
+def test_sms_that_mention_money_but_were_not_added_are_listed(env):
+    c, ids, _ = env
+    _setup(c, ids)
+    promo = {"sender": "AD-SWIGGY", "body": "Get 50% off up to Rs 100 on your next order! Offer ends Sunday.",
+             "at": _ms(2026, 10, 7)}  # fmt: skip
+    hello = {"sender": "AD-SOMEAPP", "body": "Your parcel is out for delivery.", "at": _ms(2026, 10, 7, 13)}
+    other = {**SWIGGY, "body": SWIGGY["body"].replace("X7710", "X9999"), "at": _ms(2026, 10, 8)}
+    with session_scope() as s:
+        r = capture.take(s, [SWIGGY, promo, hello, other])
+    why = {m["sender"] + "|" + m["why"] for m in r.skipped}
+    assert why == {"AD-SWIGGY|Not read as a payment", "AD-SBIUPI|No account ending 9999"}  # no money: not listed
