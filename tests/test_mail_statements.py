@@ -414,3 +414,58 @@ def test_details_are_checked_and_survive_a_pin_change(riya):
         assert (d["pan"], d["mobile"]) == ("ABCDE1234F", "9876543210")
         assert pw_guess.summary(s)["pan"] == "•••••1234F"
     assert "ABCDE1234F" in pw_guess.candidates(d, [])
+
+
+def unbranded(month: int) -> bytes:
+    """An ICICI card statement with the bank's name left out: nothing says which account it's for."""
+    lines = make_statements.card_statement("ICICI Amazon Pay card", 2026, month)
+    return text_pdf([[x.replace("ICICI BANK ", "") for x in lines]], font_size=7)
+
+
+def test_your_answer_for_an_unclear_email_is_remembered(riya, monkeypatch):
+    client, stm, ids = riya
+    box = FakeMailbox([mail("Cards <statements@cards.example>", "Your October 2026 card statement",
+                            [("oct.pdf", unbranded(10))], "k1")])  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    before = rows(ids["ICICI credit card"])
+    assert auto.check().waiting == 1
+    line = auto.state()["log"][0]
+    assert line["status"] == "no_account" and line["locked"]
+    assert "ICICI credit card" in [a["name"] for a in auto.state()["accounts"]]
+
+    r = client.post("/api/v1/mail/assign", json={"token": line["locked"], "account": ids["ICICI credit card"]}).json()
+    assert (r["done"], r["imported"]) == (1, 1) and r["rules"] == 1
+    assert rows(ids["ICICI credit card"]) > before
+
+    after_oct = rows(ids["ICICI credit card"])
+    box.messages.append(mail("Cards <statements@cards.example>", "Your November 2026 card statement",
+                             [("nov.pdf", unbranded(11))], "k2"))  # fmt: skip
+    assert auto.check().imported == 1  # same sender, same kind of subject: goes in by itself
+    assert rows(ids["ICICI credit card"]) > after_oct
+
+
+def test_skip_emails_like_this(riya, monkeypatch):
+    client, stm, ids = riya
+    box = FakeMailbox([mail("Cards <statements@cards.example>", "Your October 2026 card statement",
+                            [("oct.pdf", unbranded(10))], "m1")])  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    auto.check()
+    token = auto.state()["log"][0]["locked"]
+    r = client.post("/api/v1/mail/assign", json={"token": token, "account": None}).json()
+    assert r["log"] == [] and r["done"] == 1
+    box.messages.append(mail("Cards <statements@cards.example>", "Your November 2026 card statement",
+                             [("nov.pdf", unbranded(11))], "m2"))  # fmt: skip
+    again = auto.check()
+    assert (again.waiting, again.imported) == (0, 0) and auto.state()["log"] == []
+    downloads = box.fetched
+    auto.check()
+    assert box.fetched == downloads
+
+
+def test_subject_pattern_ignores_dates_and_numbers():
+    assert auto.subject_pattern("Your November 2026 statement for Kotak A/c X0994") == auto.subject_pattern(
+        "Your December 2026 statement for Kotak A/c X0994"
+    )
+    assert auto.is_noise("transactions@transactions.indmoney.example", "Weekly Statement - Funds & Securities", "w.pdf")

@@ -20,7 +20,14 @@ MAX_MESSAGE = 25 * 1024 * 1024  # Gmail's own attachment limit
 # reader still checks every file, so this only keeps the download small.
 WORDS = ("statement", "estatement", "bill", "holdings", "report")
 # trading and exchange emails (locked PDFs that aren't statements hisabh reads): not even downloaded
-SKIP_SUBJECTS = ("contract note", "margin statement", "retention statement", "securities balance", "trades executed")
+SKIP_SUBJECTS = (
+    "contract note",
+    "margin statement",
+    "retention statement",
+    "securities balance",
+    "trades executed",
+    "holding cum transaction",
+)
 SKIP_FROM = ("nse.co.in", "bseindia.in")
 FILES = ("pdf", "csv", "xls", "xlsx")
 

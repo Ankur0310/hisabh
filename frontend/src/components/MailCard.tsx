@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ExternalLink, Loader2, Mail, Undo2 } from 'lucide-react';
 import { getJSON, sendJSON } from '../api/client';
-import { Btn, Card, CardHead, Field, Input, Note, Spinner } from './ui';
+import { Btn, Card, CardHead, Field, Input, Note, Select, Spinner } from './ui';
 
 interface Entry {
   checked: string;
@@ -42,6 +42,8 @@ interface MailState {
   days: number;
   log: Entry[];
   details: Details;
+  accounts: { id: number; name: string }[];
+  rules: number;
 }
 
 type Opened = MailState & { opened: number; imported: number };
@@ -95,12 +97,51 @@ const Unlock: React.FC<{ e: Entry; onUnlock: (password: string) => Promise<boole
   );
 };
 
-const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void; onUnlock: (password: string) => Promise<boolean> }> = ({
+const SKIP = 'skip';
+
+/** For a waiting email: which account it's for, or skip emails like it. Remembered for the same sender and subject. */
+const Assign: React.FC<{ e: Entry; accounts: MailState['accounts']; onAssign: (account: number | null) => Promise<void> }> = ({
   e,
-  busy,
-  onUndo,
-  onUnlock,
+  accounts,
+  onAssign,
 }) => {
+  const [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-2 flex max-w-md gap-2">
+      <Select value={pick} onChange={(x) => setPick(x.target.value)}>
+        <option value="">{e.status === 'password' ? 'Not needed?' : 'Which account is this for?'}</option>
+        {e.status !== 'password' &&
+          accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        <option value={SKIP}>Not a statement: skip emails like this</option>
+      </Select>
+      <Btn
+        busy={busy}
+        disabled={!pick}
+        onClick={async () => {
+          setBusy(true);
+          await onAssign(pick === SKIP ? null : Number(pick));
+          setBusy(false);
+        }}
+      >
+        Save
+      </Btn>
+    </div>
+  );
+};
+
+const Row: React.FC<{
+  e: Entry;
+  busy: boolean;
+  accounts: MailState['accounts'];
+  onUndo: () => void;
+  onUnlock: (password: string) => Promise<boolean>;
+  onAssign: (account: number | null) => Promise<void>;
+}> = ({ e, busy, accounts, onUndo, onUnlock, onAssign }) => {
   const s = STATUS[e.status] ?? STATUS.problem;
   return (
     <li className="flex items-start justify-between gap-3 py-2.5">
@@ -118,6 +159,7 @@ const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void; onUnlock: (pa
         </p>
         {e.note && !e.undone && e.status !== 'password' && <p className="mt-0.5 text-[12px] text-slate-500">{e.note}</p>}
         {e.status === 'password' && e.locked && <Unlock e={e} onUnlock={onUnlock} />}
+        {(e.status === 'password' || e.status === 'no_account') && e.locked && <Assign e={e} accounts={accounts} onAssign={onAssign} />}
       </div>
       {e.status === 'imported' && e.batch && !e.undone && (
         <Btn busy={busy} onClick={onUndo}>
@@ -373,7 +415,8 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
   }
 
   const waiting = st.log.filter((e) => ['password', 'no_account', 'first'].includes(e.status));
-  const ordered = [...st.log.filter((e) => e.status === 'password'), ...st.log.filter((e) => e.status !== 'password')];
+  const asks = (e: Entry) => Boolean(e.locked) && (e.status === 'password' || e.status === 'no_account');
+  const ordered = [...st.log.filter(asks), ...st.log.filter((e) => !asks(e))];
   const shown = showAll ? ordered : ordered.slice(0, 6);
 
   return (
@@ -392,9 +435,8 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
               {waiting.length} statement{waiting.length === 1 ? '' : 's'} waiting for you
             </p>
             <p className="mt-1 text-[12px] text-amber-800">
-              Locked ones: type the password once below (the email usually says what it is), or add your details. The
-              password is remembered for that bank's next files. Missing accounts: add the account. They're tried again on the
-              next check.
+              Locked ones: type the password once (the email usually says what it is), or add your details. Unclear ones: pick
+              the account, or skip emails like it. Each answer is remembered for that sender's next emails.
             </p>
           </div>
         )}
@@ -428,6 +470,23 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
                       return r;
                     })
                   }
+                  accounts={st.accounts}
+                  onAssign={async (account) => {
+                    try {
+                      const r = await sendJSON<MailState & { done: number; imported: number }>('POST', '/mail/assign', {
+                        token: e.locked,
+                        account,
+                      });
+                      setSt(r);
+                      onToast(
+                        account === null
+                          ? 'Skipped. Emails like this are skipped from now on.'
+                          : `Saved: emails like this go to that account.${r.imported ? ` Imported ${r.imported}.` : ''}`,
+                      );
+                    } catch (x) {
+                      onToast(x instanceof Error ? x.message : 'That did not work.');
+                    }
+                  }}
                   onUnlock={async (password) => {
                     try {
                       const r = await sendJSON<Opened>('POST', '/mail/unlock', { token: e.locked, password });

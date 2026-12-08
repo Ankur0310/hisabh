@@ -45,6 +45,7 @@ log = logging.getLogger(__name__)
 
 ADDRESS, SECRET, ON = "mail_address", "mail_secret", "mail_on"
 LAST_CHECK, LAST_ERROR, SEEN, LOG = "mail_last_check", "mail_last_error", "mail_seen", "mail_log"
+RULES = "mail_rules"  # [{"from", "subject", "account"}]: your answers for emails like this (account None = skip)
 DAYS = 120  # how far back each check looks (emails already handled are skipped without downloading)
 EVERY_HOURS = 4
 KEEP_SEEN, KEEP_LOG = 4000, 60
@@ -56,7 +57,7 @@ STATEMENT_SIGNS = re.compile(r"statement|amount\s+due|closing\s+balance|opening\
 # emails about trading, not statements hisabh reads (exchange balance mails, contract notes, margin statements)
 NOT_STATEMENTS = re.compile(
     r"margin\s+statement|contract\s+note|retention\s+statement|securities\s+balance|funds\s*/\s*securities|"
-    r"trades?\s+executed|obligation|bill\s+of\s+supply|tax\s+invoice",
+    r"trades?\s+executed|obligation|bill\s+of\s+supply|tax\s+invoice|funds\s*&\s*securities|holding\s+cum\s+transaction",
     re.I,
 )
 NOT_STATEMENT_SENDERS = ("nse.co.in", "bseindia.in", "nsdl.co.in", "cdslindia.com", "cdslstatement.com")
@@ -206,7 +207,8 @@ def pick_account(accounts: list[Account], kind: str, text: str, hints: str) -> A
         own = [a for a in active if a.source_parser == detected] if detected else []
         if own:
             return own[0] if len(own) == 1 else _best(own, text, hints, floor=1)
-        pool = [a for a in active if a.source_parser in registry.GENERIC]
+        # not recognised by any reader's first-page test: any account that reads statements, by name and digits
+        pool = [a for a in active if a.source_parser in registry.SUPPORTED]
     else:
         pool = [a for a in active if a.source_parser in registry.TABULAR_OK or a.source_parser == "indmoney_equity"]
     return _best(pool, text, hints, floor=2)
@@ -280,13 +282,34 @@ def _guess_from_hints(accounts: list[Account], hints: str) -> list[Account]:
     return hits
 
 
+_MONTHS = r"jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?"
+
+
+def subject_pattern(subject: str) -> str:
+    """The part of a subject that repeats every month: dates, months and numbers taken out."""
+    x = re.sub(rf"\b({_MONTHS})\b", "#", (subject or "").lower())
+    x = re.sub(r"[x*]*\d[\dx*/.:-]*", "#", x)
+    return re.sub(r"\s+", " ", re.sub(r"#(\W*#)+", "#", x)).strip()
+
+
+def rule_for(s, sender: str, subject: str) -> dict | None:
+    pat = subject_pattern(subject)
+    for r in _json(s, RULES, []):
+        if r.get("from") == sender and r.get("subject") == pat:
+            return r
+    return None
+
+
 def is_noise(sender: str, subject: str, name: str) -> bool:
     """Trading and exchange emails that come with locked PDFs but aren't statements hisabh reads."""
     return sender.endswith(NOT_STATEMENT_SENDERS) or bool(NOT_STATEMENTS.search(f"{subject} {name}"))
 
 
-def take_attachment(s, name: str, data: bytes, hints: str) -> Outcome:
-    """Find the account for one attached file and import it on its own (see the module notes)."""
+def take_attachment(s, name: str, data: bytes, hints: str, rule: dict | None = None) -> Outcome:
+    """Find the account for one attached file and import it on its own (see the module notes). `rule`: your
+    answer for emails like this one (its account, or skip)."""
+    if rule is not None and rule.get("account") is None:
+        return Outcome("skip")
     try:
         opened = _open(s, name, data)
     except Exception:  # noqa: BLE001 — not a file the app can open (an image saved as .pdf, a damaged file)
@@ -305,7 +328,8 @@ def take_attachment(s, name: str, data: bytes, hints: str) -> Outcome:
     if not text.strip():
         return Outcome("skip")
     accounts = list(s.scalars(select(Account)))
-    acct = pick_account(accounts, opened.kind, text, hints)
+    acct = s.get(Account, rule["account"]) if rule else None
+    acct = acct or pick_account(accounts, opened.kind, text, hints)
     if acct is None:
         detected = _detected(text) if opened.kind == F.PDF else None
         if detected:
@@ -529,7 +553,7 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
             continue
         try:
             with session_scope() as s:
-                out = take_attachment(s, name, data, hints)
+                out = take_attachment(s, name, data, hints, rule_for(s, _sender(msg), str(msg.get("Subject") or "")))
         except Exception as e:  # noqa: BLE001 — record it and go on with the next file
             log.exception("Gmail: importing %s failed", name)
             out = Outcome("problem", note=f"Something went wrong reading it: {e}")
@@ -551,7 +575,7 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
                     "note": out.note,
                     "batch": out.batch,
                     "period": out.period,
-                    **(_keep_locked(msg, data) if out.status == "password" else {}),
+                    **(_keep_locked(msg, data) if out.status in WAIT_STATUSES else {}),
                 }
             )
     return entries, done
@@ -588,7 +612,7 @@ def password_hint(msg) -> str:
     return " ".join(said[:3])[:400]
 
 
-def _retry_locked(s, e: dict, password: str | None = None) -> bool:
+def _retry_locked(s, e: dict, password: str | None = None, rule: dict | None = None) -> bool:
     """Try a kept locked file again (with `password`, or with your saved passwords and details). Updates the list
     line `e` in place; True if it's no longer waiting for a password."""
     path = _locked_dir() / str(e.get("locked") or "")
@@ -607,9 +631,13 @@ def _retry_locked(s, e: dict, password: str | None = None) -> bool:
 
             s.add(SavedPassword(account_id=acct.id if acct else None, ciphertext=vault.encrypt(password)))
             s.flush()
-    out = take_attachment(s, e["file"], data, f"{e.get('from', '')} {e.get('subject', '')} {e['file']}")
-    if out.status == "password":
+    out = take_attachment(s, e["file"], data, f"{e.get('from', '')} {e.get('subject', '')} {e['file']}", rule)
+    if out.status == "password" or (out.status in WAIT_STATUSES and rule is None):
         return False
+    if out.status == "skip" and rule is not None:  # you said these aren't statements: the line goes
+        e["status"] = "dropped"
+        path.unlink(missing_ok=True)
+        return True
     e.update(
         status=out.status if out.status != "skip" else "problem",
         account=out.account or e.get("account", ""),
@@ -632,7 +660,7 @@ def retry_locked(password: str | None = None, token: str | None = None) -> dict:
     with session_scope() as s:
         entries = _json(s, LOG, [])
         seen = set(_json(s, SEEN, []))
-        waiting = [e for e in entries if e.get("status") == "password" and e.get("locked")]
+        waiting = [e for e in entries if e.get("status") in WAIT_STATUSES and e.get("locked")]
         if token:
             first = next((e for e in waiting if e["locked"] == token), None)
             if first is None:
@@ -640,12 +668,14 @@ def retry_locked(password: str | None = None, token: str | None = None) -> dict:
             waiting.remove(first)
             waiting.insert(0, first)
         for i, e in enumerate(waiting):
+            if e["status"] != "password" and not (token and i == 0):
+                continue  # a file that opened but has no account: waits for your answer, not a password
             if _retry_locked(s, e, password if (token and i == 0) else None):
                 opened += 1
                 imported += e["status"] == "imported"
                 if e.get("key"):
                     seen.add(e["key"])
-        _put(s, LOG, json.dumps(entries))
+        _put(s, LOG, json.dumps([e for e in entries if e.get("status") != "dropped"]))
         _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
     if imported:
         from pfos.services import import_followup
@@ -717,7 +747,64 @@ def state() -> dict:
             "days": DAYS,
             "log": entries,
             "details": _details_summary(s),
+            "accounts": [
+                {"id": a.id, "name": a.name}
+                for a in s.scalars(select(Account).order_by(Account.name))
+                if not a.is_archived and a.source_parser != registry.MANUAL
+            ],
+            "rules": len(_json(s, RULES, [])),
         }
+
+
+def assign(token: str, account_id: int | None) -> dict:
+    """Your answer for a waiting email: which account it's for (or None: not a statement, skip). Remembered for
+    emails from the same sender with the same subject (dates and numbers aside), and used now for every waiting
+    one like it. Returns {"done", "imported"}."""
+    done = imported = 0
+    with session_scope() as s:
+        entries = _json(s, LOG, [])
+        seen = set(_json(s, SEEN, []))
+        first = next((e for e in entries if e.get("locked") == token), None)
+        if first is None:
+            raise ValueError("That email isn't waiting any more. Press Check now.")
+        if account_id is not None and s.get(Account, account_id) is None:
+            raise ValueError("That account no longer exists.")
+        rule = {
+            "from": first.get("from", ""),
+            "subject": subject_pattern(first.get("subject", "")),
+            "account": account_id,
+        }
+        rules = [r for r in _json(s, RULES, []) if (r.get("from"), r.get("subject")) != (rule["from"], rule["subject"])]
+        _put(s, RULES, json.dumps([*rules, rule]))
+        alike = [
+            e
+            for e in entries
+            if e.get("locked")
+            and e.get("status") in WAIT_STATUSES
+            and e.get("from") == rule["from"]
+            and subject_pattern(e.get("subject", "")) == rule["subject"]
+        ]
+        for e in alike:
+            if _retry_locked(s, e, rule=rule):
+                done += 1
+                imported += e["status"] == "imported"
+                if e.get("key") and e["status"] not in WAIT_STATUSES:
+                    seen.add(e["key"])
+        _put(s, LOG, json.dumps([e for e in entries if e.get("status") != "dropped"]))
+        _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
+    if imported:
+        from pfos.services import import_followup
+
+        try:
+            import_followup.run()
+        except Exception:  # noqa: BLE001
+            log.exception("Gmail: follow-up after import failed")
+    return {"done": done, "imported": imported}
+
+
+def forget_rules() -> None:
+    with session_scope() as s:
+        _put(s, RULES, "[]")
 
 
 def _details_summary(s) -> dict:

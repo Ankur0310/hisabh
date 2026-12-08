@@ -108,3 +108,25 @@ def mail_details_forget():
     with session_scope() as s:
         pw_guess.forget(s)
     return auto.state()
+
+
+class Assign(BaseModel):
+    token: str
+    account: int | None = None  # None: not a statement, skip emails like this
+
+
+@router.post("/assign")
+def mail_assign(body: Assign):
+    """Which account a waiting email is for (or skip it): remembered for emails like it."""
+    _laptop()
+    try:
+        r = auto.assign(body.token, body.account)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return {**auto.state(), **r}
+
+
+@router.post("/rules/forget")
+def mail_rules_forget():
+    auto.forget_rules()
+    return auto.state()
