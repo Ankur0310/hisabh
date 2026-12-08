@@ -53,9 +53,13 @@ def mail_undo(batch_id: int):
     return {**auto.state(), "removed": n}
 
 
+class Disconnect(BaseModel):
+    address: str | None = None  # None: every mailbox
+
+
 @router.post("/disconnect")
-def mail_disconnect():
-    auto.disconnect()
+def mail_disconnect(body: Disconnect | None = None):
+    auto.disconnect(body.address if body else None)
     return auto.state()
 
 

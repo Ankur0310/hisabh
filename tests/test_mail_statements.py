@@ -131,7 +131,7 @@ def test_emailed_statements_go_to_their_accounts_once(riya, monkeypatch):
     before = {k: rows(v) for k, v in ids.items()}
     auto.connect(ADDRESS, APP_PASSWORD)
     with session_scope() as s:  # the app password is kept encrypted, never as typed
-        assert "abcd" not in auto._get(s, auto.SECRET)
+        assert "abcd" not in auto._get(s, auto.BOXES) and ADDRESS in auto._get(s, auto.BOXES)
 
     r = auto.check()
     assert (r.imported, r.already, r.waiting, r.error) == (2, 1, 0, "")
@@ -221,7 +221,7 @@ def test_disconnect_forgets_the_password_and_phone_cannot_connect(riya, monkeypa
     st = client.post("/api/v1/mail/disconnect").json()
     assert not st["connected"]
     with session_scope() as s:
-        assert auto._get(s, auto.SECRET) == ""
+        assert auto._boxes(s) == []
     from pfos import config
 
     monkeypatch.setattr(config, "DEVICE", "phone")
@@ -534,3 +534,50 @@ def test_older_and_first_statements_go_in_as_history(client, tmp_path, monkeypat
     assert rows(ids["HDFC credit card"]) > oct_rows
     assert rows(ids["ICICI credit card"]) > 0  # no history before: its first statements went in too
     assert {e["status"] for e in auto.state()["log"]} == {"imported"}
+
+
+def test_several_gmail_accounts(riya, monkeypatch):
+    client, stm, ids = riya
+    other = "riya.work.demo@gmail.com"
+    boxes = {
+        ADDRESS: FakeMailbox([mail("HDFC Bank <alerts@hdfcbank.example>", "Millennia card statement",
+                                   [("hdfc.pdf", (stm / "HDFC Millennia card Oct 2026.pdf").read_bytes())], "p1")]),
+        other: FakeMailbox([mail("ICICI Bank <cards@icicibank.example>", "Amazon Pay card statement",
+                                 [("icici.pdf", (stm / "ICICI Amazon Pay card Oct 2026.pdf").read_bytes())], "p2")]),
+    }  # fmt: skip
+    passwords = {ADDRESS: "abcdefghijklmnop", other: "qrstuvwxyzabcdef"}
+
+    def open_mailbox(address, pw):
+        if passwords.get(address) != pw:
+            raise gmail.LoginFailed("[AUTHENTICATIONFAILED]")
+        return boxes[address]
+
+    monkeypatch.setattr(gmail, "open_mailbox", open_mailbox)
+    monkeypatch.setattr(auto, "check_soon", lambda: True)  # the test runs the check itself
+    client.post("/api/v1/mail/connect", json={"address": ADDRESS, "password": "abcd efgh ijkl mnop"})
+    r = client.post("/api/v1/mail/connect", json={"address": other, "password": "qrst uvwx yzab cdef"}).json()
+    assert r["addresses"] == [ADDRESS, other]
+    auto.check()
+    st = auto.state()
+    assert {(e["file"], e["mailbox"], e["status"]) for e in st["log"]} == {
+        ("hdfc.pdf", ADDRESS, "imported"),
+        ("icici.pdf", other, "imported"),
+    }
+    # a PIN change keeps both working
+    client.post("/settings/pin", data={"current": "4321", "pin": "9876", "confirm": "9876"})
+    vault.lock()
+    vault.unlock("9876")
+    assert auto.check().error == ""
+    # remove one; the other stays
+    r = client.post("/api/v1/mail/disconnect", json={"address": other}).json()
+    assert r["addresses"] == [ADDRESS] and r["connected"]
+
+
+def test_a_first_version_mailbox_is_kept(riya, monkeypatch):
+    use(monkeypatch, FakeMailbox([]))
+    with session_scope() as s:
+        auto._put(s, auto.ADDRESS, ADDRESS)
+        auto._put(s, auto.SECRET, vault.encrypt("abcdefghijklmnop"))
+        auto._put(s, auto.ON, "1")
+    assert auto.state()["addresses"] == [ADDRESS]
+    assert auto.check().error == ""

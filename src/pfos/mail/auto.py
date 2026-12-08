@@ -44,7 +44,8 @@ from pfos.services import vault
 
 log = logging.getLogger(__name__)
 
-ADDRESS, SECRET, ON = "mail_address", "mail_secret", "mail_on"
+ADDRESS, SECRET, ON = "mail_address", "mail_secret", "mail_on"  # first version: one mailbox (moved to BOXES)
+BOXES = "mail_boxes"  # [{"address", "secret"}]: every Gmail you connected; the secret is encrypted with the PIN
 LAST_CHECK, LAST_ERROR, SEEN, LOG = "mail_last_check", "mail_last_error", "mail_seen", "mail_log"
 RULES = "mail_rules"  # [{"from", "subject", "account"}]: your answers for emails like this (account None = skip)
 DAYS = 400  # how far back each check looks (emails already handled are skipped without downloading)
@@ -108,12 +109,44 @@ class SecretRef:
         self.row.value = value
 
 
-def secret_rows(s) -> list[SecretRef]:
-    """Everything this feature keeps encrypted with the PIN: the app password and your details for locked files."""
+class BoxSecretRef:
+    """One mailbox's app password inside the BOXES list, shaped like a saved password."""
+
+    def __init__(self, row: Setting, i: int):
+        self.row, self.i = row, i
+
+    @property
+    def ciphertext(self) -> str:
+        return json.loads(self.row.value)[self.i]["secret"]
+
+    @ciphertext.setter
+    def ciphertext(self, value: str) -> None:
+        boxes = json.loads(self.row.value)
+        boxes[self.i]["secret"] = value
+        self.row.value = json.dumps(boxes)
+
+
+def secret_rows(s) -> list:
+    """Everything this feature keeps encrypted with the PIN: the app passwords and your details for locked files."""
     from pfos.services.pw_guess import DETAILS
 
-    rows = [s.get(Setting, SECRET), s.get(Setting, DETAILS)]
-    return [SecretRef(r) for r in rows if r and r.value]
+    _boxes(s)  # move a first-version mailbox into the list first
+    out: list = [SecretRef(r) for r in (s.get(Setting, DETAILS),) if r and r.value]
+    row = s.get(Setting, BOXES)
+    if row and row.value:
+        out += [BoxSecretRef(row, i) for i in range(len(json.loads(row.value)))]
+    return out
+
+
+def _boxes(s) -> list[dict]:
+    """The connected mailboxes (a mailbox connected with the first version is moved into the list)."""
+    boxes = _json(s, BOXES, [])
+    if not boxes and _get(s, ADDRESS) and _get(s, SECRET):
+        boxes = [{"address": _get(s, ADDRESS), "secret": _get(s, SECRET)}]
+        _put(s, BOXES, json.dumps(boxes))
+        _put(s, ADDRESS, "")
+        _put(s, SECRET, "")
+    return boxes
 
 
 # ------------------------------------------------------------------ connect
@@ -142,25 +175,25 @@ def connect(address: str, password: str) -> None:
     except gmail.CantReach as e:
         raise ValueError(f"{e} Check the internet connection and try again.") from None
     with session_scope() as s:
-        if _get(s, ADDRESS) != address:  # another mailbox: its emails haven't been looked at
-            _put(s, SEEN, "[]")
-            _put(s, LOG, "[]")
-        _put(s, ADDRESS, address)
-        _put(s, SECRET, vault.encrypt(password))
+        boxes = [b for b in _boxes(s) if b["address"] != address]  # connecting again replaces its password
+        _put(s, BOXES, json.dumps([*boxes, {"address": address, "secret": vault.encrypt(password)}]))
         _put(s, ON, "1")
         _put(s, LAST_ERROR, "")
-        _put(s, LAST_CHECK, "")
+        _put(s, LAST_CHECK, "")  # look at the new mailbox soon
 
 
-def disconnect() -> None:
-    """Forget the address and app password. What was imported stays (undo it from the list if you want)."""
+def disconnect(address: str | None = None) -> None:
+    """Forget one mailbox (or all). What was imported stays (undo it from the list if you want)."""
     with session_scope() as s:
-        for key in (ADDRESS, SECRET, ON, LAST_ERROR):
-            _put(s, key, "")
+        boxes = [b for b in _boxes(s) if address is not None and b["address"] != address.strip().lower()]
+        _put(s, BOXES, json.dumps(boxes))
+        if not boxes:
+            _put(s, ON, "")
+        _put(s, LAST_ERROR, "")
 
 
 def is_on(s) -> bool:
-    return _get(s, ON) == "1" and bool(_get(s, ADDRESS)) and bool(_get(s, SECRET))
+    return _get(s, ON) == "1" and bool(_boxes(s))
 
 
 # ------------------------------------------------------------------ which account
@@ -491,7 +524,7 @@ def _check(today: date) -> Result:
     with session_scope() as s:
         if not is_on(s):
             return res
-        address, secret = _get(s, ADDRESS), _get(s, SECRET)
+        boxes = _boxes(s)
         if _get(s, VERSION) != CURRENT:
             # emails passed over before as "older than its history" or "first statement" are imported now
             _put(s, SEEN, "[]")
@@ -502,26 +535,48 @@ def _check(today: date) -> Result:
     if not vault.is_unlocked():
         res.error = "locked"
         return res
+    problems = []
+    for b in boxes:
+        why = _check_box(b["address"], b["secret"], seen, res, today, many=len(boxes) > 1)
+        if why:
+            problems.append(f"{b['address']}: {why}" if len(boxes) > 1 else why)
+    stopped = " ".join(problems)
+    if res.imported:
+        from pfos.services import import_followup
+
+        _progress["step"] = "Linking transfers and card payments"
+        try:
+            import_followup.run()
+        except Exception:  # noqa: BLE001 — the rows are in; linking runs again on the next import
+            log.exception("Gmail: follow-up after import failed")
+    return _finish(res, stopped, today)
+
+
+def _check_box(address: str, secret: str, seen: set, res: Result, today: date, many: bool) -> str:
+    """Read one mailbox. Returns what went wrong, if anything."""
+    stopped = ""
     try:
         password = vault.decrypt(secret)
     except Exception:  # noqa: BLE001 — encrypted with another PIN (a restored backup): connect again
-        return _finish(res, "Connect Gmail again: the saved app password can't be opened with this PIN.", today)
+        return "Connect this Gmail again: the saved app password can't be opened with this PIN."
+    _progress.update(total=0, done=0, step=f"Signing in to {address}" if many else "Signing in to Gmail")
     try:
         box = gmail.open_mailbox(address, password)
     except gmail.LoginFailed:
-        return _finish(res, "Gmail no longer accepts the app password. Make a new one and connect again.", today)
+        return "Gmail no longer accepts the app password. Make a new one and connect again."
     except gmail.CantReach as e:
-        return _finish(res, str(e), today)
+        return str(e)
+    where = f" in {address}" if many else ""
     try:
-        _progress["step"] = "Searching for statement emails"
+        _progress["step"] = f"Searching for statement emails{where}"
         uids = box.search(today - timedelta(days=DAYS))
         _progress["step"] = f"Found {len(uids)} possible emails; skipping the ones already looked at"
         todo = []
         for uid, (size, head) in box.headers(uids).items():  # only the headers: handled emails aren't downloaded
-            key = _key(email.message_from_bytes(head, policy=email.policy.default), uid)
+            key = _key(email.message_from_bytes(head, policy=email.policy.default), f"{address}/{uid}")
             if key not in seen and size <= gmail.MAX_MESSAGE:
                 todo.append(uid)
-        _progress.update(total=len(todo), step="Reading statement emails")
+        _progress.update(total=len(todo), done=0, step=f"Reading statement emails{where}")
         failures, stopped = 0, ""
         for uid in todo:
             try:
@@ -546,9 +601,9 @@ def _check(today: date) -> Result:
             failures = 0
             msg = email.message_from_bytes(raw, policy=email.policy.default)
             _progress["now"] = str(msg.get("Subject") or "")[:80]
-            entries, done = _take_email(msg, res)
+            entries, done = _take_email(msg, res, address)
             if done:
-                seen.add(_key(msg, uid))
+                seen.add(_key(msg, f"{address}/{uid}"))
             subject = str(msg.get("Subject") or "")[:100]
             handled = {(n, subject) for n, _ in _attachments(msg)}
             _record(entries, seen, handled)  # saved as it goes: the list fills while the check runs
@@ -556,18 +611,10 @@ def _check(today: date) -> Result:
             _progress["imported"] = res.imported
     finally:
         box.close()
-    if res.imported:
-        from pfos.services import import_followup
-
-        _progress["step"] = "Linking transfers and card payments"
-        try:
-            import_followup.run()
-        except Exception:  # noqa: BLE001 — the rows are in; linking runs again on the next import
-            log.exception("Gmail: follow-up after import failed")
-    return _finish(res, stopped, today)
+    return stopped
 
 
-def _take_email(msg, res: Result) -> tuple[list, bool]:
+def _take_email(msg, res: Result, mailbox: str = "") -> tuple[list, bool]:
     """Import every attachment of one email. Returns (list lines, whether the email is finished with)."""
     entries: list = []
     done = True
@@ -602,6 +649,7 @@ def _take_email(msg, res: Result) -> tuple[list, bool]:
                     "note": out.note,
                     "batch": out.batch,
                     "period": out.period,
+                    "mailbox": mailbox,
                     **(_keep_locked(msg, data) if out.status in WAIT_STATUSES else {}),
                 }
             )
@@ -761,9 +809,10 @@ def state() -> dict:
             e["undone"] = e.get("batch") in undone
         return {
             "available": config.DEVICE != "phone",
-            "connected": bool(_get(s, ADDRESS) and _get(s, SECRET)),
+            "connected": bool(_boxes(s)),
+            "addresses": [b["address"] for b in _boxes(s)],
             "on": is_on(s),
-            "address": _get(s, ADDRESS),
+            "address": ", ".join(b["address"] for b in _boxes(s)),
             "lastCheck": _get(s, LAST_CHECK),
             "error": _get(s, LAST_ERROR),
             "checking": is_checking(),

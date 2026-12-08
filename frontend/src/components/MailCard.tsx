@@ -31,12 +31,20 @@ interface Details {
 interface MailState {
   available: boolean; // laptop only
   connected: boolean;
+  addresses: string[];
   on: boolean;
   address: string;
   lastCheck: string;
   error: string;
   checking: boolean;
-  progress: { total: number; done: number; imported: number; step: string; now: string; seconds: number };
+  progress: {
+    total: number;
+    done: number;
+    imported: number;
+    step: string;
+    now: string;
+    seconds: number;
+  };
   unlocked: boolean;
   everyHours: number;
   days: number;
@@ -57,7 +65,14 @@ const APP_PASSWORDS = 'https://myaccount.google.com/apppasswords';
 const TWO_STEP = 'https://myaccount.google.com/signinoptions/twosv';
 
 const when = (iso: string) =>
-  iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'not yet';
+  iso
+    ? new Date(iso).toLocaleString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : 'not yet';
 
 const STATUS: Record<Entry['status'], { label: string; tone: string }> = {
   imported: { label: 'Imported', tone: 'text-emerald-700' },
@@ -69,7 +84,10 @@ const STATUS: Record<Entry['status'], { label: string; tone: string }> = {
   problem: { label: "Couldn't read it", tone: 'text-rose-700' },
 };
 
-const Unlock: React.FC<{ e: Entry; onUnlock: (password: string) => Promise<boolean> }> = ({ e, onUnlock }) => {
+const Unlock: React.FC<{
+  e: Entry;
+  onUnlock: (password: string) => Promise<boolean>;
+}> = ({ e, onUnlock }) => {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -80,7 +98,13 @@ const Unlock: React.FC<{ e: Entry; onUnlock: (password: string) => Promise<boole
         </p>
       )}
       <div className="flex max-w-sm gap-2">
-        <Input type="password" autoComplete="off" placeholder="Password for this file" value={pw} onChange={(x) => setPw(x.target.value)} />
+        <Input
+          type="password"
+          autoComplete="off"
+          placeholder="Password for this file"
+          value={pw}
+          onChange={(x) => setPw(x.target.value)}
+        />
         <Btn
           busy={busy}
           disabled={!pw.trim()}
@@ -100,11 +124,11 @@ const Unlock: React.FC<{ e: Entry; onUnlock: (password: string) => Promise<boole
 const SKIP = 'skip';
 
 /** For a waiting email: which account it's for, or skip emails like it. Remembered for the same sender and subject. */
-const Assign: React.FC<{ e: Entry; accounts: MailState['accounts']; onAssign: (account: number | null) => Promise<void> }> = ({
-  e,
-  accounts,
-  onAssign,
-}) => {
+const Assign: React.FC<{
+  e: Entry;
+  accounts: MailState['accounts'];
+  onAssign: (account: number | null) => Promise<void>;
+}> = ({ e, accounts, onAssign }) => {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   return (
@@ -159,7 +183,9 @@ const Row: React.FC<{
         </p>
         {e.note && !e.undone && e.status !== 'password' && <p className="mt-0.5 text-[12px] text-slate-500">{e.note}</p>}
         {e.status === 'password' && e.locked && <Unlock e={e} onUnlock={onUnlock} />}
-        {(e.status === 'password' || e.status === 'no_account') && e.locked && <Assign e={e} accounts={accounts} onAssign={onAssign} />}
+        {(e.status === 'password' || e.status === 'no_account') && e.locked && (
+          <Assign e={e} accounts={accounts} onAssign={onAssign} />
+        )}
       </div>
       {e.status === 'imported' && e.batch && !e.undone && (
         <Btn busy={busy} onClick={onUndo}>
@@ -170,12 +196,12 @@ const Row: React.FC<{
   );
 };
 
-const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) => void; onSaved: (s: MailState) => void }> = ({
-  d,
-  open,
-  onToast,
-  onSaved,
-}) => {
+const DetailsForm: React.FC<{
+  d: Details;
+  open: boolean;
+  onToast: (m: string) => void;
+  onSaved: (s: MailState) => void;
+}> = ({ d, open, onToast, onSaved }) => {
   const [editing, setEditing] = useState(open && !d.saved);
   const [f, setF] = useState({ name: d.name, dob: '', pan: '', mobile: '' });
   const [busy, setBusy] = useState('');
@@ -186,7 +212,9 @@ const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) =>
         <p className="text-[12px] text-slate-600">
           <span className="font-semibold text-slate-800">Details for locked statements: </span>
           {d.saved
-            ? [d.name, d.dob && 'date of birth', d.pan && `PAN ${d.pan}`, d.mobile && `mobile ${d.mobile}`].filter(Boolean).join(' · ')
+            ? [d.name, d.dob && 'date of birth', d.pan && `PAN ${d.pan}`, d.mobile && `mobile ${d.mobile}`]
+                .filter(Boolean)
+                .join(' · ')
             : 'none yet. Banks lock statements with your PAN, date of birth or name; add them once and hisabh opens those files itself.'}
         </p>
         <Btn onClick={() => setEditing(true)}>{d.saved ? 'Change' : 'Add details'}</Btn>
@@ -213,8 +241,8 @@ const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) =>
         <p className="font-semibold text-slate-800">Details for locked statements</p>
         <p className="mt-0.5 text-[12px] text-slate-500">
           Banks build the password from these (for example your PAN, or the first four letters of your name and your date of
-          birth). hisabh tries the usual patterns and remembers the one that opens each bank's files. Fill in only what you
-          want; {d.saved ? 'typing new values replaces the saved ones.' : 'you can change them later.'}
+          birth). hisabh tries the usual patterns and remembers the one that opens each bank's files. Fill in only what you want;{' '}
+          {d.saved ? 'typing new values replaces the saved ones.' : 'you can change them later.'}
         </p>
       </div>
       <div className="grid max-w-xl gap-3 sm:grid-cols-2">
@@ -225,10 +253,20 @@ const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) =>
           <Input type="date" value={f.dob} onChange={(e) => setF((x) => ({ ...x, dob: e.target.value }))} />
         </Field>
         <Field label="PAN">
-          <Input autoComplete="off" placeholder="ABCDE1234F" value={f.pan} onChange={(e) => setF((x) => ({ ...x, pan: e.target.value.toUpperCase() }))} />
+          <Input
+            autoComplete="off"
+            placeholder="ABCDE1234F"
+            value={f.pan}
+            onChange={(e) => setF((x) => ({ ...x, pan: e.target.value.toUpperCase() }))}
+          />
         </Field>
         <Field label="Mobile number" hint="The one your bank has. Optional.">
-          <Input inputMode="numeric" autoComplete="off" value={f.mobile} onChange={(e) => setF((x) => ({ ...x, mobile: e.target.value }))} />
+          <Input
+            inputMode="numeric"
+            autoComplete="off"
+            value={f.mobile}
+            onChange={(e) => setF((x) => ({ ...x, mobile: e.target.value }))}
+          />
         </Field>
       </div>
       {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{problem}</p>}
@@ -255,7 +293,9 @@ const DetailsForm: React.FC<{ d: Details; open: boolean; onToast: (m: string) =>
           </Btn>
         )}
       </div>
-      <p className="text-[12px] text-slate-500">Kept on this laptop, encrypted with your PIN. Never synced, sent or shown in full.</p>
+      <p className="text-[12px] text-slate-500">
+        Kept on this laptop, encrypted with your PIN. Never synced, sent or shown in full.
+      </p>
     </div>
   );
 };
@@ -274,14 +314,106 @@ const Progress: React.FC<{ p: MailState['progress']; days: number }> = ({ p, day
             <div className="h-full rounded-full bg-indigo-600 transition-[width]" style={{ width: `${pct}%` }} />
           </div>
           <p className="mt-1.5 text-[12px]">
-            {p.done} of {p.total} emails read{p.imported ? ` · ${p.imported} imported` : ''}
+            {p.done} of {p.total} emails read
+            {p.imported ? ` · ${p.imported} imported` : ''}
             {p.seconds > 0 && ` · ${mins ? `${mins} min ` : ''}${p.seconds % 60} s`}
           </p>
           {p.now && <p className="mt-0.5 truncate text-[12px] text-indigo-700">Now: {p.now}</p>}
         </>
       )}
-      <p className="mt-1.5 text-[12px] text-indigo-700">The first check reads every statement email once; later checks only read new ones.</p>
+      <p className="mt-1.5 text-[12px] text-indigo-700">
+        The first check reads every statement email once; later checks only read new ones.
+      </p>
     </div>
+  );
+};
+
+/** Connect a Gmail: steps to make an app password, then address + app password. Used for the first and for more. */
+const ConnectForm: React.FC<{
+  onToast: (m: string) => void;
+  onDone: (s: MailState) => void;
+  onCancel?: () => void;
+}> = ({ onToast, onDone, onCancel }) => {
+  const [address, setAddress] = useState('');
+  const [password, setPassword] = useState('');
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-xs text-slate-700">
+        <li>
+          Turn on{' '}
+          <a href={TWO_STEP} target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 hover:underline">
+            2-Step Verification
+          </a>{' '}
+          in your Google account, if it isn't on.
+        </li>
+        <li>
+          Open{' '}
+          <a
+            href={APP_PASSWORDS}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 hover:underline"
+          >
+            App passwords <ExternalLink size={11} />
+          </a>
+          , make one named “hisabh” and copy the 16 letters Google shows.
+        </li>
+        <li>Enter your Gmail address and that app password here.</li>
+      </ol>
+      <div className="mt-4 max-w-md space-y-3">
+        <Field label="Gmail address">
+          <Input
+            type="email"
+            autoComplete="off"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="you@gmail.com"
+          />
+        </Field>
+        <Field label="App password" hint="16 letters; spaces don't matter. Not your Google password.">
+          <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{problem}</p>}
+        <div className="flex gap-2">
+          <Btn
+            primary
+            busy={busy}
+            disabled={!address.trim() || !password.trim()}
+            onClick={async () => {
+              setProblem('');
+              setBusy(true);
+              try {
+                onDone(
+                  await sendJSON<MailState>('POST', '/mail/connect', {
+                    address,
+                    password,
+                  }),
+                );
+                setPassword('');
+                onToast(`${address.trim()} connected. Looking for statements now.`);
+                setAddress('');
+              } catch (e) {
+                setProblem(e instanceof Error ? e.message : 'That did not work.');
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Connect Gmail
+          </Btn>
+          {onCancel && <Btn onClick={onCancel}>Cancel</Btn>}
+        </div>
+      </div>
+      <div className="mt-4">
+        <Note tone="indigo">
+          Read only: hisabh searches for statement emails and downloads their attachments. Nothing is sent, deleted or marked
+          read. The app password stays on this laptop, locked with your PIN, and you can remove it at any time in your Google
+          account.
+        </Note>
+      </div>
+    </>
   );
 };
 
@@ -289,13 +421,13 @@ const Progress: React.FC<{ p: MailState['progress']; days: number }> = ({ p, day
 export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }) => {
   const [st, setSt] = useState<MailState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [address, setAddress] = useState('');
-  const [password, setPassword] = useState('');
-  const [problem, setProblem] = useState('');
+  const [adding, setAdding] = useState(false);
   const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(() => {
-    getJSON<MailState>('/mail').then(setSt).catch(() => undefined);
+    getJSON<MailState>('/mail')
+      .then(setSt)
+      .catch(() => undefined);
   }, []);
 
   useEffect(load, [load]);
@@ -357,59 +489,7 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
     return (
       <Card>
         <CardHead title={title} sub="Bank statements and card bills that come by email are imported by themselves." />
-        <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-xs text-slate-700">
-          <li>
-            Turn on{' '}
-            <a href={TWO_STEP} target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 hover:underline">
-              2-Step Verification
-            </a>{' '}
-            in your Google account, if it isn't on.
-          </li>
-          <li>
-            Open{' '}
-            <a href={APP_PASSWORDS} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 hover:underline">
-              App passwords <ExternalLink size={11} />
-            </a>
-            , make one named “hisabh” and copy the 16 letters Google shows.
-          </li>
-          <li>Enter your Gmail address and that app password here.</li>
-        </ol>
-        <div className="mt-4 max-w-md space-y-3">
-          <Field label="Gmail address">
-            <Input type="email" autoComplete="off" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="you@gmail.com" />
-          </Field>
-          <Field label="App password" hint="16 letters; spaces don't matter. Not your Google password.">
-            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          {problem && <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">{problem}</p>}
-          <Btn
-            primary
-            busy={busy === 'connect'}
-            disabled={!address.trim() || !password.trim()}
-            onClick={async () => {
-              setProblem('');
-              setBusy('connect');
-              try {
-                setSt(await sendJSON<MailState>('POST', '/mail/connect', { address, password }));
-                setPassword('');
-                onToast('Gmail connected. Looking for statements now.');
-              } catch (e) {
-                setProblem(e instanceof Error ? e.message : 'That did not work.');
-              } finally {
-                setBusy(null);
-              }
-            }}
-          >
-            Connect Gmail
-          </Btn>
-        </div>
-        <div className="mt-4">
-          <Note tone="indigo">
-            Read only: hisabh searches for statement emails and downloads their attachments. Nothing is sent, deleted or
-            marked read. The app password stays on this laptop, locked with your PIN, and you can remove it at any time in
-            your Google account.
-          </Note>
-        </div>
+        <ConnectForm onToast={onToast} onDone={setSt} />
       </Card>
     );
   }
@@ -423,8 +503,49 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
     <Card>
       <CardHead
         title={title}
-        sub={`${st.address}. Checks every ${st.everyHours} hours while hisabh is unlocked. Last check ${when(st.lastCheck)}.`}
+        sub={`Checks every ${st.everyHours} hours while hisabh is unlocked. Last check ${when(st.lastCheck)}.`}
       />
+      <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+        {st.addresses.map((a) => (
+          <li key={a} className="flex items-center justify-between gap-2 px-3 py-2">
+            <span className="truncate font-medium text-slate-800">{a}</span>
+            <button
+              type="button"
+              className="text-[12px] font-semibold text-slate-500 hover:text-rose-600"
+              onClick={() =>
+                run(`off${a}`, () =>
+                  sendJSON<MailState>('POST', '/mail/disconnect', {
+                    address: a,
+                  }),
+                )
+              }
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+      {adding ? (
+        <div className="mt-3 rounded-xl border border-slate-200 p-3">
+          <p className="text-xs font-semibold text-slate-800">Add another Gmail</p>
+          <ConnectForm
+            onToast={onToast}
+            onCancel={() => setAdding(false)}
+            onDone={(x) => {
+              setSt(x);
+              setAdding(false);
+            }}
+          />
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="mt-2 text-[12px] font-semibold text-indigo-600 hover:underline"
+          onClick={() => setAdding(true)}
+        >
+          + Add another Gmail
+        </button>
+      )}
       <div className="mt-3 space-y-3 text-xs text-slate-700">
         {st.checking && <Progress p={st.progress} days={st.days} />}
         {st.error && !st.checking && <p className="rounded-xl bg-rose-50 px-3 py-2 text-rose-700">{st.error}</p>}
@@ -435,8 +556,8 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
               {waiting.length} statement{waiting.length === 1 ? '' : 's'} waiting for you
             </p>
             <p className="mt-1 text-[12px] text-amber-800">
-              Locked ones: type the password once (the email usually says what it is), or add your details. Unclear ones: pick
-              the account, or skip emails like it. Each answer is remembered for that sender's next emails.
+              Locked ones: type the password once (the email usually says what it is), or add your details. Unclear ones: pick the
+              account, or skip emails like it. Each answer is remembered for that sender's next emails.
             </p>
           </div>
         )}
@@ -448,11 +569,12 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
           onSaved={setSt}
         />
         <div className="flex flex-wrap gap-2">
-          <Btn primary busy={busy === 'check' || st.checking} onClick={() => run('check', () => sendJSON<MailState>('POST', '/mail/check'))}>
+          <Btn
+            primary
+            busy={busy === 'check' || st.checking}
+            onClick={() => run('check', () => sendJSON<MailState>('POST', '/mail/check'))}
+          >
             Check now
-          </Btn>
-          <Btn busy={busy === 'off'} onClick={() => run('off', () => sendJSON<MailState>('POST', '/mail/disconnect'))}>
-            Disconnect
           </Btn>
         </div>
         {st.log.length > 0 ? (
@@ -489,7 +611,10 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
                   }}
                   onUnlock={async (password) => {
                     try {
-                      const r = await sendJSON<Opened>('POST', '/mail/unlock', { token: e.locked, password });
+                      const r = await sendJSON<Opened>('POST', '/mail/unlock', {
+                        token: e.locked,
+                        password,
+                      });
                       setSt(r);
                       onToast(`${openedSummary(r)} The password is saved for next time.`);
                       return true;
