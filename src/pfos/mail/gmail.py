@@ -18,7 +18,7 @@ MAX_MESSAGE = 25 * 1024 * 1024  # Gmail's own attachment limit
 
 # Emails that may carry a statement: any attachment we can read, with a statement-like word somewhere. The
 # reader still checks every file, so this only keeps the download small.
-WORDS = ("statement", "estatement", "bill", "transactions", "summary", "holdings", "report", "contract")
+WORDS = ("statement", "estatement", "bill", "holdings", "report", "contract")
 FILES = ("pdf", "csv", "xls", "xlsx")
 
 
@@ -79,6 +79,24 @@ class GmailImap:
         typ, data = self.imap.uid("FETCH", uid, "(RFC822.SIZE)")
         m = re.search(rb"RFC822\.SIZE (\d+)", data[0] if data and isinstance(data[0], bytes) else b"")
         return int(m.group(1)) if m else 0
+
+    def headers(self, uids: list[str]) -> dict[str, tuple[int, bytes]]:
+        """{uid: (size, a few header lines)} in a few round trips, without downloading the emails."""
+        out: dict[str, tuple[int, bytes]] = {}
+        for i in range(0, len(uids), 200):
+            part = ",".join(uids[i : i + 200])
+            typ, data = self.imap.uid(
+                "FETCH", part, "(RFC822.SIZE BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)])"
+            )
+            for item in data or []:
+                if not (isinstance(item, tuple) and len(item) == 2):
+                    continue
+                meta = item[0] if isinstance(item[0], bytes) else b""
+                uid = re.search(rb"UID (\d+)", meta)
+                size = re.search(rb"RFC822\.SIZE (\d+)", meta)
+                if uid:
+                    out[uid.group(1).decode()] = (int(size.group(1)) if size else 0, item[1])
+        return {u: out[u] for u in uids if u in out}  # oldest first, as searched
 
     def fetch(self, uid: str) -> bytes:
         """The whole email. BODY.PEEK keeps it unread."""

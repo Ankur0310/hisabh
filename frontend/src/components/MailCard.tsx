@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Mail, Undo2 } from 'lucide-react';
+import { ExternalLink, Loader2, Mail, Undo2 } from 'lucide-react';
 import { getJSON, sendJSON } from '../api/client';
 import { Btn, Card, CardHead, Field, Input, Note, Spinner } from './ui';
 
@@ -26,6 +26,7 @@ interface MailState {
   lastCheck: string;
   error: string;
   checking: boolean;
+  progress: { total: number; done: number; imported: number; step: string; now: string; seconds: number };
   unlocked: boolean;
   everyHours: number;
   days: number;
@@ -72,6 +73,31 @@ const Row: React.FC<{ e: Entry; busy: boolean; onUndo: () => void }> = ({ e, bus
         </Btn>
       )}
     </li>
+  );
+};
+
+const Progress: React.FC<{ p: MailState['progress']; days: number }> = ({ p, days }) => {
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const mins = Math.floor(p.seconds / 60);
+  return (
+    <div className="rounded-xl bg-indigo-50/70 p-3 text-indigo-900">
+      <p className="flex items-center gap-2 font-semibold">
+        <Loader2 size={14} className="animate-spin" /> {p.step || `Looking through the last ${days} days of email`}
+      </p>
+      {p.total > 0 && (
+        <>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-indigo-100">
+            <div className="h-full rounded-full bg-indigo-600 transition-[width]" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1.5 text-[12px]">
+            {p.done} of {p.total} emails read{p.imported ? ` · ${p.imported} imported` : ''}
+            {p.seconds > 0 && ` · ${mins ? `${mins} min ` : ''}${p.seconds % 60} s`}
+          </p>
+          {p.now && <p className="mt-0.5 truncate text-[12px] text-indigo-700">Now: {p.now}</p>}
+        </>
+      )}
+      <p className="mt-1.5 text-[12px] text-indigo-700">The first check reads every statement email once; later checks only read new ones.</p>
+    </div>
   );
 };
 
@@ -214,11 +240,7 @@ export const MailCard: React.FC<{ onToast: (m: string) => void }> = ({ onToast }
         sub={`${st.address}. Checks every ${st.everyHours} hours while hisabh is unlocked. Last check ${when(st.lastCheck)}.`}
       />
       <div className="mt-3 space-y-3 text-xs text-slate-700">
-        {st.checking && (
-          <p className="flex items-center gap-2 text-indigo-700">
-            <Spinner /> Looking through the last {st.days} days of email…
-          </p>
-        )}
+        {st.checking && <Progress p={st.progress} days={st.days} />}
         {st.error && !st.checking && <p className="rounded-xl bg-rose-50 px-3 py-2 text-rose-700">{st.error}</p>}
         {!st.unlocked && <p className="text-amber-700">Checks wait until you unlock hisabh with your PIN.</p>}
         {waiting.length > 0 && (

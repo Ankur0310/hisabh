@@ -374,14 +374,24 @@ def check(today: date | None = None) -> Result:
     """Look through the last DAYS days of email and import the statements. One check at a time."""
     if not _running.acquire(blocking=False):
         return Result(error="A check is already running.")
+    day = today or date.today()
     try:
-        return _check(today or date.today())
+        _progress.update(total=0, done=0, imported=0, step="Signing in to Gmail", now="", started=time.time())
+        return _check(day)
+    except Exception as e:  # noqa: BLE001 — say what stopped it, instead of spinning with no answer
+        log.exception("Gmail check stopped")
+        return _finish(Result(), f"The check stopped: {e}", day)
     finally:
+        _progress.update(step="", now="")
         _running.release()
 
 
 def is_checking() -> bool:
     return _running.locked()
+
+
+# what the running check is doing, for the screen (one check at a time, so one dict)
+_progress: dict = {"total": 0, "done": 0, "imported": 0, "step": "", "now": "", "started": 0.0}
 
 
 def _check(today: date) -> Result:
@@ -405,64 +415,88 @@ def _check(today: date) -> Result:
     except gmail.CantReach as e:
         return _finish(res, str(e), today)
     try:
-        for uid in box.search(today - timedelta(days=DAYS)):
+        _progress["step"] = "Searching for statement emails"
+        uids = box.search(today - timedelta(days=DAYS))
+        _progress["step"] = f"Found {len(uids)} possible emails; skipping the ones already looked at"
+        todo = []
+        for uid, (size, head) in box.headers(uids).items():  # only the headers: handled emails aren't downloaded
+            key = _key(email.message_from_bytes(head, policy=email.policy.default), uid)
+            if key not in seen and size <= gmail.MAX_MESSAGE:
+                todo.append(uid)
+        _progress.update(total=len(todo), step="Reading statement emails")
+        for uid in todo:
             try:
-                if box.size(uid) > gmail.MAX_MESSAGE:
-                    continue
                 msg = email.message_from_bytes(box.fetch(uid), policy=email.policy.default)
             except Exception as e:  # noqa: BLE001 — one unreadable email doesn't stop the rest
                 log.warning("Gmail: couldn't download a message: %s", e)
+                _progress["done"] += 1
                 continue
-            key = _key(msg, uid)
-            if key in seen:
-                continue
-            files = _attachments(msg)
-            if not files:
-                seen.add(key)
-                continue
-            res.emails += 1
-            done = True
-            for name, data in files:
-                hints = f"{_sender(msg)} {msg.get('Subject') or ''} {name}"
-                try:
-                    with session_scope() as s:
-                        out = take_attachment(s, name, data, hints)
-                except Exception as e:  # noqa: BLE001 — record it and go on with the next file
-                    log.exception("Gmail: importing %s failed", name)
-                    out = Outcome("problem", note=f"Something went wrong reading it: {e}")
-                if out.status in WAIT_STATUSES:
-                    done = False
-                _count(res, out)
-                if out.status != "skip":
-                    res.entries.append(
-                        {
-                            "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                            "sent": _sent_on(msg),
-                            "from": _sender(msg),
-                            "subject": str(msg.get("Subject") or "")[:100],
-                            "file": name,
-                            "status": out.status,
-                            "account": out.account,
-                            "added": out.added,
-                            "note": out.note,
-                            "batch": out.batch,
-                            "period": out.period,
-                        }
-                    )
+            _progress["now"] = str(msg.get("Subject") or "")[:80]
+            entries, done = _take_email(msg, res)
             if done:
-                seen.add(key)
+                seen.add(_key(msg, uid))
+            _record(entries, seen)  # saved as it goes: the list fills while the check runs
+            _progress["done"] += 1
+            _progress["imported"] = res.imported
     finally:
         box.close()
-    with session_scope() as s:
-        _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
     if res.imported:
         from pfos.services import import_followup
 
+        _progress["step"] = "Linking transfers and card payments"
         try:
             import_followup.run()
         except Exception:  # noqa: BLE001 — the rows are in; linking runs again on the next import
             log.exception("Gmail: follow-up after import failed")
     return _finish(res, "", today)
+
+
+def _take_email(msg, res: Result) -> tuple[list, bool]:
+    """Import every attachment of one email. Returns (list lines, whether the email is finished with)."""
+    entries: list = []
+    done = True
+    files = _attachments(msg)
+    if files:
+        res.emails += 1
+    for name, data in files:
+        hints = f"{_sender(msg)} {msg.get('Subject') or ''} {name}"
+        try:
+            with session_scope() as s:
+                out = take_attachment(s, name, data, hints)
+        except Exception as e:  # noqa: BLE001 — record it and go on with the next file
+            log.exception("Gmail: importing %s failed", name)
+            out = Outcome("problem", note=f"Something went wrong reading it: {e}")
+        if out.status in WAIT_STATUSES:
+            done = False
+        _count(res, out)
+        res.entries.append(out)
+        if out.status != "skip":
+            entries.append(
+                {
+                    "checked": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "sent": _sent_on(msg),
+                    "from": _sender(msg),
+                    "subject": str(msg.get("Subject") or "")[:100],
+                    "file": name,
+                    "status": out.status,
+                    "account": out.account,
+                    "added": out.added,
+                    "note": out.note,
+                    "batch": out.batch,
+                    "period": out.period,
+                }
+            )
+    return entries, done
+
+
+def _record(entries: list, seen: set) -> None:
+    with session_scope() as s:
+        if entries:
+            old = _json(s, LOG, [])
+            fresh = {(e["file"], e["subject"]) for e in entries}  # a file waiting again replaces its earlier line
+            kept = [e for e in old if (e.get("file"), e.get("subject")) not in fresh]
+            _put(s, LOG, json.dumps((entries[::-1] + kept)[:KEEP_LOG]))
+        _put(s, SEEN, json.dumps(sorted(seen)[-KEEP_SEEN:]))
 
 
 def _count(res: Result, out: Outcome) -> None:
@@ -480,11 +514,6 @@ def _count(res: Result, out: Outcome) -> None:
 def _finish(res: Result, error: str, today: date) -> Result:
     res.error = error
     with session_scope() as s:
-        old = _json(s, LOG, [])
-        # one line per file: a file waiting again replaces its earlier line
-        fresh = {(e["file"], e["subject"]) for e in res.entries}
-        kept = [e for e in old if (e.get("file"), e.get("subject")) not in fresh]
-        _put(s, LOG, json.dumps((res.entries[::-1] + kept)[:KEEP_LOG]))
         _put(s, LAST_ERROR, error)
         _put(s, LAST_CHECK, datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return res
@@ -511,6 +540,8 @@ def state() -> dict:
             "lastCheck": _get(s, LAST_CHECK),
             "error": _get(s, LAST_ERROR),
             "checking": is_checking(),
+            "progress": {k: v for k, v in _progress.items() if k != "started"}
+            | {"seconds": int(time.time() - _progress["started"]) if is_checking() else 0},
             "unlocked": vault.is_unlocked(),
             "everyHours": EVERY_HOURS,
             "days": DAYS,

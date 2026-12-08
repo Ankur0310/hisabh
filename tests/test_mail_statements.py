@@ -37,6 +37,9 @@ class FakeMailbox:
     def size(self, uid):
         return len(self.messages[int(uid) - 1])
 
+    def headers(self, uids):
+        return {u: (len(self.messages[int(u) - 1]), self.messages[int(u) - 1].split(b"\n\n")[0]) for u in uids}
+
     def fetch(self, uid):
         self.fetched += 1
         return self.messages[int(uid) - 1]
@@ -146,7 +149,7 @@ def test_emailed_statements_go_to_their_accounts_once(riya, monkeypatch):
     downloads = box.fetched
     again = auto.check()
     assert (again.imported, again.emails) == (0, 0)
-    assert box.fetched == downloads + 4  # looked at headers again, but every email was handled
+    assert box.fetched == downloads  # only the headers were looked at again: every email was handled
     assert rows(ids["HDFC credit card"]) > before["HDFC credit card"]
 
     # undo one statement from the list
@@ -221,3 +224,16 @@ def test_disconnect_forgets_the_password_and_phone_cannot_connect(riya, monkeypa
     monkeypatch.setattr(config, "DEVICE", "phone")
     r = client.post("/api/v1/mail/connect", json={"address": ADDRESS, "password": APP_PASSWORD})
     assert r.status_code == 400
+
+
+def test_a_check_that_breaks_says_so(riya, monkeypatch):
+    class Broken(FakeMailbox):
+        def search(self, since):
+            raise OSError("connection reset")
+
+    use(monkeypatch, Broken([]))
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    st = auto.state()
+    assert "connection reset" in r.error and "connection reset" in st["error"]
+    assert st["lastCheck"] and not st["checking"] and st["progress"]["step"] == ""
