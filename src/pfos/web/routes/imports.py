@@ -273,10 +273,13 @@ def file_original(file_id: int):
     )
 
 
-def _coverage_grid(accts, cov, n: int = 12):
-    """Last n months x accounts: 'in' (a statement covers part of the month), 'gap' (missing after the
-    account's first statement), 'none' (before it)."""
-    t = date.today()
+def _coverage_grid(accts, cov, n: int = 12, sms_days: dict | None = None, today: date | None = None):
+    """Last n months x accounts, by day: how much of each month a statement covers (monthly, weekly or yearly,
+    as read), how much only bank SMS cover (a day with at least one SMS counts), and what is still missing.
+    A statement to 10 Nov fills a third of November. The month under way isn't missing: its statement comes
+    after it ends. Cells: {"stmt", "sms", "gap"} as shares of the month, "state" and a label."""
+    t = today or date.today()
+    sms_days = sms_days or {}
     months = []
     y, m = t.year, t.month
     for _ in range(n):
@@ -285,18 +288,72 @@ def _coverage_grid(accts, cov, n: int = 12):
     rows = []
     for a in accts:
         c = cov.get(a.id)
+        texted = sms_days.get(a.id, set())
         cells = []
         for y, m in months:
             first = date(y, m, 1)
             last = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+            days = (last - first).days + 1
             label = f"{a.name}, {first.strftime('%B %Y')}"
             if not c or last < c["from"]:
-                cells.append(("none", label + ": before the first statement"))
-            elif any(f <= last and t2 >= first for f, t2 in c["ranges"]):
-                cells.append(("in", label + ": statement read"))
-            elif first > t:
-                cells.append(("none", label))
+                cells.append(
+                    {"state": "none", "stmt": 0, "sms": 0, "gap": 0, "label": label + ": before the first statement"}
+                )
+                continue
+            covered = {
+                first + timedelta(days=i) for i in range(days) if _in_ranges(first + timedelta(days=i), c["ranges"])
+            }
+            stmt = len(covered)
+            sms = sum(1 for d in texted if first <= d <= last and d <= t and d not in covered)
+            to_come = (last - t).days if last > t else 0  # days of the month not here yet
+            gap = max(0, days - stmt - sms - to_come)
+            if first > t:
+                state = "none"
+            elif stmt >= days:
+                state = "in"
+            elif last >= t:
+                state = "current"
+            elif stmt == 0 and sms == 0:
+                state = "gap"
             else:
-                cells.append(("gap", label + ": missing"))
+                state = "part"
+            bits = []
+            if stmt:
+                bits.append(f"statement for {stmt} of {days} days")
+            if sms:
+                bits.append(f"bank SMS on {sms} more day{'s' if sms != 1 else ''}")
+            if state == "current":
+                bits.append("this month: its statement comes after it ends")
+            elif gap:
+                bits.append(f"{gap} day{'s' if gap != 1 else ''} missing")
+            cells.append(
+                {
+                    "state": state,
+                    "stmt": round(stmt / days, 3),
+                    "sms": round(sms / days, 3),
+                    "gap": round(gap / days, 3) if state not in ("current", "none") else 0,
+                    "label": f"{label}: " + ("; ".join(bits) or "nothing yet"),
+                }
+            )
         rows.append((a.name, cells))
     return [date(y, m, 1) for y, m in months], rows
+
+
+def _in_ranges(d: date, ranges) -> bool:
+    return any(f <= d <= t2 for f, t2 in ranges)
+
+
+def sms_days(s) -> dict:
+    """{account id: {dates}} with at least one payment read from a bank SMS."""
+    from collections import defaultdict
+
+    from pfos.db.models import Transaction
+    from pfos.sms.capture import PREFIX
+
+    out: dict = defaultdict(set)
+    rows = s.execute(
+        select(Transaction.account_id, Transaction.date).where(Transaction.fingerprint.like(f"{PREFIX}%")).distinct()
+    )
+    for acct, d in rows:
+        out[acct].add(d)
+    return out

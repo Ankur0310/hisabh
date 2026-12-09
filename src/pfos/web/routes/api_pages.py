@@ -446,13 +446,13 @@ def imports_json() -> dict:
     from pfos.db.models import ImportBatch
     from pfos.services import accounts as acct_svc
     from pfos.services import imports as import_svc
-    from pfos.web.routes.imports import MODES, _coverage_grid
+    from pfos.web.routes.imports import MODES, _coverage_grid, sms_days
 
     with session_scope() as s:
         batches = list(s.scalars(select(ImportBatch).order_by(ImportBatch.id.desc()).limit(30)))
         accts = acct_svc.list_accounts(s)
         cov = import_svc.coverage(s)
-        grid_months, grid = _coverage_grid(accts, cov)
+        grid_months, grid = _coverage_grid(accts, cov, sms_days=sms_days(s))
         return plain(
             {
                 "history": [
