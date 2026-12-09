@@ -1,6 +1,6 @@
 #!/bin/sh
 # hisabh: open the app in your browser, starting it if needed.
-#   hisabh            start (if needed) and open http://127.0.0.1:8765
+#   hisabh            start (if needed) and open http://localhost:8765
 #   hisabh stop       stop it
 #   hisabh status     is it running?
 #   hisabh update     get the latest version (your data is kept)
@@ -12,6 +12,7 @@ APP="$HISABH_HOME/app"
 BIN="$(cd "$(dirname "$0")" && pwd)"
 PORT="${PFOS_PORT:-8765}"
 URL="http://127.0.0.1:$PORT"
+OPEN="http://localhost:$PORT"  # the browser opens this name: fingerprint unlock (passkeys) needs a name, not a number
 PIDF="$HISABH_HOME/hisabh.pid"
 LOG="$HISABH_HOME/hisabh.log"
 REPO="${HISABH_REPO:-Ankur0310/hisabh}"
@@ -29,8 +30,8 @@ open_url() {
 
 start() {
     if running; then
-        echo "hisabh is running at $URL"
-        open_url "$URL"
+        echo "hisabh is running at $OPEN"
+        open_url "$OPEN"
         return 0
     fi
     [ -x "$APP/.venv/bin/pfos" ] || {
@@ -48,8 +49,8 @@ start() {
         i=$((i + 1))
     done
     if running; then
-        echo "hisabh is running at $URL (only this computer can open it)."
-        open_url "$URL"
+        echo "hisabh is running at $OPEN (only this computer can open it)."
+        open_url "$OPEN"
     else
         echo "hisabh did not start. The last lines of $LOG:"
         tail -n 20 "$LOG"
@@ -101,7 +102,7 @@ ai() {
         ollama pull nomic-embed-text || echo "Skipped; the app still works without it."
     fi
     echo "Local AI is ready. hisabh uses it on this computer only."
-    if running; then open_url "$URL/app/inbox"; fi
+    if running; then open_url "$OPEN/app/inbox"; fi
 }
 
 samples() {
@@ -125,7 +126,7 @@ uninstall() {
 case "${1:-start}" in
 start | open) start ;;
 stop) stop ;;
-status) if running; then echo "hisabh is running at $URL"; else echo "hisabh is not running."; fi ;;
+status) if running; then echo "hisabh is running at $OPEN"; else echo "hisabh is not running."; fi ;;
 update) curl -fsSL "https://raw.githubusercontent.com/$REPO/main/install.sh" | sh ;;
 ai) ai ;;
 samples) samples ;;

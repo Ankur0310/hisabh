@@ -2,10 +2,25 @@
 {% block title %}Unlock · {{ APP_NAME }}{% endblock %}
 {% block auth %}
 <h1>Unlock</h1>
-{% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+{% if error %}<div class="alert error" id="unlock-error">{{ error }}</div>{% endif %}
+<div class="alert error" id="touch-error" hidden></div>
+{% if phone_finger %}
+<form method="post" action="/login/fingerprint" class="stack" id="finger-form" data-auto="{{ '0' if error else '1' }}">
+  <input type="hidden" name="next" value="{{ next or '/' }}">
+  <button type="submit" class="primary" {% if wait %}disabled{% endif %}>Unlock with fingerprint</button>
+</form>
+<p class="muted small" style="text-align:center">or use your PIN</p>
+{% endif %}
+{% if touch %}
+<div class="stack" id="touch" data-next="{{ next or '/' }}">
+  <button type="button" class="primary" id="touch-go" {% if wait %}disabled{% endif %}>Unlock with fingerprint</button>
+</div>
+<p class="muted small" style="text-align:center">or use your PIN</p>
+{% endif %}
 <form method="post" action="/login" class="stack">
   <input type="hidden" name="next" value="{{ next or '/' }}">
-  <label>PIN <input name="pin" type="password" required autofocus autocomplete="current-password"></label>
-  <button type="submit" class="primary" {% if wait %}disabled{% endif %}>Unlock</button>
+  <label>PIN <input name="pin" type="password" required {% if not (phone_finger or touch) %}autofocus{% endif %} autocomplete="current-password"></label>
+  <button type="submit" class="{{ '' if (phone_finger or touch) else 'primary' }}" {% if wait %}disabled{% endif %}>Unlock</button>
 </form>
+{% if phone_finger or touch %}<script src="{{ asset('unlock.js') }}"></script>{% endif %}
 {% endblock %}

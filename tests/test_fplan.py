@@ -130,3 +130,15 @@ def test_accounts_count_as_their_kind():
     a = Account(id=7, name="Gold app", kind="investment", asset_class="")
     assert fplan_track.class_of(a, p) == "gold"
     assert fplan_track.class_of(a, p | {"accounts": {"7": "none"}}) is None
+
+
+def test_start_page_opens_whatever_the_settings_hold(env):
+    from pfos import settings_store
+
+    c, ids, _ = env
+    settings_store.set("owner_facts", '["Rent is paid to the landlord on the 1st"]')  # notes, a list
+    settings_store.set("financial_plan", '{"dob": "1994-01-01", "retire_age": 45}')
+    d = c.get("/api/v1/fplan").json()
+    assert d["empty"] and d["suggested"]["dob"] == "1994-01-01"
+    settings_store.set("financial_plan", "[1, 2]")
+    assert c.get("/api/v1/fplan").status_code == 200

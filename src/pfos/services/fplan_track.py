@@ -362,7 +362,11 @@ def build(s, today: date | None = None) -> dict:
     today = today or date.today()
     p = fplan.load()
     if not p:
-        return {"empty": True, "suggested": suggest(s, today)}
+        try:
+            suggested = suggest(s, today)
+        except Exception:  # noqa: BLE001 — a suggestion is a convenience; the start page must open
+            suggested = fplan.defaults()
+        return {"empty": True, "suggested": suggested}
     accts = acct_svc.list_accounts(s)
     txns = list(s.scalars(select(Transaction)))
     now = actual(s, p)
@@ -406,11 +410,11 @@ def suggest(s, today: date) -> dict:
         p["expenses"] = [{"name": "Monthly spending", "monthly": round(sum(m["expenses"] for m in seen) / len(seen)),
                           "inflation": 0.06}]  # fmt: skip
         p["classes"]["equity_mf"]["sip"] = max(0, round(sum(m["invested"] for m in seen) / len(seen)))
-    from pfos import settings_store as ss
-
-    facts = ss.get("owner_facts", "")
+    # the date of birth from the monthly plan, if one was set up (owner_facts are notes, not a record)
     try:
-        dob = json.loads(facts or "{}").get("dob", "")
+        old = json.loads(settings_store.get("financial_plan", "") or "{}")
+        dob = str(old.get("dob") or "") if isinstance(old, dict) else ""
+        date.fromisoformat(dob) if dob else None
     except ValueError:
         dob = ""
     p["dob"] = dob

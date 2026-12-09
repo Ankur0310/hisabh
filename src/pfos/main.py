@@ -19,6 +19,7 @@ from pfos.web.routes import (
     accounts,
     ai_setup,
     api,
+    api_bio,
     api_edit,
     api_fplan,
     api_inbox,
@@ -179,6 +180,7 @@ def create_app() -> FastAPI:
     app.include_router(api_sms.router)
     app.include_router(api_mail.router)
     app.include_router(api_fplan.router)
+    app.include_router(api_bio.router)
     app.include_router(api_pages.router)
     app.include_router(spa.router)
     # Order: last added runs first → LocalOnly, Session, Auth

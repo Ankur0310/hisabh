@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         Updater.init(this);
         SmsReader.init(this);
+        Biometric.init(this);
         startEngine();
     }
 

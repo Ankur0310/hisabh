@@ -4,6 +4,7 @@ $HisabhHome = Join-Path $env:USERPROFILE '.hisabh'
 $App = Join-Path $HisabhHome 'app'
 $Port = if ($env:PFOS_PORT) { $env:PFOS_PORT } else { '8765' }
 $Url = "http://127.0.0.1:$Port"
+$Open = "http://localhost:$Port"  # fingerprint unlock (passkeys) needs a name, not a number
 $Log = Join-Path $HisabhHome 'hisabh.log'
 $Repo = if ($env:HISABH_REPO) { $env:HISABH_REPO } else { 'Ankur0310/hisabh' }
 $Model = 'qwen2.5:7b'
@@ -14,14 +15,14 @@ function Running {
 }
 
 function Start-Hisabh {
-    if (Running) { Write-Host "hisabh is running at $Url"; Start-Process $Url; return }
+    if (Running) { Write-Host "hisabh is running at $Open"; Start-Process $Open; return }
     $exe = Join-Path $App '.venv\Scripts\pfos.exe'
     if (-not (Test-Path $exe)) { Write-Host 'hisabh is not fully installed. Run: hisabh update'; exit 1 }
     Write-Host 'Starting hisabh...'
     $p = Start-Process -FilePath $exe -WindowStyle Hidden -RedirectStandardError $Log -PassThru
     Set-Content (Join-Path $HisabhHome 'hisabh.pid') $p.Id
     for ($i = 0; $i -lt 60 -and -not (Running); $i++) { Start-Sleep -Milliseconds 500 }
-    if (Running) { Write-Host "hisabh is running at $Url (only this computer can open it)."; Start-Process $Url }
+    if (Running) { Write-Host "hisabh is running at $Open (only this computer can open it)."; Start-Process $Open }
     else { Write-Host "hisabh did not start. See $Log"; exit 1 }
 }
 
@@ -35,7 +36,7 @@ function Stop-Hisabh {
 switch ($Command) {
     { $_ -in 'start', 'open' } { Start-Hisabh }
     'stop' { Stop-Hisabh }
-    'status' { if (Running) { "hisabh is running at $Url" } else { 'hisabh is not running.' } }
+    'status' { if (Running) { "hisabh is running at $Open" } else { 'hisabh is not running.' } }
     'update' { Invoke-RestMethod "https://raw.githubusercontent.com/$Repo/main/install.ps1" | Invoke-Expression }
     'samples' {
         $dest = Join-Path ([Environment]::GetFolderPath('Desktop')) 'hisabh-samples'

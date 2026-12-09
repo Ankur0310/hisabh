@@ -112,6 +112,9 @@ def change_pin(request: Request, current: str = Form(...), pin: str = Form(...),
 
         vault.rekey(current, pin, [*s.scalars(select(SavedPassword)), *mail_auto.secret_rows(s)])
     settings_store.set("pin_hash", security.hash_pin(pin))
+    from pfos.services import biometric
+
+    biometric.rekey(pin)  # fingerprints held the old PIN: turn them on again with the new one
     return RedirectResponse("/settings?msg=PIN+changed.", status_code=303)
 
 
