@@ -34,6 +34,6 @@ def _score() -> None:
         with session_scope() as s:
             out = fplan_track.build(s)
         if not out.get("empty"):
-            fplan_track.remember_score(out["score"]["score"], date.today())
+            fplan_track.remember(out, date.today())
     except Exception:  # noqa: BLE001 — the import is done; the score is worked out again when the plan opens
         pass

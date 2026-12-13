@@ -97,6 +97,9 @@ def test_plan_page_import_edit_and_score(env):
         "saving", "goals", "safety", "budgets", "investments"]  # fmt: skip
     assert all(p["detail"] and p["tip"] for p in sc["parts"])
     assert d["score_history"] == {f"{date.today():%Y-%m}": sc["score"]}
+    g = d["game"]  # the freedom game: lives are the years from 50 to 60
+    assert g["target"] == 50 and g["lives"] == 10 and 0 <= g["left"] <= 10 and len(g["months"]) == 12
+    assert g["history"] == {f"{date.today():%Y-%m}": g["left"]}
     assert d["years"] and d["years"][-1]["year"] == date.today().year
 
     # change the plan: retire later; the start stays where the plan began

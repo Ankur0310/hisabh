@@ -44,6 +44,7 @@ def defaults() -> dict:
     return {
         "dob": "",
         "retire_age": 50,
+        "latest_age": 0,  # the latest age you'd accept to be free (0: ten years after retire_age): lives in the game
         "life_age": 85,
         "income": {"monthly": 0.0, "growth": 0.05, "bonus_yearly": 0.0},
         "expenses": [],  # [{"name", "monthly", "inflation"}]

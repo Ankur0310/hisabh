@@ -73,7 +73,7 @@ NATURAL_KEYS: dict[str, tuple[str, ...]] = {
 # Settings that are yours on every device. Everything else (PIN, vault, pairing, fix flags, AI model) is local.
 SETTINGS = (
     "owner_name", "owner_full_name", "owner_facts", "financial_plan", "history_start", "small_spend_limit",
-    "us_funding_handle", "usd_inr_rate", "fx_rates", "train_skipped", "fplan", "fplan_scores",
+    "us_funding_handle", "usd_inr_rate", "fx_rates", "train_skipped", "fplan", "fplan_scores", "fplan_lives",
 )  # fmt: skip
 
 LABELS = {

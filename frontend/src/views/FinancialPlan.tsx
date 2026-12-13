@@ -44,6 +44,7 @@ interface ClassInput {
 interface Inputs {
   dob: string;
   retire_age: number;
+  latest_age?: number;
   life_age: number;
   income: { monthly: number; growth: number; bonus_yearly: number };
   expenses: Expense[];
@@ -122,6 +123,7 @@ interface PlanPage {
   }[];
   score: { score: number; band: string; parts: Part[] };
   score_history: Record<string, number>;
+  game: Game | null;
 }
 
 const pct = (x: number | null | undefined, d = 0) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(d)}%`);
@@ -226,6 +228,167 @@ const ScoreCard: React.FC<{ d: PlanPage; isMobile: boolean }> = ({ d, isMobile }
             </li>
           ))}
         </ul>
+      </div>
+    </Card>
+  );
+};
+
+// ------------------------------------------------------------------ the freedom game: lives are years
+interface Game {
+  target: number;
+  latest: number;
+  lives: number;
+  left: number;
+  free_at: number | null;
+  ahead: number;
+  age: number;
+  months: { month: string; saved: number | null; planned: number | null; months: number | null }[];
+  levels: { name: string; got: boolean; life: string }[];
+  life_at: { name: string; year: number; age: number }[];
+  history: Record<string, number>;
+  needs: string[];
+}
+
+const ageText = (a: number) => {
+  const y = Math.floor(a);
+  const m = Math.round((a - y) * 12);
+  return m === 12 ? `${y + 1}` : m ? `${y} and ${m} month${m === 1 ? '' : 's'}` : `${y}`;
+};
+const span = (months: number) => {
+  const m = Math.round(Math.abs(months));
+  if (m < 1) return 'under a month';
+  return m >= 12 ? `${(m / 12).toFixed(1).replace(/\.0$/, '')} years` : `${m} month${m === 1 ? '' : 's'}`;
+};
+
+const Heart: React.FC<{ fill: number }> = ({ fill }) => (
+  <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+    <defs>
+      <clipPath id={`h${Math.round(fill * 100)}`}>
+        <rect x="0" y="0" width={24 * fill} height="24" />
+      </clipPath>
+    </defs>
+    <path
+      d="M12 21s-7.5-4.6-9.5-9.3C1 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z"
+      fill="#E2E8F0"
+    />
+    <path
+      d="M12 21s-7.5-4.6-9.5-9.3C1 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z"
+      fill="#E11D48"
+      clipPath={`url(#h${Math.round(fill * 100)})`}
+    />
+  </svg>
+);
+
+const GameCard: React.FC<{ g: Game; isMobile: boolean }> = ({ g, isMobile }) => {
+  const [allLevels, setAllLevels] = useState(false);
+  const hearts = Math.max(1, Math.round(g.lives));
+  const perHeart = g.lives / hearts;
+  const hist = Object.entries(g.history ?? {}).sort();
+  const prev = hist.length > 1 ? hist[hist.length - 2][1] : null;
+  const shown = g.months.filter((m) => m.saved !== null).slice(-6).reverse();
+  const got = g.levels.filter((l) => l.got);
+  const next = g.levels.find((l) => !l.got);
+  return (
+    <Card>
+      <CardHead
+        title="Freedom game"
+        sub={`Your lives are the years between ${g.target}, when you want to be free, and ${g.latest}, the latest you'd accept. Every month that pushes freedom later costs time.`}
+      />
+      {g.needs.length > 0 && (
+        <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Add {g.needs.join(' and ')} in the plan below to play: the game needs them to work out your freedom age.
+        </p>
+      )}
+      <div className={`mt-3 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-[1fr_1fr]'}`}>
+        <div>
+          <div className="flex flex-wrap gap-0.5" role="img" aria-label={`${g.left.toFixed(1)} of ${g.lives} lives left`}>
+            {Array.from({ length: hearts }, (_, i) => (
+              <Heart key={i} fill={Math.max(0, Math.min(1, (g.left - i * perHeart) / perHeart))} />
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-slate-900">
+            <strong>
+              {g.left.toFixed(1).replace(/\.0$/, '')} of {g.lives} lives left
+            </strong>
+            {prev !== null && g.left !== prev && (
+              <span className={g.left > prev ? 'text-emerald-700' : 'text-rose-700'}>
+                {' '}
+                ({g.left > prev ? 'won back' : 'lost'} {span((g.left - prev) * 12)} since {monthLabel(hist[hist.length - 2][0])})
+              </span>
+            )}
+          </p>
+          <p className="mt-1 text-xs text-slate-600">
+            {g.free_at === null
+              ? `At this pace you wouldn't be free even by ${g.latest}. Every month that saves more than the plan brings a life back.`
+              : g.ahead > 0
+                ? `You're on course to be free at ${ageText(g.free_at)}: ${span(g.ahead * 12)} ahead of your target. All lives are safe.`
+                : `You're on course to be free at ${ageText(g.free_at)}, ${span((g.free_at - g.target) * 12)} after your target of ${g.target}.`}
+          </p>
+          {g.life_at.length > 0 && (
+            <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
+              <div className="text-xs font-semibold text-indigo-900">Your life by {g.target}, if you stay on course</div>
+              <ul className="mt-1.5 space-y-1 text-xs text-indigo-950">
+                {g.life_at.map((x) => (
+                  <li key={x.name + x.year}>
+                    At {x.age}: {x.name}
+                  </li>
+                ))}
+                <li>At {g.target}: free to stop working, or to keep going only because you want to.</li>
+              </ul>
+            </div>
+          )}
+        </div>
+        <div>
+          <div className="text-xs font-semibold text-slate-900">Month by month</div>
+          {shown.length === 0 ? (
+            <p className="mt-1 text-xs text-slate-500">Months appear here as your statements come in.</p>
+          ) : (
+            <ul className="mt-1.5 divide-y divide-slate-100">
+              {shown.map((m) => {
+                const diff = (m.saved ?? 0) - (m.planned ?? 0);
+                const cost = m.months;
+                return (
+                  <li key={m.month} className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
+                    <span className="text-slate-700">
+                      <strong className="text-slate-900">{monthLabel(m.month)}</strong>: saved {L(m.saved ?? 0)},{' '}
+                      {Math.abs(diff) < 500 ? 'as planned' : `${L(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the plan`}
+                    </span>
+                    <span
+                      className={`shrink-0 font-medium ${cost === null || Math.abs(cost) < 0.5 ? 'text-slate-500' : cost > 0 ? 'text-rose-700' : 'text-emerald-700'}`}
+                    >
+                      {cost === null || Math.abs(cost) < 0.5 ? 'no change' : `${cost > 0 ? '−' : '+'}${span(cost)}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="mt-4 text-xs font-semibold text-slate-900">
+            Levels: {got.length} of {g.levels.length}
+          </div>
+          {next && (
+            <p className="mt-1 text-xs text-slate-700">
+              Next: <strong>{next.name}</strong>. {next.life}
+            </p>
+          )}
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {(allLevels ? g.levels : g.levels.slice(0, 6)).map((l) => (
+              <li
+                key={l.name}
+                title={l.life}
+                className={`rounded-full px-2 py-0.5 text-[12px] ${l.got ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-500'}`}
+              >
+                {l.got ? '✓ ' : ''}
+                {l.name}
+              </li>
+            ))}
+          </ul>
+          {g.levels.length > 6 && (
+            <button type="button" className="mt-1 text-[12px] font-medium text-indigo-700 hover:underline" onClick={() => setAllLevels(!allLevels)}>
+              {allLevels ? 'Show fewer' : `Show all ${g.levels.length}`}
+            </button>
+          )}
+        </div>
       </div>
     </Card>
   );
@@ -402,6 +565,9 @@ const Editor: React.FC<{
             </Field>
             <Field label="Retire at age">
               <NumIn value={p.retire_age} onChange={(v) => set((x) => void (x.retire_age = v))} />
+            </Field>
+            <Field label="Latest age you'd accept to be free">
+              <NumIn value={p.latest_age || p.retire_age + 10} onChange={(v) => set((x) => void (x.latest_age = v))} />
             </Field>
             <Field label="Plan until age">
               <NumIn value={p.life_age} onChange={(v) => set((x) => void (x.life_age = v))} />
@@ -788,6 +954,8 @@ export const FinancialPlan: React.FC<{ isMobile: boolean; onToast: (m: string) =
           </div>
         </Card>
       </div>
+
+      {d.game && <GameCard g={d.game} isMobile={isMobile} />}
 
       <ScoreCard d={d} isMobile={isMobile} />
 

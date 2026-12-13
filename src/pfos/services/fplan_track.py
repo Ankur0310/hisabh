@@ -374,7 +374,8 @@ def build(s, today: date | None = None) -> dict:
     start_values = (p.get("start") or {}).get("values") or now["by_class"]
     plan = fplan.project(p, start, start_values)  # the plan as made
     heading = fplan.project(p, today, now["by_class"])  # from what you have today, with the same SIPs
-    months = monthly(s, txns, accts, today)
+    months12 = monthly(s, txns, accts, today, 12)
+    months = months12[-6:]
     proj = {"plan": plan, "now": heading}
     sc = score(s, p, proj, now, months, accts, txns, today)
     planned_now = plan_on(plan["rows"], start, today)
@@ -394,7 +395,29 @@ def build(s, today: date | None = None) -> dict:
         "years": year_on_year(s, txns, accts, today),
         "score": sc,
         "score_history": history(),
+        "game": _game(p, today, now["by_class"], months12, heading),
     }
+
+
+def _game(p: dict, today: date, by_class: dict, months: list[dict], heading: dict) -> dict | None:
+    from pfos.services import fplan_game
+
+    try:
+        return fplan_game.build(p, today, by_class, months, heading) | {"history": fplan_game.history()}
+    except Exception:  # noqa: BLE001 — the game is extra; the plan page must open
+        import logging
+
+        logging.getLogger(__name__).exception("freedom game failed")
+        return None
+
+
+def remember(out: dict, today: date) -> None:
+    """After the plan is worked out: keep this month's score and lives for their trends."""
+    remember_score(out["score"]["score"], today)
+    if out.get("game"):
+        from pfos.services import fplan_game
+
+        fplan_game.remember(out["game"]["left"], today)
 
 
 def suggest(s, today: date) -> dict:
