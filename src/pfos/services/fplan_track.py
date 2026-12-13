@@ -403,7 +403,11 @@ def _game(p: dict, today: date, by_class: dict, months: list[dict], heading: dic
     from pfos.services import fplan_game
 
     try:
-        return fplan_game.build(p, today, by_class, months, heading) | {"history": fplan_game.history()}
+        from pfos.services import fplan_story
+
+        game = fplan_game.build(p, today, by_class, months, heading) | {"history": fplan_game.history()}
+        game["story"] = fplan_story.build(game, today)
+        return game
     except Exception:  # noqa: BLE001 — the game is extra; the plan page must open
         import logging
 

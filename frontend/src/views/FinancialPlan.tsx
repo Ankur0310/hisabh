@@ -232,6 +232,126 @@ const ScoreCard: React.FC<{ d: PlanPage; isMobile: boolean }> = ({ d, isMobile }
   );
 };
 
+// ------------------------------------------------------------------ this month's story: the game as a short video script
+interface Story {
+  month: string;
+  world: number;
+  world_name: string;
+  moved: number;
+  seconds: number;
+  script: string;
+  scenes: { title: string; narration: string; visual: string; world: number; seconds: number }[];
+}
+
+const WORLD_BG = [
+  'linear-gradient(160deg,#334155,#0f172a)', // a rented room
+  'linear-gradient(160deg,#b45309,#78350f)', // your own home
+  'linear-gradient(160deg,#15803d,#14532d)', // a home with a view
+  'linear-gradient(160deg,#0284c7,#0e7490)', // by the sea
+];
+
+const StoryStrip: React.FC<{ s: Story; onToast: (m: string) => void }> = ({ s, onToast }) => {
+  const [at, setAt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const timer = useRef<number | null>(null);
+  const stop = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+    setPlaying(false);
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* no voice here */
+    }
+  };
+  const show = (i: number) => {
+    setAt(i);
+    const sc = s.scenes[i];
+    try {
+      const u = new SpeechSynthesisUtterance(sc.narration);
+      u.lang = 'en-IN';
+      window.speechSynthesis?.speak(u);
+    } catch {
+      /* reading aloud is a nicety */
+    }
+    timer.current = window.setTimeout(() => (i + 1 < s.scenes.length ? show(i + 1) : setPlaying(false)), sc.seconds * 1000 + 600);
+  };
+  const play = () => {
+    stop();
+    setPlaying(true);
+    show(0);
+  };
+  const sc = s.scenes[at];
+  const download = () => {
+    const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `hisabh-story-${s.month}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <div className="mt-5 border-t border-slate-100 pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <div className="text-xs font-semibold text-slate-900">Your story for {monthLabel(s.month)}</div>
+          <div className="text-[12px] text-slate-500">
+            {s.scenes.length} scenes, {s.seconds} seconds. You're in {s.world_name}
+            {s.moved < 0 ? ', one world down from last month.' : s.moved > 0 ? ', one world up from last month.' : '.'}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Btn primary onClick={playing ? stop : play}>
+            {playing ? 'Stop' : 'Play'}
+          </Btn>
+          <Btn
+            onClick={() =>
+              navigator.clipboard?.writeText(s.script).then(
+                () => onToast('Script copied'),
+                () => onToast("Couldn't copy here"),
+              )
+            }
+          >
+            Copy script
+          </Btn>
+          <Btn onClick={download}>Download for video</Btn>
+        </div>
+      </div>
+      <div
+        className="mt-3 flex aspect-[9/16] max-h-[26rem] w-full max-w-[15rem] flex-col justify-end rounded-xl p-4 text-white shadow-inner sm:float-left sm:mr-4"
+        style={{ background: WORLD_BG[sc.world] ?? WORLD_BG[0] }}
+        aria-live="polite"
+      >
+        <div className="text-[11px] opacity-80">
+          {at + 1} / {s.scenes.length} · {sc.title}
+        </div>
+        <div className="mt-1 text-base font-semibold leading-snug">{sc.narration}</div>
+      </div>
+      <ol className="mt-3 space-y-1.5 sm:mt-3">
+        {s.scenes.map((x, i) => (
+          <li key={i}>
+            <button
+              type="button"
+              onClick={() => {
+                stop();
+                setAt(i);
+              }}
+              className={`w-full rounded-md px-2 py-1.5 text-left text-xs ${i === at ? 'bg-indigo-50 text-indigo-950' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              <strong>{x.title}</strong> ({x.seconds}s): {x.narration}
+              <span className="mt-0.5 block text-[12px] text-slate-500">On screen: {x.visual}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="clear-both pt-2 text-[12px] text-slate-500">
+        The script has no amounts from your statements, no names and no accounts: only ages, time and your goals, so it can go
+        to a video tool.
+      </p>
+    </div>
+  );
+};
+
 // ------------------------------------------------------------------ the freedom game (hisabh Plus): free years and hearts
 interface Game {
   target: number;
@@ -248,6 +368,7 @@ interface Game {
   life_at: { name: string; year: number; age: number }[];
   history: Record<string, number>;
   needs: string[];
+  story: Story | null;
 }
 
 const ageText = (a: number) => {
@@ -280,7 +401,7 @@ const Heart: React.FC<{ fill: number; id: string }> = ({ fill, id }) => (
   </svg>
 );
 
-const GameCard: React.FC<{ g: Game; isMobile: boolean }> = ({ g, isMobile }) => {
+const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => void }> = ({ g, isMobile, onToast }) => {
   const [allLevels, setAllLevels] = useState(false);
   const hist = Object.entries(g.history ?? {}).sort();
   const before = hist.length > 1 ? hist[hist.length - 2] : null;
@@ -411,6 +532,7 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean }> = ({ g, isMobile }) => 
           )}
         </div>
       </div>
+      {g.story && <StoryStrip s={g.story} onToast={onToast} />}
     </Card>
   );
 };
@@ -973,7 +1095,7 @@ export const FinancialPlan: React.FC<{ isMobile: boolean; onToast: (m: string) =
         </Card>
       </div>
 
-      {d.game && <GameCard g={d.game} isMobile={isMobile} />}
+      {d.game && <GameCard g={d.game} isMobile={isMobile} onToast={onToast} />}
 
       <ScoreCard d={d} isMobile={isMobile} />
 
