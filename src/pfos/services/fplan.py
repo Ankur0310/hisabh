@@ -57,6 +57,8 @@ def defaults() -> dict:
         "outside": {},  # {class: rupees}: held outside the app (EPF, ESOPs, physical gold…)
         "start": None,  # {"date", "values": {class: rupees}}: where the plan began, to measure lag against
         "source": "",
+        # your life when you're free, in the freedom game: the same scene every month; only your age in it changes
+        "dream": {"me": "man", "partner": True, "place": "hills", "has": "cafe", "name": "", "text": ""},
     }
 
 

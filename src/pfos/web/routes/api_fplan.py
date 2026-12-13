@@ -62,7 +62,31 @@ def _clean(p: dict) -> dict:
     ]  # fmt: skip
     p["accounts"] = {str(k): v for k, v in (p.get("accounts") or {}).items() if v in (*fplan.CLASSES, "none")}
     p["outside"] = {k: float(v or 0) for k, v in (p.get("outside") or {}).items() if k in fplan.CLASSES}
+    p["dream"] = clean_dream(p.get("dream") or {})
     return p
+
+
+def clean_dream(d: dict) -> dict:
+    base = fplan.defaults()["dream"]
+    return {
+        "me": d.get("me") if d.get("me") in ("man", "woman") else base["me"],
+        "partner": bool(d.get("partner", base["partner"])),
+        "place": d.get("place") if d.get("place") in ("hills", "beach", "city") else base["place"],
+        "has": d.get("has") if d.get("has") in ("cafe", "home", "none") else base["has"],
+        "name": str(d.get("name") or "")[:30],
+        "text": str(d.get("text") or "")[:400],
+    }
+
+
+@router.post("/dream")
+def fplan_dream(body: dict):
+    """Your life when you're free (the freedom game's scene). Only this part of the plan changes."""
+    p = fplan.load()
+    if not p:
+        raise HTTPException(409, "Make your plan first.")
+    p["dream"] = clean_dream(body.get("dream") or {})
+    fplan.save(p)
+    return _page()
 
 
 @router.post("")

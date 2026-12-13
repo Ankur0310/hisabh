@@ -17,6 +17,7 @@ import {
   Spinner,
 } from '../components/ui';
 import { formatINR, formatINRCompact } from '../utils/format';
+import { Dream, FutureFace, FutureSelf } from '../components/FutureSelf';
 
 // ------------------------------------------------------------------ what the page gets (rupees)
 type ClassKey = 'equity_mf' | 'direct_equity' | 'intl_equity' | 'gold' | 'crypto' | 'debt' | 'cash';
@@ -235,22 +236,14 @@ const ScoreCard: React.FC<{ d: PlanPage; isMobile: boolean }> = ({ d, isMobile }
 // ------------------------------------------------------------------ this month's story: the game as a short video script
 interface Story {
   month: string;
-  world: number;
-  world_name: string;
-  moved: number;
+  before: number;
+  free_at: number;
   seconds: number;
   script: string;
-  scenes: { title: string; narration: string; visual: string; world: number; seconds: number }[];
+  scenes: { title: string; narration: string; visual: string; age: number; seconds: number }[];
 }
 
-const WORLD_BG = [
-  'linear-gradient(160deg,#334155,#0f172a)', // a rented room
-  'linear-gradient(160deg,#b45309,#78350f)', // your own home
-  'linear-gradient(160deg,#15803d,#14532d)', // a home with a view
-  'linear-gradient(160deg,#0284c7,#0e7490)', // by the sea
-];
-
-const StoryStrip: React.FC<{ s: Story; onToast: (m: string) => void }> = ({ s, onToast }) => {
+const StoryStrip: React.FC<{ s: Story; dream: Dream; onToast: (m: string) => void }> = ({ s, dream, onToast }) => {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const timer = useRef<number | null>(null);
@@ -276,14 +269,9 @@ const StoryStrip: React.FC<{ s: Story; onToast: (m: string) => void }> = ({ s, o
     }
     timer.current = window.setTimeout(() => (i + 1 < s.scenes.length ? show(i + 1) : setPlaying(false)), sc.seconds * 1000 + 600);
   };
-  const play = () => {
-    stop();
-    setPlaying(true);
-    show(0);
-  };
   const sc = s.scenes[at];
   const download = () => {
-    const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...s, dream }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `hisabh-story-${s.month}.json`;
@@ -296,12 +284,19 @@ const StoryStrip: React.FC<{ s: Story; onToast: (m: string) => void }> = ({ s, o
         <div>
           <div className="text-xs font-semibold text-slate-900">Your story for {monthLabel(s.month)}</div>
           <div className="text-[12px] text-slate-500">
-            {s.scenes.length} scenes, {s.seconds} seconds. You're in {s.world_name}
-            {s.moved < 0 ? ', one world down from last month.' : s.moved > 0 ? ', one world up from last month.' : '.'}
+            {s.scenes.length} scenes, {s.seconds} seconds
           </div>
         </div>
         <div className="flex gap-2">
-          <Btn primary onClick={playing ? stop : play}>
+          <Btn
+            primary
+            onClick={() => {
+              if (playing) return stop();
+              stop();
+              setPlaying(true);
+              show(0);
+            }}
+          >
             {playing ? 'Stop' : 'Play'}
           </Btn>
           <Btn
@@ -317,43 +312,109 @@ const StoryStrip: React.FC<{ s: Story; onToast: (m: string) => void }> = ({ s, o
           <Btn onClick={download}>Download for video</Btn>
         </div>
       </div>
-      <div
-        className="mt-3 flex aspect-[9/16] max-h-[26rem] w-full max-w-[15rem] flex-col justify-end rounded-xl p-4 text-white shadow-inner sm:float-left sm:mr-4"
-        style={{ background: WORLD_BG[sc.world] ?? WORLD_BG[0] }}
-        aria-live="polite"
-      >
-        <div className="text-[11px] opacity-80">
-          {at + 1} / {s.scenes.length} · {sc.title}
+      <div className="mt-3 grid gap-4 sm:grid-cols-[15rem_1fr]">
+        <div className="flex aspect-[9/16] w-full max-w-[15rem] flex-col overflow-hidden rounded-xl bg-slate-900 text-white" aria-live="polite">
+          <FutureSelf dream={dream} age={sc.age} className="mt-10 w-full" />
+          <div className="flex flex-1 flex-col justify-end p-4">
+            <div className="text-[11px] opacity-70">
+              {at + 1} / {s.scenes.length} · {sc.title}
+            </div>
+            <div className="mt-1 text-[15px] font-semibold leading-snug">{sc.narration}</div>
+          </div>
         </div>
-        <div className="mt-1 text-base font-semibold leading-snug">{sc.narration}</div>
+        <ol className="space-y-1.5">
+          {s.scenes.map((x, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                onClick={() => {
+                  stop();
+                  setAt(i);
+                }}
+                className={`w-full rounded-md px-2 py-1.5 text-left text-xs ${i === at ? 'bg-indigo-50 text-indigo-950' : 'text-slate-700 hover:bg-slate-50'}`}
+              >
+                <strong>{x.title}</strong> ({x.seconds}s): {x.narration}
+                <span className="mt-0.5 block text-[12px] text-slate-500">On screen: {x.visual}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
-      <ol className="mt-3 space-y-1.5 sm:mt-3">
-        {s.scenes.map((x, i) => (
-          <li key={i}>
-            <button
-              type="button"
-              onClick={() => {
-                stop();
-                setAt(i);
-              }}
-              className={`w-full rounded-md px-2 py-1.5 text-left text-xs ${i === at ? 'bg-indigo-50 text-indigo-950' : 'text-slate-700 hover:bg-slate-50'}`}
-            >
-              <strong>{x.title}</strong> ({x.seconds}s): {x.narration}
-              <span className="mt-0.5 block text-[12px] text-slate-500">On screen: {x.visual}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className="clear-both pt-2 text-[12px] text-slate-500">
-        The script has no amounts from your statements, no names and no accounts: only ages, time and your goals, so it can go
-        to a video tool.
+      <p className="pt-2 text-[12px] text-slate-500">
+        The script has no amounts from your statements, no names and no accounts: only ages, time and the life you wrote, so it
+        can go to a video tool.
       </p>
     </div>
   );
 };
 
-// ------------------------------------------------------------------ the freedom game (hisabh Plus): free years and hearts
+// ------------------------------------------------------------------ the life you wrote: the same scene every month
+const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onToast: (m: string) => void; onClose: () => void }> = ({
+  dream,
+  onSaved,
+  onToast,
+  onClose,
+}) => {
+  const [v, setV] = useState<Dream>(dream);
+  const [busy, setBusy] = useState(false);
+  const pick = (label: string, key: keyof Dream, options: [string, string][]) => (
+    <Field label={label}>
+      <Select value={String(v[key])} onChange={(e) => setV({ ...v, [key]: key === 'partner' ? e.target.value === 'true' : e.target.value })}>
+        {options.map(([val, name]) => (
+          <option key={val} value={val}>
+            {name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  return (
+    <div className="mt-3 rounded-lg border border-slate-200 p-3">
+      <div className="text-xs font-semibold text-slate-900">Your life when you're free</div>
+      <p className="text-[12px] text-slate-500">Write it once. Every month the scene stays the same; only your age in it changes.</p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+        {pick('You', 'me', [['man', 'A man'], ['woman', 'A woman']])}
+        {pick('With', 'partner', [['true', 'Your partner'], ['false', 'On your own']])}
+        {pick('Where', 'place', [['hills', 'In the hills'], ['beach', 'By the sea'], ['city', 'In the city']])}
+        {pick('Doing', 'has', [['cafe', 'Running your own café'], ['home', 'At your own home'], ['none', 'Just slow mornings']])}
+        {v.has === 'cafe' && (
+          <Field label="Your café's name">
+            <Input value={v.name} maxLength={30} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Pine Cup" />
+          </Field>
+        )}
+      </div>
+      <Field label="In your words (goes into the story)">
+        <Input value={v.text} maxLength={400} onChange={(e) => setV({ ...v, text: e.target.value })} placeholder="Live music on Fridays, mountain treks on Mondays." />
+      </Field>
+      <div className="mt-3 flex gap-2">
+        <Btn
+          primary
+          busy={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              onSaved(await sendJSON<PlanPage>('POST', '/fplan/dream', { dream: v }));
+              onToast('Your life is saved');
+              onClose();
+            } catch (e) {
+              onToast(String((e as Error).message || e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Save my life
+        </Btn>
+        <Btn onClick={onClose}>Cancel</Btn>
+      </div>
+    </div>
+  );
+};
+
+// ------------------------------------------------------------------ the freedom game (hisabh Plus): the future you, ageing month by month
 interface Game {
+  dream: Dream;
+  timeline: { month: string; free_at: number; change: number }[];
   target: number;
   life: number;
   free_at: number | null;
@@ -384,37 +445,30 @@ const span = (months: number) => {
   const r = Math.round(m);
   return `${r} month${r === 1 ? '' : 's'}`;
 };
+const PLACE: Record<string, string> = { hills: 'in the hills', beach: 'by the sea', city: 'in the city' };
 
-const Heart: React.FC<{ fill: number; id: string }> = ({ fill, id }) => (
-  <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
-    <defs>
-      <clipPath id={id}>
-        <rect x="0" y="0" width={24 * fill} height="24" />
-      </clipPath>
-    </defs>
-    <path d="M12 21s-7.5-4.6-9.5-9.3C1 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z" fill="#E2E8F0" />
-    <path
-      d="M12 21s-7.5-4.6-9.5-9.3C1 8.2 3.4 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.6 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z"
-      fill="#E11D48"
-      clipPath={`url(#${id})`}
-    />
-  </svg>
-);
-
-const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => void }> = ({ g, isMobile, onToast }) => {
+const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => void; onSaved: (d: PlanPage) => void }> = ({
+  g,
+  isMobile,
+  onToast,
+  onSaved,
+}) => {
   const [allLevels, setAllLevels] = useState(false);
-  const hist = Object.entries(g.history ?? {}).sort();
-  const before = hist.length > 1 ? hist[hist.length - 2] : null;
-  const drift = before && g.free_at !== null ? (g.free_at - before[1]) * 12 : null; // > 0: freedom moved later
+  const [editDream, setEditDream] = useState(false);
+  const [seen, setSeen] = useState<number | null>(null); // a month picked in the strip
   const shown = g.months.filter((m) => m.saved !== null).slice(-6).reverse();
   const got = g.levels.filter((l) => l.got);
   const next = g.levels.find((l) => !l.got);
-  const lostThisYear = g.hearts.total - g.hearts.left;
+  const last = g.timeline.length > 1 ? g.timeline[g.timeline.length - 2] : null;
+  const where =
+    g.dream.has === 'cafe' ? `at ${g.dream.name || 'your café'} ${PLACE[g.dream.place]}` : g.dream.has === 'home' ? `at home ${PLACE[g.dream.place]}` : PLACE[g.dream.place];
+  const picked = seen !== null ? g.timeline[seen] : null;
+  const age = picked ? picked.free_at : g.free_at;
   return (
     <Card>
       <CardHead
         title="Freedom game"
-        sub="Every rupee you spend is paid in free life. See what each month cost you."
+        sub="The life you want, and how old you'll be when you get there. Every month moves that age."
         right={<span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white">Plus · free in beta</span>}
       />
       {g.needs.length > 0 && (
@@ -422,67 +476,84 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
           Add {g.needs.join(' and ')} in the plan below to play: the game needs them to work out when you'll be free.
         </p>
       )}
-      <div className={`mt-3 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-[1fr_1fr]'}`}>
+      <div className={`mt-3 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-[1.3fr_1fr]'}`}>
         <div>
-          {g.free_at === null ? (
-            <p className="text-base font-semibold text-rose-700">
-              At this pace you won't be free before {g.life}. Every month that saves more than the plan changes that.
-            </p>
+          {age !== null ? (
+            <FutureSelf dream={g.dream} age={age} className="w-full rounded-xl" />
           ) : (
+            <div className="flex aspect-[400/260] items-center justify-center rounded-xl bg-slate-100 p-6 text-center text-sm text-slate-600">
+              At this pace you won't get here before {g.life}. Every month that saves more than the plan brings it back.
+            </div>
+          )}
+          <div className="mt-1 flex items-center justify-between text-[12px] text-slate-500">
+            <span>
+              {picked ? `After ${monthLabel(picked.month)}` : 'Today'}: you {where}
+              {g.dream.partner ? ', with your partner' : ''}
+              {age !== null ? `, at ${ageText(age)}` : ''}.
+            </span>
+            <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setEditDream(!editDream)}>
+              Change your life
+            </button>
+          </div>
+          {editDream && <DreamEditor dream={g.dream} onSaved={onSaved} onToast={onToast} onClose={() => setEditDream(false)} />}
+        </div>
+        <div>
+          {g.free_at !== null && (
             <>
-              <div className="text-[12px] text-slate-500">You'll be free at</div>
+              <div className="text-[12px] text-slate-500">You get this life at</div>
               <div className="font-mono text-2xl font-bold text-slate-900">{ageText(g.free_at)}</div>
               <p className="mt-0.5 text-sm text-slate-700">
-                That's <strong>{g.free_years.toFixed(1).replace(/\.0$/, '')} free years</strong> to live as you choose
                 {g.ahead !== null &&
-                  (g.ahead >= 0
-                    ? `, ${span(g.ahead * 12)} before your target of ${g.target}.`
-                    : `, ${span(-g.ahead * 12)} after your target of ${g.target}.`)}
+                  (g.ahead >= 0 ? `${span(g.ahead * 12)} before your target of ${g.target}. ` : `${span(-g.ahead * 12)} after your target of ${g.target}. `)}
+                Then <strong>{g.free_years.toFixed(1).replace(/\.0$/, '')} years</strong> of it.
               </p>
-              {drift !== null && Math.abs(drift) >= 0.1 && (
-                <p className={`mt-2 text-sm font-semibold ${drift > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                  {drift > 0 ? `You lost ${span(drift)} of free life` : `You won ${span(drift)} of free life`} since{' '}
-                  {monthLabel(before![0])}.
+              {last && Math.abs(g.free_at - last.free_at) * 12 >= 0.1 && (
+                <p className={`mt-2 text-sm font-semibold ${g.free_at > last.free_at ? 'text-rose-700' : 'text-emerald-700'}`}>
+                  {g.free_at > last.free_at
+                    ? `This month aged you ${span((g.free_at - last.free_at) * 12)}.`
+                    : `This month made you ${span((last.free_at - g.free_at) * 12)} younger.`}
                 </p>
               )}
             </>
           )}
           {g.days_per !== null && g.days_per > 0 && (
             <p className="mt-3 rounded-lg bg-slate-900 px-3 py-2 text-sm text-white">
-              Every {L(g.per)} you don't spend today = <strong>{Math.round(g.days_per)} days</strong> of freedom.
+              Every {L(g.per)} you don't spend gets you there <strong>{Math.round(g.days_per)} days</strong> sooner.
             </p>
           )}
-          <div className="mt-4">
-            <div className="flex flex-wrap gap-0.5" role="img" aria-label={`${g.hearts.left} of ${g.hearts.total} hearts left in ${g.hearts.year}`}>
-              {Array.from({ length: g.hearts.total }, (_, i) => (
-                <Heart key={i} id={`heart-${i}`} fill={Math.max(0, Math.min(1, g.hearts.left - i))} />
-              ))}
+          {g.timeline.length > 1 && (
+            <div className="mt-4">
+              <div className="text-xs font-semibold text-slate-900">You, month by month</div>
+              <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1">
+                {g.timeline.slice(-8).map((t) => {
+                  const i = g.timeline.indexOf(t);
+                  return (
+                    <button
+                      key={t.month}
+                      type="button"
+                      onClick={() => setSeen(seen === i ? null : i)}
+                      className={`shrink-0 rounded-lg p-0.5 text-center ${seen === i ? 'ring-2 ring-indigo-500' : ''}`}
+                      title={`${monthLabel(t.month)}: you'd get there at ${ageText(t.free_at)}`}
+                    >
+                      <FutureFace dream={g.dream} age={t.free_at} className="h-12 w-12 rounded-md" />
+                      <div className="text-[11px] text-slate-500">{monthLabel(t.month).split(' ')[0]}</div>
+                      <div className={`text-[11px] font-semibold ${t.change > 0.1 ? 'text-rose-700' : t.change < -0.1 ? 'text-emerald-700' : 'text-slate-600'}`}>
+                        {Math.floor(t.free_at)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <p className="mt-1 text-xs text-slate-600">
-              {g.hearts.left.toFixed(1).replace(/\.0$/, '')} of {g.hearts.total} hearts left in {g.hearts.year}. Each heart is a month of
-              freedom.{' '}
-              {lostThisYear >= 0.5
-                ? `This year has cost you ${span(lostThisYear)} so far; save more than the plan to win them back.`
-                : 'You haven\'t lost any this year.'}{' '}
-              Hearts refill every January.
-            </p>
+          )}
+          <div className="mt-3 text-xs text-slate-600">
+            {g.hearts.left.toFixed(1).replace(/\.0$/, '')} of {g.hearts.total} hearts left in {g.hearts.year} (one heart = a month).
           </div>
-          {g.life_at.length > 0 && (
-            <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3">
-              <div className="text-xs font-semibold text-indigo-900">Your life by {g.target}, if you stay on course</div>
-              <ul className="mt-1.5 space-y-1 text-xs text-indigo-950">
-                {g.life_at.map((x) => (
-                  <li key={x.name + x.year}>
-                    At {x.age}: {x.name}
-                  </li>
-                ))}
-                <li>At {g.target}: work becomes a choice.</li>
-              </ul>
-            </div>
-          )}
         </div>
+      </div>
+      <div className={`mt-5 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <div>
-          <div className="text-xs font-semibold text-slate-900">What each month cost you</div>
+          <div className="text-xs font-semibold text-slate-900">What each month did</div>
           {shown.length === 0 ? (
             <p className="mt-1 text-xs text-slate-500">Months appear here as your statements come in.</p>
           ) : (
@@ -498,14 +569,16 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
                       {Math.abs(diff) < 500 ? 'as planned' : `${L(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than the plan`}
                     </span>
                     <span className={`shrink-0 font-semibold ${none ? 'text-slate-500' : cost! > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                      {none ? 'no change' : `${cost! > 0 ? 'lost' : 'won'} ${span(cost!)}`}
+                      {none ? 'no change' : cost! > 0 ? `aged you ${span(cost!)}` : `${span(cost!)} younger`}
                     </span>
                   </li>
                 );
               })}
             </ul>
           )}
-          <div className="mt-4 text-xs font-semibold text-slate-900">
+        </div>
+        <div>
+          <div className="text-xs font-semibold text-slate-900">
             Levels: {got.length} of {g.levels.length}
           </div>
           {next && (
@@ -530,9 +603,18 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
               {allLevels ? 'Show fewer' : `Show all ${g.levels.length}`}
             </button>
           )}
+          {g.life_at.length > 0 && (
+            <ul className="mt-3 space-y-1 text-xs text-slate-700">
+              {g.life_at.map((x) => (
+                <li key={x.name + x.year}>
+                  On the way, at {x.age}: {x.name}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
-      {g.story && <StoryStrip s={g.story} onToast={onToast} />}
+      {g.story && <StoryStrip s={g.story} dream={g.dream} onToast={onToast} />}
     </Card>
   );
 };
@@ -1095,7 +1177,7 @@ export const FinancialPlan: React.FC<{ isMobile: boolean; onToast: (m: string) =
         </Card>
       </div>
 
-      {d.game && <GameCard g={d.game} isMobile={isMobile} onToast={onToast} />}
+      {d.game && <GameCard g={d.game} isMobile={isMobile} onToast={onToast} onSaved={setFresh} />}
 
       <ScoreCard d={d} isMobile={isMobile} />
 

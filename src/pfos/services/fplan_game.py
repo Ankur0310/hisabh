@@ -132,7 +132,18 @@ def build(p: dict, today: date, by_class: dict, months: list[dict], heading: dic
     if free is not None:
         richer = freedom_age(p, today, by_class | {"equity_mf": float(by_class.get("equity_mf", 0)) + PER}, until)
         days = round((free - richer) * 365.25, 1) if richer is not None else None
+    timeline = []  # the age you'd be free at after each month, walking back from today's
+    after = free
+    for m in reversed(report):
+        if after is None:
+            break
+        if m["months"] is None:
+            continue
+        timeline.append({"month": m["month"], "free_at": round(after, 2), "change": m["months"]})
+        after = after - m["months"] / 12
     return {
+        "dream": p.get("dream") or fplan.defaults()["dream"],
+        "timeline": timeline[:12][::-1],
         "target": target,
         "life": life,
         "free_at": free,

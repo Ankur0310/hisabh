@@ -32,11 +32,16 @@ def test_free_years_hearts_and_what_money_is_worth_in_days():
             "invested": 0,
         },  # last year: not this year's hearts
     ]
+    months.sort(key=lambda m: m["month"])  # as the app gives them: oldest first
     g = fplan_game.build(p, TODAY, HELD, months, {"fire_number": 5e7})
     assert g["free_at"] and g["free_years"] == round(85 - g["free_at"], 2)
     assert g["ahead"] == round(40 - g["free_at"], 2)
     bad = next(m for m in g["months"] if m["month"] == "2026-10")["months"]
     assert bad > 0 and g["hearts"] == {"total": 10, "left": round(max(0, 10 - bad - 0), 1), "year": 2026}
+    tl = g["timeline"]  # the age you'd be free at after each month: before October it was sooner
+    assert [x["month"] for x in tl] == ["2025-12", "2026-10", "2026-11"] and tl[-1]["free_at"] == round(g["free_at"], 2)
+    assert tl[1]["free_at"] == round(g["free_at"], 2) and tl[0]["free_at"] < tl[1]["free_at"]
+    assert g["dream"]["place"] == "hills"
     assert g["days_per"] > 0 and g["per"] == 10_000  # ₹10,000 more today: free that many days sooner
     assert not g["needs"]
 
