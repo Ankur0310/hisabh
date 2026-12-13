@@ -13,7 +13,7 @@ from datetime import date
 
 HOST = "imap.gmail.com"
 PORT = 993
-TIMEOUT = 120
+TIMEOUT = 60  # seconds with no data at all before giving up (a slow download still goes on)
 MAX_MESSAGE = 25 * 1024 * 1024  # Gmail's own attachment limit
 
 # Emails that may carry a statement: any attachment we can read, with a statement-like word somewhere. The

@@ -49,6 +49,7 @@ BOXES = "mail_boxes"  # [{"address", "secret"}]: every Gmail you connected; the 
 LAST_CHECK, LAST_ERROR, SEEN, LOG = "mail_last_check", "mail_last_error", "mail_seen", "mail_log"
 RULES = "mail_rules"  # [{"from", "subject", "account"}]: your answers for emails like this (account None = skip)
 DAYS = 400  # how far back each check looks (emails already handled are skipped without downloading)
+HEADER_CHUNK = 50  # email headers asked for at a time: small, so one slow answer costs little
 VERSION, CURRENT = "mail_version", "2"  # 2: old and first statements are imported, so look at every email again
 EVERY_HOURS = 4
 KEEP_SEEN, KEEP_LOG = 4000, 60
@@ -537,7 +538,11 @@ def _check(today: date) -> Result:
         return res
     problems = []
     for b in boxes:
-        why = _check_box(b["address"], b["secret"], seen, res, today, many=len(boxes) > 1)
+        try:
+            why = _check_box(b["address"], b["secret"], seen, res, today, many=len(boxes) > 1)
+        except Exception as e:  # noqa: BLE001 — one mailbox's trouble doesn't stop the others
+            log.exception("Gmail: checking %s stopped", b["address"])
+            why = f"The check stopped: {e}"
         if why:
             problems.append(f"{b['address']}: {why}" if len(boxes) > 1 else why)
     stopped = " ".join(problems)
@@ -567,17 +572,46 @@ def _check_box(address: str, secret: str, seen: set, res: Result, today: date, m
     except gmail.CantReach as e:
         return str(e)
     where = f" in {address}" if many else ""
+
+    def again(do):
+        """Run `do(box)`; if Gmail times out, sign in afresh once and try again (a timed-out connection is dead)."""
+        nonlocal box
+        try:
+            return do(box)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Gmail: timed out or failed (%s); signing in again", e)
+            box.close()
+            box = gmail.open_mailbox(address, password)
+            return do(box)
+
+    slow = (
+        "Gmail is answering very slowly right now ({e}). Nothing is lost: what was read is kept and the rest is "
+        "read on the next check. If it keeps happening, check the laptop's internet connection."
+    )
     try:
         _progress["step"] = f"Searching for statement emails{where}"
-        uids = box.search(today - timedelta(days=DAYS))
-        _progress["step"] = f"Found {len(uids)} possible emails; skipping the ones already looked at"
+        try:
+            uids = again(lambda b: b.search(today - timedelta(days=DAYS)))
+        except Exception as e:  # noqa: BLE001
+            return slow.format(e=e)
         todo = []
-        for uid, (size, head) in box.headers(uids).items():  # only the headers: handled emails aren't downloaded
-            key = _key(email.message_from_bytes(head, policy=email.policy.default), f"{address}/{uid}")
-            if key not in seen and size <= gmail.MAX_MESSAGE:
-                todo.append(uid)
+        for i in range(0, len(uids), HEADER_CHUNK):  # only the headers: handled emails aren't downloaded
+            _progress["step"] = f"Found {len(uids)} possible emails; skipping the ones already looked at ({i} done)"
+            part = uids[i : i + HEADER_CHUNK]
+            try:
+                heads = again(lambda b, part=part: b.headers(part))
+            except Exception as e:  # noqa: BLE001 — read what was found so far; the rest next time
+                log.warning("Gmail: couldn't read email headers: %s", e)
+                stopped = slow.format(e=e)
+                break
+            for uid, (size, head) in heads.items():
+                key = _key(email.message_from_bytes(head, policy=email.policy.default), f"{address}/{uid}")
+                if key not in seen and size <= gmail.MAX_MESSAGE:
+                    todo.append(uid)
+        if stopped and not todo:
+            return stopped
         _progress.update(total=len(todo), done=0, step=f"Reading statement emails{where}")
-        failures, stopped = 0, ""
+        failures = 0
         for uid in todo:
             try:
                 raw = box.fetch(uid)

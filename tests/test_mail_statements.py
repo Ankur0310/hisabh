@@ -581,3 +581,50 @@ def test_a_first_version_mailbox_is_kept(riya, monkeypatch):
         auto._put(s, auto.ON, "1")
     assert auto.state()["addresses"] == [ADDRESS]
     assert auto.check().error == ""
+
+
+def test_slow_headers_sign_in_again_and_never_crash(riya, monkeypatch):
+    client, stm, ids = riya
+
+    class SlowOnce(FakeMailbox):
+        broken = True
+
+        def headers(self, uids):
+            if self.broken:
+                self.broken = False
+                raise TimeoutError("The read operation timed out")
+            return super().headers(uids)
+
+    box = SlowOnce([mail("HDFC Bank <alerts@hdfcbank.example>", "Millennia card statement",
+                         [("Statement_Oct.pdf", (stm / "HDFC Millennia card Oct 2026.pdf").read_bytes())], "h1")])  # fmt: skip
+    use(monkeypatch, box)
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    assert (r.imported, r.error) == (1, "")
+
+
+def test_headers_that_never_come_are_reported_not_a_crash(riya, monkeypatch):
+    class Dead(FakeMailbox):
+        def headers(self, uids):
+            raise TimeoutError("The read operation timed out")
+
+    msgs = [mail("Bank <a@bank.example>", "Statement", [("s.pdf", b"%PDF-1.4")], f"x{i}") for i in range(3)]
+    use(monkeypatch, Dead(msgs))
+    auto.connect(ADDRESS, APP_PASSWORD)
+    r = auto.check()
+    assert "answering very slowly" in r.error and "Nothing is lost" in auto.state()["error"]
+
+
+def test_headers_are_asked_for_in_small_parts(riya, monkeypatch):
+    asked = []
+
+    class Counting(FakeMailbox):
+        def headers(self, uids):
+            asked.append(len(uids))
+            return super().headers(uids)
+
+    msgs = [mail("Bank <a@bank.example>", "Hello", [], f"y{i}") for i in range(auto.HEADER_CHUNK + 5)]
+    use(monkeypatch, Counting(msgs))
+    auto.connect(ADDRESS, APP_PASSWORD)
+    auto.check()
+    assert asked == [auto.HEADER_CHUNK, 5]
