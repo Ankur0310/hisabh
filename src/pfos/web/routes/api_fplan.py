@@ -41,13 +41,10 @@ def _clean(p: dict) -> dict:
             date.fromisoformat(p["dob"])
         p["retire_age"] = int(p["retire_age"])
         p["life_age"] = int(p["life_age"])
-        p["latest_age"] = int(p.get("latest_age") or 0)
     except (TypeError, ValueError):
         raise HTTPException(400, "Check the date of birth and the ages.") from None
     if not 18 <= p["retire_age"] < p["life_age"] <= 110:
         raise HTTPException(400, "Retirement age must come before the age the plan runs to.")
-    if p["latest_age"] and not p["retire_age"] < p["latest_age"] < p["life_age"]:
-        raise HTTPException(400, "The latest age you'd accept must come after the age you want to be free.")
     for k in fplan.CLASSES:
         c = p["classes"].setdefault(k, base["classes"][k])
         for f in ("current", "sip", "step_up", "return"):

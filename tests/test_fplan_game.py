@@ -3,7 +3,6 @@
 from datetime import date
 
 from tests.test_fplan import _simple
-from tests.test_m4_learning import env  # noqa: F401
 
 from pfos.services import fplan, fplan_game
 
@@ -21,14 +20,24 @@ def test_freedom_age_moves_with_money():
     assert fplan_game.freedom_age(p | {"expenses": [{"name": "x", "monthly": 10_000_000}]}, TODAY, HELD, 60) is None
 
 
-def test_lives_are_the_years_between_target_and_latest():
-    p = _simple(retire_age=40)
-    assert fplan_game.latest_age(p) == 50
-    assert fplan_game.latest_age(p | {"latest_age": 45}) == 45
-    months = [{"month": "2026-11", "income": 150_000, "expenses": 60_000, "invested": 50_000}]
+def test_free_years_hearts_and_what_money_is_worth_in_days():
+    p = _simple(retire_age=40, life_age=85)
+    months = [
+        {"month": "2026-10", "income": 150_000, "expenses": 140_000, "invested": 0},  # 80k over the plan
+        {"month": "2026-11", "income": 150_000, "expenses": 60_000, "invested": 50_000},  # as planned
+        {
+            "month": "2025-12",
+            "income": 150_000,
+            "expenses": 160_000,
+            "invested": 0,
+        },  # last year: not this year's hearts
+    ]
     g = fplan_game.build(p, TODAY, HELD, months, {"fire_number": 5e7})
-    assert g["lives"] == 10 and 0 <= g["left"] <= 10 and g["free_at"]
-    assert g["left"] == round(max(0, min(10, 50 - g["free_at"])), 2)
+    assert g["free_at"] and g["free_years"] == round(85 - g["free_at"], 2)
+    assert g["ahead"] == round(40 - g["free_at"], 2)
+    bad = next(m for m in g["months"] if m["month"] == "2026-10")["months"]
+    assert bad > 0 and g["hearts"] == {"total": 10, "left": round(max(0, 10 - bad - 0), 1), "year": 2026}
+    assert g["days_per"] > 0 and g["per"] == 10_000  # ₹10,000 more today: free that many days sooner
     assert not g["needs"]
 
 
@@ -69,14 +78,3 @@ def test_says_what_it_needs():
     p["income"]["monthly"] = 0
     g = fplan_game.build(p, TODAY, HELD, [], {"fire_number": 0})
     assert g["needs"] == ["your date of birth", "your monthly income"]
-
-
-def test_the_latest_age_is_saved_and_checked(env):
-    from fp_workbook import workbook
-
-    c, ids, _ = env
-    d = c.post("/api/v1/fplan/import", files={"file": ("plan.xlsx", workbook(), "application/vnd.ms-excel")}).json()
-    d2 = c.post("/api/v1/fplan", json={"plan": d["inputs"] | {"latest_age": 55}}).json()
-    assert d2["inputs"]["latest_age"] == 55 and d2["game"]["lives"] == 5
-    bad = c.post("/api/v1/fplan", json={"plan": d["inputs"] | {"latest_age": 45}})
-    assert bad.status_code == 400 and "after the age you want to be free" in bad.text

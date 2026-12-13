@@ -417,7 +417,7 @@ def remember(out: dict, today: date) -> None:
     if out.get("game"):
         from pfos.services import fplan_game
 
-        fplan_game.remember(out["game"]["left"], today)
+        fplan_game.remember(out["game"]["free_at"], today)
 
 
 def suggest(s, today: date) -> dict:

@@ -1,12 +1,12 @@
-"""The freedom game (D91): your plan as lives, levels and a monthly report, worked out from your real money.
+"""The freedom game (D91), hisabh Plus: your plan as free years, hearts and levels, from your real money.
 
-- Lives are years. You choose the age you want to be free (the plan's retirement age) and the latest age you'd
-  accept; the years between are your lives. Each month, from what you hold today and the plan's income, spending
-  and SIPs from here on, hisabh works out the age you'd be free at. Every year past your target costs a life.
-- Each month is blamed for exactly what it did: had that month gone as planned (saved what the plan saves), how much
-  sooner would you be free? A month that saved more wins time back.
+- Free years: from the age you'd be free at (worked out every month, to the month, from what you hold and the plan
+  from here on) to the end of the plan's life. Spending is paid in free life: every month says how many weeks or
+  months of freedom it won or lost, and what ₹10,000 is worth in days of freedom.
+- Hearts: 10 a year, one heart = one month of freedom. A month that pushes freedom later by 3 months takes 3
+  hearts; a month that saves more than the plan gives them back. They come back full every January.
 - Levels unlock from what you have: an emergency fund, no loans, the first lakhs invested, each step to FIRE.
-- "Your life at your target age": the goals done by then, in your own words.
+- "Your life by your target age": the goals done by then, in your own words.
 Nothing here is sent anywhere: it is arithmetic on the plan and your statements.
 """
 
@@ -19,13 +19,10 @@ from datetime import date
 from pfos import settings_store
 from pfos.services import fplan
 
-LIVES = "fplan_lives"  # {"YYYY-MM": lives left, in years}
+LIVES = "fplan_lives"  # {"YYYY-MM": the age you'd be free at, as worked out that month}
+HEARTS = 10  # a year; one heart = one month of freedom
+PER = 10_000  # "₹10,000 is worth N days of freedom"
 MILESTONES = (1e5, 1e6, 2.5e6, 5e6, 1e7, 2.5e7, 5e7, 1e8)
-
-
-def latest_age(p: dict) -> float:
-    target = float(p["retire_age"])
-    return max(target + 1, float(p.get("latest_age") or 0) or target + 10)
 
 
 def freedom_age(p: dict, on: date, values: dict, until: float) -> float | None:
@@ -123,23 +120,28 @@ def life_at(p: dict, today: date, age: float, target: float) -> list[dict]:
 def build(p: dict, today: date, by_class: dict, months: list[dict], heading: dict) -> dict:
     """Everything the game shows."""
     target = float(p["retire_age"])
-    latest = latest_age(p)
-    until = min(float(p["life_age"]) - 1, latest + 15)
+    life = float(p["life_age"])
+    until = life - 1
     age = fplan.age_on(p["dob"], today)
     free = freedom_age(p, today, by_class, until)
-    total = latest - target
-    left = 0.0 if free is None else max(0.0, min(total, latest - free))
     start = date.fromisoformat((p.get("start") or {}).get("date") or today.isoformat())
     spend = [m["expenses"] for m in months if m["expenses"]]
     report = months_report(p, start, today, by_class, months, free, until)
+    lost = sum(m["months"] for m in report if m["months"] is not None and m["month"].startswith(f"{today.year}-"))
+    days = None
+    if free is not None:
+        richer = freedom_age(p, today, by_class | {"equity_mf": float(by_class.get("equity_mf", 0)) + PER}, until)
+        days = round((free - richer) * 365.25, 1) if richer is not None else None
     return {
         "target": target,
-        "latest": latest,
-        "lives": round(total, 1),
-        "left": round(left, 2),
+        "life": life,
         "free_at": free,
-        "ahead": round(max(0.0, target - free), 2) if free is not None else 0.0,
+        "free_years": round(life - free, 2) if free is not None else 0.0,
+        "ahead": round(target - free, 2) if free is not None else None,
         "age": round(age, 1),
+        "hearts": {"total": HEARTS, "left": round(max(0.0, min(HEARTS, HEARTS - lost)), 1), "year": today.year},
+        "per": PER,
+        "days_per": days,
         "months": report,
         "levels": levels(
             p, by_class, float(heading.get("fire_number") or 0), free, age, sum(spend) / len(spend) if spend else 0
@@ -156,12 +158,14 @@ def build(p: dict, today: date, by_class: dict, months: list[dict], heading: dic
     }
 
 
-def remember(left: float, today: date) -> None:
-    """Keep this month's lives for the trend. Call outside a session (settings open their own)."""
+def remember(free_at: float | None, today: date) -> None:
+    """Keep this month's freedom age for the trend. Call outside a session (settings open their own)."""
+    if free_at is None:
+        return
     hist = history()
     key = f"{today:%Y-%m}"
-    if hist.get(key) != left:
-        hist[key] = left
+    if hist.get(key) != free_at:
+        hist[key] = free_at
         settings_store.set(LIVES, json.dumps(dict(sorted(hist.items())[-36:])))
 
 
