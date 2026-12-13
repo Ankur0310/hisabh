@@ -91,7 +91,20 @@ def pair(name: str = "My phone") -> dict[str, Any]:
         }
     )
     _save_devices(items)
-    return {"v": 1, "app": "hisabh", "hosts": lan_addresses(), "port": port(), "id": dev_id, "t": token, "k": key}
+    return {
+        "v": 1, "app": "hisabh", "hosts": lan_addresses(), "port": port(), "id": dev_id, "t": token, "k": key,
+        "lid": laptop_id(),
+    }  # fmt: skip
+
+
+def laptop_id() -> str:
+    """A random name for this copy of hisabh's data, so a phone can tell it from another copy answering on the
+    same Wi-Fi (a second install on this laptop, or another computer). It says nothing about you."""
+    lid = settings_store.get("phone_laptop_id") or ""
+    if not lid:
+        lid = secrets.token_hex(6)
+        settings_store.set("phone_laptop_id", lid)
+    return lid
 
 
 def forget(dev_id: str) -> bool:
@@ -415,7 +428,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not _private(ip) and not ip.startswith("127."):
             return self._send(403, b'{"error":"home network only"}')
         if self.path.split("?")[0] == "/hisabh/hello":
-            return self._send(200, b'{"app":"hisabh","v":1}')
+            return self._send(200, json.dumps({"app": "hisabh", "v": 1, "lid": laptop_id()}).encode())
         if self.path.split("?")[0] != SNAPSHOT_PATH:
             return self._send(404, b'{"error":"not here"}')
         now = time.time()

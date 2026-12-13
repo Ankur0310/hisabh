@@ -66,13 +66,21 @@ def _base(host: str, port: int) -> str:
     return host if str(host).startswith("http") else f"http://{host}:{port}"
 
 
-def _hello(base: str, timeout: float = HELLO_TIMEOUT) -> bool:
-    """True if hisabh's phone listener answers at this address (it says only its name, nothing else)."""
+def _hello(base: str, timeout: float = HELLO_TIMEOUT) -> dict[str, Any] | None:
+    """What hisabh's phone listener says at this address (its name and which copy of hisabh it is), or None."""
     try:
         with urllib.request.urlopen(base + "/hisabh/hello", timeout=timeout) as r:
-            return bool(json.loads(r.read() or b"{}").get("app") == "hisabh")
+            said = json.loads(r.read() or b"{}")
     except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        return None
+    return said if isinstance(said, dict) and said.get("app") == "hisabh" else None
+
+
+def _mine(said: dict[str, Any] | None, p: dict[str, Any]) -> bool:
+    """Is this the copy of hisabh this phone paired with? (Codes from before the copy had a name: any copy.)"""
+    if not said:
         return False
+    return not p.get("lid") or not said.get("lid") or said.get("lid") == p["lid"]
 
 
 def my_addresses() -> list[str]:
@@ -96,7 +104,7 @@ def find_laptops(port: int, mine: list[str]) -> list[str]:
                 pass
         except OSError:
             return None
-        return ip if _hello(_base(ip, port)) else None
+        return ip if _hello(_base(ip, port)) is not None else None
 
     found: list[str] = []
     for me in mine:
@@ -123,6 +131,14 @@ def not_found(saved: list[str], mine: list[str]) -> str:
     )
 
 
+def another_copy(host: str) -> str:
+    return (
+        f"A different copy of hisabh is answering at {host}, not the one this phone is paired with. "
+        "If hisabh is open twice on the laptop (for example ./run.sh and the installed app), close one and sync "
+        "again; otherwise pair again from the copy you use."
+    )
+
+
 def sync_now(timeout: float = 120.0) -> dict[str, Any]:
     """One sync with the paired laptop. Returns {"changed": n, "report": [...]}; raises SyncError.
 
@@ -137,13 +153,19 @@ def sync_now(timeout: float = 120.0) -> dict[str, Any]:
         raise SyncError("This device isn't paired with a laptop yet.")
     port = int(p["port"])
     saved = [str(h) for h in p.get("hosts") or []]
-    hosts = [h for h in saved if _hello(_base(h, port))]
+    said = {h: _hello(_base(h, port)) for h in saved}
+    hosts = [h for h in saved if _mine(said[h], p)]
+    other = [h for h in saved if said[h] and h not in hosts]
     scanned = False
     if not hosts:
         mine = my_addresses()
-        hosts = find_laptops(port, mine) if mine else []
+        found = find_laptops(port, mine) if mine else []
+        hosts = [h for h in found if _mine(_hello(_base(h, port)), p)]
+        other += [h for h in found if h not in hosts and h not in other]
         scanned = True
         if not hosts:
+            if other:
+                raise SyncError(another_copy(other[0]))
             raise SyncError(not_found(saved, mine))
     with session_scope() as s:
         req = engine.request(s, peer="laptop")
@@ -154,7 +176,11 @@ def sync_now(timeout: float = 120.0) -> dict[str, Any]:
             raw = _post(_base(host, port) + "/hisabh/sync", p, body, timeout)
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                last = "The laptop no longer knows this phone. Pair again from the laptop's Settings > Phone."
+                last = (
+                    "The laptop no longer has this phone in its list (it was forgotten there, or a newer pairing "
+                    "code was made and not scanned here). Pair again: on the laptop, Settings > Phone > Pair, and "
+                    "scan that code on this phone. If hisabh may be open twice on the laptop, close one first."
+                )
                 if not scanned:
                     raise SyncError(last) from e
                 continue  # another hisabh laptop on this Wi-Fi: try the next one

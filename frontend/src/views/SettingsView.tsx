@@ -724,7 +724,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-slate-900">{p.name}</div>
                   <div className="text-[12px] text-slate-500">
-                    Paired {p.added} · last synced {p.seen ?? 'not yet'}
+                    Paired {p.added} · last synced {p.seen || 'not yet'}
                   </div>
                 </div>
                 <button type="button" onClick={() => window.confirm('Stop this phone from syncing?') && act(`f${p.id}`, `/settings/phone/${p.id}/forget`)} className="text-[12px] font-medium text-rose-600 hover:underline">
