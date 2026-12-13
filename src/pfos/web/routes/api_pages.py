@@ -395,6 +395,7 @@ def phone_json() -> dict:
             allowed=phone_sync.SERVE_ALLOWED,
             port=phone_sync.port(),
             hosts=phone_sync.lan_addresses(),
+            firewall=phone_sync.firewall() if phone_sync.is_on() else "",
             # never the key or the token: only what the list shows
             devices=[{k: d.get(k) for k in ("id", "name", "added", "seen")} for d in phone_sync.devices()],
         )

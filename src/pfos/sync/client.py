@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import gzip
 import json
+import socket
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from pfos import settings_store
@@ -56,8 +58,76 @@ def _post(url: str, p: dict[str, Any], body: bytes, timeout: float) -> bytes:
         return bytes(r.read())
 
 
-def sync_now(timeout: float = 60.0) -> dict[str, Any]:
-    """One sync with the paired laptop. Returns {"changed": n, "report": [...]}; raises SyncError."""
+HELLO_TIMEOUT = 3.0  # is hisabh at this address? a tiny answer, so a short wait
+SCAN_TIMEOUT = 0.6  # per address when looking through this Wi-Fi for the laptop
+
+
+def _base(host: str, port: int) -> str:
+    return host if str(host).startswith("http") else f"http://{host}:{port}"
+
+
+def _hello(base: str, timeout: float = HELLO_TIMEOUT) -> bool:
+    """True if hisabh's phone listener answers at this address (it says only its name, nothing else)."""
+    try:
+        with urllib.request.urlopen(base + "/hisabh/hello", timeout=timeout) as r:
+            return bool(json.loads(r.read() or b"{}").get("app") == "hisabh")
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        return False
+
+
+def my_addresses() -> list[str]:
+    """This device's own address on the Wi-Fi (empty when it is on mobile data only)."""
+    from pfos.services.phone_sync import lan_addresses
+
+    return lan_addresses()
+
+
+def _net(ip: str) -> str:
+    return ".".join(str(ip).split(".")[:3])
+
+
+def find_laptops(port: int, mine: list[str]) -> list[str]:
+    """Look through this Wi-Fi (the 254 addresses next to this phone's) for hisabh's phone listener.
+    The laptop's address can change after a restart or a router reboot; the pairing code only had the old one."""
+
+    def opens(ip: str) -> str | None:
+        try:
+            with socket.create_connection((ip, port), timeout=SCAN_TIMEOUT):
+                pass
+        except OSError:
+            return None
+        return ip if _hello(_base(ip, port)) else None
+
+    found: list[str] = []
+    for me in mine:
+        net = _net(me)
+        ips = [f"{net}.{i}" for i in range(1, 255) if f"{net}.{i}" != me]
+        with ThreadPoolExecutor(max_workers=64) as pool:
+            found += [ip for ip in pool.map(opens, ips) if ip and ip not in found]
+    return found
+
+
+def not_found(saved: list[str], mine: list[str]) -> str:
+    if not mine:
+        return "This phone isn't on Wi-Fi. Turn Wi-Fi on and join the same network as the laptop."
+    old = [h for h in saved if not str(h).startswith("http")]
+    if old and not any(_net(h) == _net(m) for h in old for m in mine):
+        return (
+            f"This phone is on a different network ({mine[0]}) from the laptop ({old[0]}). "
+            "Join the same Wi-Fi on both, not a guest network or a second router, and sync again."
+        )
+    return (
+        "Couldn't find hisabh on this Wi-Fi. On the laptop: keep hisabh open with phone sync on (Settings > Phone). "
+        "On a Mac, Settings > Phone there also says if the firewall is blocking it. "
+        "Some routers keep devices apart (guest mode or 'AP isolation'); if so, turn that off."
+    )
+
+
+def sync_now(timeout: float = 120.0) -> dict[str, Any]:
+    """One sync with the paired laptop. Returns {"changed": n, "report": [...]}; raises SyncError.
+
+    First the addresses it had; if none answers, it looks through this Wi-Fi for the laptop, and remembers
+    the address that worked."""
     from pfos.db.session import session_scope
     from pfos.services.phone_sync import decrypt, encrypt
     from pfos.sync import engine
@@ -65,19 +135,29 @@ def sync_now(timeout: float = 60.0) -> dict[str, Any]:
     p = peer()
     if not p:
         raise SyncError("This device isn't paired with a laptop yet.")
+    port = int(p["port"])
+    saved = [str(h) for h in p.get("hosts") or []]
+    hosts = [h for h in saved if _hello(_base(h, port))]
+    scanned = False
+    if not hosts:
+        mine = my_addresses()
+        hosts = find_laptops(port, mine) if mine else []
+        scanned = True
+        if not hosts:
+            raise SyncError(not_found(saved, mine))
     with session_scope() as s:
         req = engine.request(s, peer="laptop")
     body = json.dumps(encrypt(p["k"], gzip.compress(json.dumps(req).encode()))).encode()
-    last = "The laptop didn't answer. Check that both are on the same Wi-Fi and hisabh is open on the laptop."
-    for host in p["hosts"]:
-        base = host if str(host).startswith("http") else f"http://{host}:{p['port']}"
+    last = "The laptop stopped answering during the sync. Keep the phone near the Wi-Fi and sync again."
+    for host in hosts:
         try:
-            raw = _post(base + "/hisabh/sync", p, body, timeout)
+            raw = _post(_base(host, port) + "/hisabh/sync", p, body, timeout)
         except urllib.error.HTTPError as e:
             if e.code == 401:
-                raise SyncError(
-                    "The laptop no longer knows this phone. Pair again from the laptop's Settings > Phone."
-                ) from e
+                last = "The laptop no longer knows this phone. Pair again from the laptop's Settings > Phone."
+                if not scanned:
+                    raise SyncError(last) from e
+                continue  # another hisabh laptop on this Wi-Fi: try the next one
             if e.code == 429:
                 raise SyncError("Too many tries. Wait a few minutes and sync again.") from e
             last = f"The laptop answered {e.code}. Try again; if it keeps happening, restart hisabh on the laptop."
@@ -88,8 +168,8 @@ def sync_now(timeout: float = 60.0) -> dict[str, Any]:
         with session_scope() as s:
             done = engine.apply(s, resp, peer="laptop")
         _refresh_ledger()
-        if host != p["hosts"][0]:  # remember the address that worked
-            p["hosts"] = [host] + [h for h in p["hosts"] if h != host]
+        if not saved or host != saved[0]:  # remember the address that worked
+            p["hosts"] = [host] + [h for h in saved if h != host]
             settings_store.set(PEER_KEY, json.dumps(p))
         return done
     raise SyncError(last)

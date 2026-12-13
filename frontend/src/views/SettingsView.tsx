@@ -470,6 +470,7 @@ interface PhoneData {
   allowed?: boolean;
   port?: number;
   hosts?: string[];
+  firewall?: string;
   devices?: { id: string; name: string; added: string; seen: string | null }[];
 }
 
@@ -590,7 +591,7 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
             <CardHead title={<span className="inline-flex items-center gap-2"><Smartphone size={15} /> Sync with your laptop</span>} />
             {d.peer ? (
               <div className="mt-3 space-y-3 text-xs text-slate-700">
-                <p>Paired with the laptop at {d.peer.hosts.join(', ')}. Keep both on the same Wi-Fi, with hisabh open on the laptop.</p>
+                <p>Paired with the laptop at {d.peer.hosts.join(', ')}. Keep both on the same Wi-Fi, with hisabh open on the laptop. If the laptop's address changes, sync finds it again.</p>
                 <Btn primary busy={busy === 'sync'} onClick={() => act('sync', '/settings/phone/sync-now')}>
                   Sync now
                 </Btn>
@@ -753,6 +754,13 @@ const PhoneTab: React.FC<Props & { first?: boolean }> = ({ isMobile, onToast, fi
               </>
             )}
           </p>
+          {d.on && d.firewall === 'blocks' && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              The Mac's firewall is stopping phones from reaching hisabh, so sync on the phone can't find this laptop. Open System
+              Settings &gt; Network &gt; Firewall &gt; Options, find Python and choose Allow incoming connections (or turn off
+              Block all incoming connections). Then sync again on the phone.
+            </p>
+          )}
           <div className="mt-3">
             <Btn primary={!d.on} busy={busy === 'switch'} onClick={() => act('switch', '/settings/phone/switch', [['on', d.on ? '0' : '1']])}>
               Turn {d.on ? 'off' : 'on'}

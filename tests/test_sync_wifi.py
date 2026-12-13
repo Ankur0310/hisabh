@@ -37,6 +37,7 @@ def test_pair_sync_both_ways_and_report(two, tmp_path, monkeypatch):
             dbs.reset_engine()
 
     monkeypatch.setattr(client, "_post", as_laptop)
+    monkeypatch.setattr(client, "_hello", lambda base, timeout=0: base.endswith("10.0.0.9:" + str(settings["port"])))
     from pfos.db.models import Setting
 
     with two("phone") as s:  # as the phone app leaves it: setup finished, no tour, no import
@@ -71,9 +72,11 @@ def test_phone_page_on_a_phone_pairs_by_text(env, monkeypatch):
     ok = json.dumps(
         {"v": 1, "app": "hisabh", "hosts": ["10.0.0.9"], "port": 8791, "id": "ab", "t": "tok", "k": "a" * 43}
     )
-    monkeypatch.setattr(client, "_post", lambda *a, **k: (_ for _ in ()).throw(OSError("no laptop")))
+    monkeypatch.setattr(client, "_hello", lambda base, timeout=0: False)
+    monkeypatch.setattr(client, "my_addresses", lambda: ["10.0.0.20"])
+    monkeypatch.setattr(client, "find_laptops", lambda port, mine: [])
     r = said(c.post("/settings/phone/peer", data={"text": ok}))
-    assert "didn't answer" in r  # paired, but the first sync could not reach the laptop
+    assert "Couldn't find hisabh" in r  # paired, but the first sync could not reach the laptop
     assert c.get("/api/v1/phone").json()["peer"] == {"hosts": ["10.0.0.9"]}  # never the key or the token
 
 

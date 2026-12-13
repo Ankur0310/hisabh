@@ -133,6 +133,42 @@ def lan_addresses() -> list[str]:
     return found
 
 
+FIREWALL = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+
+
+def firewall() -> str:
+    """On a Mac: "blocks" if the firewall stops phones reaching this app, "on" or "off" otherwise.
+    Empty when it can't tell (not a Mac). Only reads the firewall's settings; changes nothing."""
+    import os
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin" or not os.path.exists(FIREWALL):
+        return ""
+
+    def ask(*args: str) -> str:
+        try:
+            r = subprocess.run([FIREWALL, *args], capture_output=True, text=True, timeout=3, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return (r.stdout + r.stderr).lower()
+
+    state = ask("--getglobalstate")
+    if not state or "disabled" in state or "state = 0" in state:
+        return "off" if state else ""
+    if "enabled" in ask("--getblockall") or "state = 2" in state:
+        return "blocks"
+    exe = os.path.realpath(sys.executable)
+    apps = [exe]
+    if "/Python.framework/" in exe:  # the framework build listens as Python.app
+        apps.append(exe.split("/bin/")[0] + "/Resources/Python.app")
+    for app in apps:
+        said = ask("--getappblocked", app)
+        if "blocked" in said and "not blocked" not in said and "permitted" not in said:
+            return "blocks"
+    return "on"
+
+
 def _private(ip: str) -> bool:
     a, b = (int(x) for x in ip.split(".")[:2])
     return a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168)
