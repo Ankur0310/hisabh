@@ -41,7 +41,7 @@ def test_free_years_hearts_and_what_money_is_worth_in_days():
     tl = g["timeline"]  # the age you'd be free at after each month: before October it was sooner
     assert [x["month"] for x in tl] == ["2025-12", "2026-10", "2026-11"] and tl[-1]["free_at"] == round(g["free_at"], 2)
     assert tl[1]["free_at"] == round(g["free_at"], 2) and tl[0]["free_at"] < tl[1]["free_at"]
-    assert g["dream"]["place"] == "hills"
+    assert g["dream"]["template"] == "hills" and g["level"]["name"] and not g["chosen"]
     assert g["days_per"] > 0 and g["per"] == 10_000  # ₹10,000 more today: free that many days sooner
     assert not g["needs"]
 

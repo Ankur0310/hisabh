@@ -19,7 +19,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from pfos import settings_store
-from pfos.db.models import Account, Holding, Transaction
+from pfos.db.models import Account, Category, Holding, Transaction
 from pfos.domain import calculations as calc
 from pfos.services import accounts as acct_svc
 from pfos.services import fplan
@@ -109,10 +109,16 @@ def _months_back(today: date, n: int, include_current=False) -> list[tuple[int, 
 def monthly(s, txns, accts, today: date, n: int = 6) -> list[dict]:
     """Last n complete months: income, expenses, invested from your banks."""
     kinds = {a.id: a.kind for a in accts}
+    cats = {c.id: c for c in s.scalars(select(Category))}
     out = []
     for y, m in _months_back(today, n):
         start, end = month_bounds(y, m)
         ie = calc.income_and_expenses(txns, start, end)
+        spend: defaultdict[str, float] = defaultdict(float)  # by top category, for "keep X to about ₹Y"
+        for cid, paise in ie["by_category"].items():
+            c = cats.get(cid)
+            if c is not None and c.kind == "expense" and paise > 0:
+                spend[(c.parent or c).name] += paise / 100
         inv = 0
         for t in txns:
             if start <= t.date <= end and kinds.get(t.account_id) in BANKISH:
@@ -126,6 +132,7 @@ def monthly(s, txns, accts, today: date, n: int = 6) -> list[dict]:
                 "income": ie["income"] / 100,
                 "expenses": ie["expenses"] / 100,
                 "invested": inv / 100,
+                "spend": {k: round(v) for k, v in spend.items()},
             }
         )
     return out

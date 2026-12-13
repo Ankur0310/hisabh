@@ -1,13 +1,15 @@
 import React from 'react';
 
-/** The future you, drawn: the life you wrote (a café in the hills, a home by the sea…) and you in it at the age
- *  you'd be free at. The scene never changes month to month; only the people in it age or grow younger. */
+/** Your dream life, drawn: the place you wrote, built up stage by stage as your real numbers move toward FIRE, and
+ *  you in it at the age you'd be free at. A neutral character (no faces from photos). */
 export interface Dream {
+  template: 'hills' | 'parents' | 'abroad' | 'custom';
   me: 'man' | 'woman';
-  partner: boolean;
-  place: 'hills' | 'beach' | 'city';
-  has: 'cafe' | 'home' | 'none';
+  place_name: string;
+  home: 'cafe' | 'house' | 'apartment';
   name: string;
+  with: ('partner' | 'kids' | 'parents')[];
+  scenery: 'hills' | 'town' | 'city' | 'sea';
   text: string;
 }
 
@@ -109,102 +111,224 @@ const Person: React.FC<{ x: number; y: number; age: number; woman?: boolean; shi
   );
 };
 
-const Hills: React.FC = () => (
+// ------------------------------------------------------------------ sceneries
+const Sky: React.FC<{ id: string; top: string; bottom: string }> = ({ id, top, bottom }) => (
   <>
     <defs>
-      <linearGradient id="fs-sky-h" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#9fd3ef" />
-        <stop offset="1" stopColor="#e9f6fb" />
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor={top} />
+        <stop offset="1" stopColor={bottom} />
       </linearGradient>
     </defs>
-    <rect width="400" height="260" fill="url(#fs-sky-h)" />
-    <path d="M0 120 L60 60 L110 105 L170 40 L240 110 L300 55 L360 100 L400 80 L400 160 L0 160 Z" fill="#7b8fa6" />
-    <path d="M60 60 L75 75 L48 73 Z M170 40 L188 58 L154 57 Z M300 55 L316 70 L285 70 Z" fill="#f8fafc" />
-    <path d="M0 150 Q100 115 200 140 T400 130 L400 260 L0 260 Z" fill="#5f9c63" />
-    {[20, 45, 340, 368, 385].map((x, i) => (
-      <path key={i} d={`M${x} ${150 - (i % 2) * 8} l12 30 h-24 Z M${x} ${136 - (i % 2) * 8} l9 22 h-18 Z`} fill="#2f6b3d" />
-    ))}
-    <path d="M0 200 Q200 185 400 200 L400 260 L0 260 Z" fill="#6fae6c" />
+    <rect width="400" height="260" fill={`url(#${id})`} />
   </>
 );
-const Beach: React.FC = () => (
-  <>
-    <defs>
-      <linearGradient id="fs-sky-b" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#7cc6f2" />
-        <stop offset="1" stopColor="#e6f6ff" />
-      </linearGradient>
-    </defs>
-    <rect width="400" height="260" fill="url(#fs-sky-b)" />
-    <circle cx="330" cy="50" r="20" fill="#fde68a" />
-    <rect y="120" width="400" height="50" fill="#38a8d8" />
-    <path d="M0 140 Q100 132 200 140 T400 138" stroke="#ffffff99" strokeWidth="2" fill="none" />
-    <path d="M0 165 Q200 150 400 165 L400 260 L0 260 Z" fill="#f0d9a7" />
-    <path d="M40 170 Q46 120 60 95" stroke="#7c5a3a" strokeWidth="5" fill="none" />
-    <path d="M60 95 q-30 -5 -40 10 M60 95 q-10 -25 -35 -25 M60 95 q20 -20 40 -12 M60 95 q30 0 35 20" stroke="#2f7d4a" strokeWidth="6" fill="none" strokeLinecap="round" />
-  </>
+const Pine: React.FC<{ x: number; y: number; s?: number }> = ({ x, y, s = 1 }) => (
+  <path d={`M${x} ${y - 36 * s} l${11 * s} ${24 * s} h${-22 * s} Z M${x} ${y - 22 * s} l${14 * s} ${22 * s} h${-28 * s} Z`} fill="#2f6b3d" />
 );
-const City: React.FC = () => (
-  <>
-    <rect width="400" height="260" fill="#cfe3f3" />
-    {[0, 45, 80, 130, 190, 240, 290, 340].map((x, i) => (
-      <rect key={i} x={x} y={60 + ((i * 37) % 60)} width="44" height="200" fill={i % 2 ? '#94a3b8' : '#a8b5c6'} />
-    ))}
-    <rect y="190" width="400" height="70" fill="#d6d3d1" />
-  </>
-);
-
-const Cafe: React.FC<{ name: string }> = ({ name }) => (
-  <g>
-    <rect x="215" y="105" width="150" height="95" fill="#9a6b45" />
-    {[115, 130, 145, 160, 175, 190].map((y) => (
-      <path key={y} d={`M215 ${y} H365`} stroke="#7f5535" strokeWidth="1" />
-    ))}
-    <path d="M205 108 L290 62 L375 108 Z" fill="#6b3f26" />
-    <rect x="250" y="80" width="80" height="20" rx="3" fill="#fef3c7" stroke="#6b3f26" />
-    <text x="290" y="94" textAnchor="middle" fontSize="10" fontWeight="700" fill="#6b3f26" fontFamily="system-ui, sans-serif">
-      {(name || 'My café').slice(0, 16)}
-    </text>
-    <rect x="232" y="130" width="34" height="30" fill="#fde68a" stroke="#6b3f26" strokeWidth="2" />
-    <rect x="315" y="140" width="28" height="60" fill="#5b3a24" />
-    <path d="M215 110 Q250 122 290 110 T365 110" stroke="#78350f" strokeWidth="1" fill="none" />
-    {[225, 245, 265, 285, 305, 325, 345].map((x, i) => (
-      <circle key={x} cx={x} cy={114 + (i % 2) * 3} r="2.5" fill="#fcd34d" />
-    ))}
-  </g>
-);
-const Home: React.FC = () => (
-  <g>
-    <rect x="225" y="110" width="130" height="90" fill="#f5f5f4" />
-    <path d="M215 112 L290 66 L365 112 Z" fill="#b45309" />
-    <rect x="240" y="130" width="30" height="26" fill="#bae6fd" stroke="#78716c" strokeWidth="2" />
-    <rect x="305" y="140" width="28" height="60" fill="#92400e" />
-  </g>
-);
-
-export const FutureSelf: React.FC<{ dream: Dream; age: number; className?: string; label?: string }> = ({
-  dream,
-  age,
-  className,
-  label,
-}) => {
-  const woman = dream.me === 'woman';
+const Scenery: React.FC<{ kind: Dream['scenery'] }> = ({ kind }) => {
+  if (kind === 'sea')
+    return (
+      <>
+        <Sky id="fs-sky-s" top="#7cc6f2" bottom="#e6f6ff" />
+        <circle cx="335" cy="45" r="18" fill="#fde68a" />
+        <rect y="118" width="400" height="52" fill="#38a8d8" />
+        <path d="M0 138 Q100 130 200 138 T400 136" stroke="#ffffff99" strokeWidth="2" fill="none" />
+        <path d="M0 165 Q200 150 400 165 L400 260 L0 260 Z" fill="#f0d9a7" />
+      </>
+    );
+  if (kind === 'city')
+    return (
+      <>
+        <Sky id="fs-sky-c" top="#a5c8e8" bottom="#eef5fb" />
+        {[0, 38, 70, 112, 150, 196, 236, 280, 322, 360].map((x, i) => (
+          <rect key={i} x={x} y={70 + ((i * 37) % 55)} width="40" height="200" fill={i % 2 ? '#9fb0c4' : '#b4c2d3'} />
+        ))}
+        <path d="M0 150 h400" stroke="#cbd5e1" strokeWidth="2" />
+        <rect y="196" width="400" height="64" fill="#d6d3d1" />
+        <path d="M0 222 h400" stroke="#fafaf9" strokeWidth="2" strokeDasharray="14 10" />
+      </>
+    );
+  if (kind === 'town')
+    return (
+      <>
+        <Sky id="fs-sky-t" top="#f8d8a8" bottom="#fdf3e2" />
+        <circle cx="70" cy="55" r="20" fill="#fbbf24" opacity="0.8" />
+        {[10, 70, 300, 350].map((x, i) => (
+          <g key={x}>
+            <rect x={x} y={120 + (i % 2) * 8} width="44" height="70" fill={['#e7c9a5', '#d9b38c', '#e9d5b5', '#d6b48f'][i]} />
+            <path d={`M${x - 4} ${122 + (i % 2) * 8} l26 -20 l26 20 Z`} fill="#a16207" />
+          </g>
+        ))}
+        <circle cx="270" cy="150" r="22" fill="#4d7c0f" />
+        <rect x="267" y="150" width="6" height="40" fill="#713f12" />
+        <rect y="190" width="400" height="70" fill="#d6b98c" />
+      </>
+    );
   return (
-    <svg viewBox="0 0 400 260" className={className} role="img" aria-label={label ?? `You at ${Math.floor(age)}`}>
-      {dream.place === 'beach' ? <Beach /> : dream.place === 'city' ? <City /> : <Hills />}
-      {dream.has === 'cafe' ? <Cafe name={dream.name} /> : dream.has === 'home' ? <Home /> : null}
-      {/* the two of you at a table outside */}
-      <Person x={dream.partner ? 92 : 120} y={238} age={age} woman={woman} shirt={woman ? '#be123c' : '#1d4ed8'} />
-      {dream.partner && <Person x={168} y={240} age={age - 2} woman={!woman} shirt={woman ? '#0f766e' : '#c2410c'} flip />}
-      <rect x={dream.partner ? 70 : 90} y="214" width={dream.partner ? 120 : 70} height="8" rx="2" fill="#78350f" />
-      <rect x={dream.partner ? 126 : 121} y="222" width="8" height="38" fill="#78350f" />
-      <g>
-        <rect x={dream.partner ? 112 : 115} y="204" width="10" height="10" rx="2" fill="#fafaf9" />
-        {dream.partner && <rect x="140" y="204" width="10" height="10" rx="2" fill="#fafaf9" />}
-      </g>
-    </svg>
+    <>
+      <Sky id="fs-sky-h" top="#9fd3ef" bottom="#e9f6fb" />
+      <path d="M0 120 L60 60 L110 105 L170 40 L240 110 L300 55 L360 100 L400 80 L400 160 L0 160 Z" fill="#7b8fa6" />
+      <path d="M60 60 L75 75 L48 73 Z M170 40 L188 58 L154 57 Z M300 55 L316 70 L285 70 Z" fill="#f8fafc" />
+      <path d="M0 150 Q100 115 200 140 T400 130 L400 260 L0 260 Z" fill="#5f9c63" />
+      {[20, 45, 370, 392].map((x, i) => (
+        <Pine key={x} x={x} y={182 - (i % 2) * 8} />
+      ))}
+      <path d="M0 200 Q200 185 400 200 L400 260 L0 260 Z" fill="#6fae6c" />
+    </>
   );
 };
+
+// ------------------------------------------------------------------ the home, built stage by stage
+const Building: React.FC<{ home: Dream['home']; name: string; stage: number; fill: number; lit: boolean }> = ({
+  home,
+  name,
+  stage,
+  fill,
+  lit,
+}) => {
+  const top = home === 'apartment' ? 40 : 105;
+  const wall = home === 'cafe' ? '#9a6b45' : home === 'house' ? '#f5f5f4' : '#e2e8f0';
+  const roof = home === 'cafe' ? '#6b3f26' : home === 'house' ? '#b45309' : '#64748b';
+  if (stage === 0)
+    return (
+      <g>
+        <path d="M215 200 L365 200 M215 200 L215 190 M265 200 L265 190 M315 200 L315 190 M365 200 L365 190" stroke="#78350f" strokeWidth="2" />
+        <path d="M215 192 Q240 196 265 192 T315 192 T365 192" stroke="#d6d3d1" strokeWidth="1.5" fill="none" />
+        <rect x="248" y="140" width="84" height="34" rx="3" fill="#fef3c7" stroke="#78350f" strokeWidth="2" />
+        <rect x="286" y="174" width="6" height="26" fill="#78350f" />
+        <text x="290" y="154" textAnchor="middle" fontSize="8" fill="#78350f" fontFamily="system-ui, sans-serif">
+          Coming soon
+        </text>
+        <text x="290" y="166" textAnchor="middle" fontSize="9" fontWeight="700" fill="#78350f" fontFamily="system-ui, sans-serif">
+          {(name || 'Your home').slice(0, 16)}
+        </text>
+      </g>
+    );
+  if (stage === 1) {
+    const posts = Math.max(2, Math.round(2 + fill * 5));
+    return (
+      <g>
+        <rect x="210" y="194" width="160" height="8" fill="#a8a29e" />
+        {Array.from({ length: posts }, (_, i) => (
+          <rect key={i} x={215 + (i * 145) / 6} y={top + (200 - top) * (1 - Math.min(1, 0.4 + fill))} width="5" height={(200 - top) * Math.min(1, 0.4 + fill) - 6} fill="#c08a52" />
+        ))}
+        {fill > 0.5 && <path d={`M215 ${top + 30} H365`} stroke="#c08a52" strokeWidth="4" />}
+        <path d={`M375 200 V${top + 10} M395 200 V${top + 10} M375 ${top + 40} H395 M375 ${top + 80} H395 M375 ${top + 120} H395`} stroke="#9ca3af" strokeWidth="2" />
+      </g>
+    );
+  }
+  const painted = stage >= 3;
+  return (
+    <g>
+      {home === 'apartment' ? (
+        <>
+          <rect x="230" y={top} width="120" height={200 - top} fill={painted ? wall : '#d6d3d1'} />
+          {[0, 1, 2, 3, 4].map((r) =>
+            [0, 1, 2].map((c) => (
+              <rect key={`${r}-${c}`} x={242 + c * 36} y={top + 12 + r * 30} width="22" height="18" fill={lit && r === 3 ? '#fde68a' : '#93c5fd'} opacity={stage >= 2 ? 1 : 0.4} />
+            )),
+          )}
+          <rect x="236" y={top + 116} width="108" height="4" fill="#475569" />
+        </>
+      ) : (
+        <>
+          <rect x="215" y={top} width="150" height={200 - top} fill={painted ? wall : '#d6d3d1'} />
+          {home === 'cafe' && painted && [115, 130, 145, 160, 175, 190].map((y) => <path key={y} d={`M215 ${y} H365`} stroke="#7f5535" strokeWidth="1" />)}
+          {(stage > 2 || fill > 0.4) && <path d={`M205 ${top + 3} L290 ${top - 43} L375 ${top + 3} Z`} fill={painted ? roof : '#a8a29e'} />}
+          <rect x="232" y="130" width="34" height="30" fill={lit ? '#fde68a' : '#475569'} stroke="#57534e" strokeWidth="2" />
+          <rect x="315" y="140" width="28" height="60" fill={painted ? '#5b3a24' : '#78716c'} />
+          {(stage >= 3 || home === 'cafe') && (stage > 2 || fill > 0.7) && (
+            <>
+              <rect x="250" y={top - 25} width="80" height="20" rx="3" fill="#fef3c7" stroke="#6b3f26" />
+              <text x="290" y={top - 11} textAnchor="middle" fontSize="10" fontWeight="700" fill="#6b3f26" fontFamily="system-ui, sans-serif">
+                {(name || (home === 'cafe' ? 'My café' : 'Home')).slice(0, 16)}
+              </text>
+            </>
+          )}
+        </>
+      )}
+      {lit && (
+        <>
+          <path d={`M215 ${top + 5} Q250 ${top + 17} 290 ${top + 5} T365 ${top + 5}`} stroke="#78350f" strokeWidth="1" fill="none" />
+          {[225, 245, 265, 285, 305, 325, 345].map((x, i) => (
+            <circle key={x} cx={x} cy={top + 9 + (i % 2) * 3} r="2.5" fill="#fcd34d" />
+          ))}
+          {[222, 240, 340, 358].map((x) => (
+            <g key={x}>
+              <rect x={x - 5} y="190" width="10" height="10" fill="#b45309" />
+              <circle cx={x} cy="186" r="5" fill={x % 2 ? '#f472b6' : '#facc15'} />
+            </g>
+          ))}
+        </>
+      )}
+    </g>
+  );
+};
+
+const PlaceSign: React.FC<{ text: string }> = ({ text }) =>
+  text ? (
+    <g>
+      <rect x="372" y="206" width="4" height="40" fill="#78350f" />
+      <path d="M318 206 h56 l8 8 l-8 8 h-56 Z" fill="#fef9c3" stroke="#78350f" />
+      <text x="346" y="218" textAnchor="middle" fontSize="9" fontWeight="700" fill="#78350f" fontFamily="system-ui, sans-serif">
+        {text.slice(0, 12)}
+      </text>
+    </g>
+  ) : null;
+
+/** Everyone in the scene: you always; the people you live with once the family has arrived. */
+const People: React.FC<{ dream: Dream; age: number; family: boolean }> = ({ dream, age, family }) => {
+  const woman = dream.me === 'woman';
+  const w = family ? dream.with : [];
+  const fig: React.ReactNode[] = [];
+  let x = w.includes('parents') ? 125 : 95;
+  if (w.includes('parents')) {
+    fig.push(<Person key="p1" x={38} y={244} age={Math.min(92, age + 28)} shirt="#7c3aed" />);
+    fig.push(<Person key="p2" x={78} y={246} age={Math.min(92, age + 26)} woman shirt="#0f766e" flip />);
+  }
+  fig.push(<Person key="me" x={x} y={240} age={age} woman={woman} shirt={woman ? '#be123c' : '#1d4ed8'} />);
+  if (w.includes('partner')) {
+    x += 52;
+    fig.push(<Person key="pt" x={x} y={242} age={age - 2} woman={!woman} shirt={woman ? '#0f766e' : '#c2410c'} flip />);
+  }
+  return (
+    <>
+      {fig}
+      {w.includes('kids') && (
+        <g>
+          <g transform={`translate(${x + 30} 104) scale(0.6)`}>
+            <Person x={0} y={240} age={Math.max(8, age - 32)} shirt="#16a34a" />
+          </g>
+          <g transform={`translate(${x - 16} 108) scale(0.55)`}>
+            <Person x={0} y={240} age={Math.max(6, age - 34)} woman shirt="#f59e0b" />
+          </g>
+        </g>
+      )}
+    </>
+  );
+};
+
+export const DreamScene: React.FC<{ dream: Dream; age: number; stage: number; fill: number; className?: string; label?: string }> = ({
+  dream,
+  age,
+  stage,
+  fill,
+  className,
+  label,
+}) => (
+  <svg viewBox="0 0 400 260" className={className} role="img" aria-label={label ?? `Your dream at the stage ${stage + 1} of 5, you at ${Math.floor(age)}`}>
+    <Scenery kind={dream.scenery} />
+    <Building home={dream.home} name={dream.name || dream.place_name} stage={stage} fill={fill} lit={stage >= 4} />
+    <PlaceSign text={dream.place_name} />
+    <People dream={dream} age={age} family={stage >= 3} />
+  </svg>
+);
+
+/** Kept for the story strip: the full dream at its final stage. */
+export const FutureSelf: React.FC<{ dream: Dream; age: number; className?: string; label?: string }> = (p) => (
+  <DreamScene {...p} stage={4} fill={1} />
+);
 
 /** Just your face at an age: for the month-by-month strip. */
 export const FutureFace: React.FC<{ dream: Dream; age: number; className?: string }> = ({ dream, age, className }) => (

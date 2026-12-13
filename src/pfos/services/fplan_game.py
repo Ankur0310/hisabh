@@ -17,7 +17,7 @@ import json
 from datetime import date
 
 from pfos import settings_store
-from pfos.services import fplan
+from pfos.services import fplan, fplan_dream
 
 LIVES = "fplan_lives"  # {"YYYY-MM": the age you'd be free at, as worked out that month}
 HEARTS = 10  # a year; one heart = one month of freedom
@@ -132,6 +132,8 @@ def build(p: dict, today: date, by_class: dict, months: list[dict], heading: dic
     if free is not None:
         richer = freedom_age(p, today, by_class | {"equity_mf": float(by_class.get("equity_mf", 0)) + PER}, until)
         days = round((free - richer) * 365.25, 1) if richer is not None else None
+    dream = fplan_dream.clean(p.get("dream"))
+    dream_part = _dream(p, by_class, months, report, heading, free, target, dream)
     timeline = []  # the age you'd be free at after each month, walking back from today's
     after = free
     for m in reversed(report):
@@ -142,7 +144,9 @@ def build(p: dict, today: date, by_class: dict, months: list[dict], heading: dic
         timeline.append({"month": m["month"], "free_at": round(after, 2), "change": m["months"]})
         after = after - m["months"] / 12
     return {
-        "dream": p.get("dream") or fplan.defaults()["dream"],
+        "dream": dream,
+        "chosen": bool(p.get("dream")),
+        **dream_part,
         "timeline": timeline[:12][::-1],
         "target": target,
         "life": life,
@@ -185,3 +189,48 @@ def history() -> dict:
         return json.loads(settings_store.get(LIVES, "") or "{}")
     except ValueError:
         return {}
+
+
+def _dream(p: dict, by_class: dict, months: list[dict], report: list[dict], heading: dict, free, target: float,
+           dream: dict) -> dict:  # fmt: skip
+    """The dream-life story's numbers, all from code: FIRE progress, the level, this month's step back, the step."""
+    years = int(heading.get("retire_in") or 0)
+    fire_today = float(heading.get("fire_number") or 0) / (1 + float(p["post"]["inflation"])) ** years
+    net = sum(float(v) for v in by_class.values())
+    progress = net / fire_today if fire_today > 0 else 0.0
+    rows = [(m, r) for m, r in zip(months, report) if r["saved"] is not None]
+    month, rep = rows[-1] if rows else (None, None)
+    change = rep["months"] if rep else None
+    shortfall = (rep["planned"] - rep["saved"]) if rep else 0.0
+    shown = progress - (max(0.0, shortfall) / fire_today if change and change > 0 and fire_today > 0 else 0.0)
+    rate = round(rep["saved"] / month["income"] * 100) if rep and month and month["income"] else None
+    earlier = [m for m, _ in rows[-4:-1]]
+    step = fplan_dream.recovery(month, earlier, change, shortfall)
+    g = {
+        "dream": dream,
+        "progress": round(progress, 4),
+        "shown_progress": round(max(0.0, shown), 4),
+        "level": fplan_dream.level_of(max(0.0, shown)),
+        "savings_rate": rate,
+        "month_change": change,
+        "month_name": _month_name(month["month"]) if month else "",
+        "step": step,
+        "free_at": free,
+        "target": target,
+    }
+    facts = fplan_dream.facts(g)
+    return {
+        "progress": g["progress"],
+        "shown_progress": g["shown_progress"],
+        "level": g["level"],
+        "savings_rate": rate,
+        "step": step,
+        "facts": facts,
+        "narration": fplan_dream.cached(facts) or fplan_dream.words(facts),
+        "narrated_by": "ai" if fplan_dream.cached(facts) else "ours",
+    }
+
+
+def _month_name(ym: str) -> str:
+    y, m = ym.split("-")
+    return date(int(y), int(m), 1).strftime("%B %Y")

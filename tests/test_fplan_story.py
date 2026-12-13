@@ -8,14 +8,8 @@ from tests.test_m4_learning import env  # noqa: F401
 from pfos.services import fplan_story
 
 TODAY = date(2026, 12, 13)
-DREAM = {
-    "me": "man",
-    "partner": True,
-    "place": "hills",
-    "has": "cafe",
-    "name": "Pine Cup",
-    "text": "Live music on Fridays.",
-}
+DREAM = {"template": "hills", "me": "man", "place_name": "Kasol", "home": "cafe", "name": "Pine Cup", "with": ["partner"],
+         "scenery": "hills", "text": "Live music on Fridays."}  # fmt: skip
 
 
 def game(free_at, change, **over):
@@ -31,9 +25,9 @@ def test_a_bad_month_ages_you_in_the_same_scene():
     s = fplan_story.build(game(48.0, 24), TODAY)  # this month cost 2 years: 46 -> 48
     assert s["month"] == "2026-11" and s["before"] == 46.0 and s["free_at"] == 48.0
     text = s["script"]
-    assert "Pine Cup, your café in the hills" in text and "With your partner beside you." in text
+    assert "Pine Cup, your café in Kasol with your partner" in text
     assert "aged you 2 years" in text and "from 46 to 48" in text and "Live music on Fridays." in text
-    assert "A man with his wife at a café called Pine Cup in the hills" in text
+    assert "A man at Pine Cup, their café in Kasol with their partner" in text
     assert s["scenes"][0]["age"] == 48.0 and text.count("SCENE ") == len(s["scenes"])
 
 
@@ -49,11 +43,10 @@ def test_steady_and_no_story_without_a_freedom_age():
     assert fplan_story.build(game(48.0, 1, needs=["your date of birth"]), TODAY) is None
 
 
-def test_a_woman_alone_by_the_sea():
-    s = fplan_story.build(
-        game(48.0, 1, dream={"me": "woman", "partner": False, "place": "beach", "has": "home"}), TODAY
-    )
-    assert "A woman at their own home by the sea" in s["script"] and "partner" not in s["script"]
+def test_a_woman_alone_in_goa():
+    d = {"template": "custom", "me": "woman", "place_name": "Goa", "home": "house", "with": [], "scenery": "sea"}
+    s = fplan_story.build(game(48.0, 1, dream=d), TODAY)
+    assert "A woman at their own house in Goa" in s["script"] and "partner" not in s["script"]
 
 
 def test_no_amounts_from_your_statements():
@@ -67,10 +60,12 @@ def test_your_life_is_saved_on_its_own(env):
     c, ids, _ = env
     assert c.post("/api/v1/fplan/dream", json={"dream": {}}).status_code == 409  # no plan yet
     c.post("/api/v1/fplan/import", files={"file": ("plan.xlsx", workbook(), "application/vnd.ms-excel")})
-    d = c.post("/api/v1/fplan/dream", json={"dream": {"me": "woman", "partner": False, "place": "beach",
-                                                      "has": "cafe", "name": "Salt" * 20, "text": "Sunsets", "x": 1}})  # fmt: skip
-    g = d.json()["game"]
-    assert g["dream"] == {"me": "woman", "partner": False, "place": "beach", "has": "cafe", "name": ("Salt" * 20)[:30],
-                          "text": "Sunsets"}  # fmt: skip
-    bad = c.post("/api/v1/fplan/dream", json={"dream": {"place": "moon", "has": "castle"}}).json()["game"]["dream"]
-    assert bad["place"] == "hills" and bad["has"] == "cafe"
+    assert not c.get("/api/v1/fplan").json()["game"]["chosen"]  # the hill station until you choose
+    body = {"template": "abroad", "me": "woman", "with": ["kids", "x"], "name": "Salt" * 20, "text": "Sunsets", "x": 1}
+    g = c.post("/api/v1/fplan/dream", json={"dream": body}).json()["game"]
+    assert g["chosen"] and g["dream"] == {
+        "template": "abroad", "me": "woman", "place_name": "Lisbon", "home": "apartment", "name": ("Salt" * 20)[:30],
+        "with": ["kids"], "scenery": "city", "text": "Sunsets"}  # fmt: skip
+    bad = c.post("/api/v1/fplan/dream", json={"dream": {"template": "moon", "home": "castle"}}).json()["game"]["dream"]
+    assert bad["template"] == "hills" and bad["home"] == "cafe"
+    assert g["level"]["name"] and g["progress"] >= 0 and g["narration"] and g["narrated_by"] == "ours"

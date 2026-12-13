@@ -12,12 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 
-PLACES = {
-    "hills": "in the hills, pine trees and snow peaks behind",
-    "beach": "by the sea, on a quiet beach",
-    "city": "in a calm corner of the city",
-}
-HAS = {"cafe": "your own café", "home": "your own home", "none": "a slow morning"}
+from pfos.services import fplan_dream
 
 
 def _span(months: float) -> str:
@@ -39,14 +34,11 @@ def _age(a: float) -> str:
     return f"{y + 1}" if m == 12 else (f"{y} and {m} month{'s' if m != 1 else ''}" if m else f"{y}")
 
 
-def scene_text(dream: dict) -> str:
-    """The life you wrote, as one line for the screen."""
+def scene_text(dream: dict, level: dict | None = None) -> str:
+    """The dream at this stage, as one line for the screen (a neutral character; no face, no names)."""
     who = "a woman" if dream.get("me") == "woman" else "a man"
-    partner = (" with her husband" if dream.get("me") == "woman" else " with his wife") if dream.get("partner") else ""
-    has = HAS.get(dream.get("has") or "cafe", HAS["cafe"])
-    if dream.get("has") == "cafe" and dream.get("name"):
-        has = f"a café called {dream['name']}"
-    return f"{who.capitalize()}{partner} at {has.replace('your own', 'their own')} {PLACES.get(dream.get('place') or 'hills')}"
+    line = f"{who.capitalize()} at {fplan_dream.describe(dream).replace('your ', 'their ')}"
+    return f"{line}. Stage: {level['name']}: {level['shows']}" if level else line
 
 
 def build(game: dict, today: date) -> dict | None:
@@ -54,19 +46,18 @@ def build(game: dict, today: date) -> dict | None:
     free = game.get("free_at")
     if free is None or game.get("needs"):
         return None
-    dream = game.get("dream") or {}
+    dream = fplan_dream.clean(game.get("dream"))
+    level = game.get("level")
     target = float(game["target"])
     known = [m for m in game.get("months") or [] if m.get("months") is not None]
     month = known[-1] if known else None
     change = float(month["months"]) if month else 0.0  # > 0: this month cost time
     before = free - change / 12
-    look = scene_text(dream)
+    look = scene_text(dream, level)
     free_year = today.year + round(free - float(game["age"]))
     own = dream.get("text") or ""
-    life = f"{HAS.get(dream.get('has') or 'cafe')} {PLACES.get(dream.get('place') or 'hills')}"
-    if dream.get("has") == "cafe" and dream.get("name"):
-        life = f"{dream['name']}, your café {PLACES.get(dream.get('place') or 'hills')}"
-    with_ = " With your partner beside you." if dream.get("partner") else ""
+    life = fplan_dream.describe(dream)
+    with_ = ""
 
     def sc(title, narration, visual, age, seconds):
         return {"title": title, "narration": narration, "visual": visual, "age": round(age, 2), "seconds": seconds}
@@ -75,6 +66,10 @@ def build(game: dict, today: date) -> dict | None:
         sc("The life you wrote", f"It's {free_year}. You're {_age(free)}. A weekday morning at {life}.{with_}",
            f"{look}. {own}".strip(), free, 6),
     ]  # fmt: skip
+    if level:
+        scenes.append(
+            sc(level["name"], f"Your dream is at the stage: {level['name']}. {level['shows']}", look, free, 4)
+        )
     if month and abs(change) >= 0.1:
         if change > 0:
             scenes.append(sc("This month", f"Last month you'd have been here at {_age(before)}. This month aged you "
@@ -89,6 +84,14 @@ def build(game: dict, today: date) -> dict | None:
     else:
         scenes.append(sc("This month", "This month went to plan. You'll still get here at the same age.",
                          "The same scene, still. A calendar page turns in the wind.", free, 4))  # fmt: skip
+    step = game.get("step")
+    if step:  # one concrete step, without the amounts (the script can go to a video tool)
+        said = (
+            f"Next month, keep {step['category']} closer to your usual months. That wins it back."
+            if step.get("kind") == "category"
+            else "Next month, save a little more than the plan. That wins it back."
+        )
+        scenes.append(sc("Next month", said, "The scene brightens again as a hand turns a calendar page.", free, 4))
     ahead = target - free
     scenes.append(
         sc(

@@ -17,7 +17,7 @@ import {
   Spinner,
 } from '../components/ui';
 import { formatINR, formatINRCompact } from '../utils/format';
-import { Dream, FutureFace, FutureSelf } from '../components/FutureSelf';
+import { Dream, DreamScene, FutureFace } from '../components/FutureSelf';
 
 // ------------------------------------------------------------------ what the page gets (rupees)
 type ClassKey = 'equity_mf' | 'direct_equity' | 'intl_equity' | 'gold' | 'crypto' | 'debt' | 'cash';
@@ -243,7 +243,13 @@ interface Story {
   scenes: { title: string; narration: string; visual: string; age: number; seconds: number }[];
 }
 
-const StoryStrip: React.FC<{ s: Story; dream: Dream; onToast: (m: string) => void }> = ({ s, dream, onToast }) => {
+const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number; onToast: (m: string) => void }> = ({
+  s,
+  dream,
+  stage,
+  fill,
+  onToast,
+}) => {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const timer = useRef<number | null>(null);
@@ -314,7 +320,7 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; onToast: (m: string) => voi
       </div>
       <div className="mt-3 grid gap-4 sm:grid-cols-[15rem_1fr]">
         <div className="flex aspect-[9/16] w-full max-w-[15rem] flex-col overflow-hidden rounded-xl bg-slate-900 text-white" aria-live="polite">
-          <FutureSelf dream={dream} age={sc.age} className="mt-10 w-full" />
+          <DreamScene dream={dream} age={sc.age} stage={stage} fill={fill} className="mt-10 w-full" />
           <div className="flex flex-1 flex-col justify-end p-4">
             <div className="text-[11px] opacity-70">
               {at + 1} / {s.scenes.length} · {sc.title}
@@ -349,6 +355,13 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; onToast: (m: string) => voi
 };
 
 // ------------------------------------------------------------------ the life you wrote: the same scene every month
+const TEMPLATES: { key: Dream['template']; label: string; about: string; d: Partial<Dream> }[] = [
+  { key: 'hills', label: 'A hill station', about: 'A Maggi café in Kasol', d: { place_name: 'Kasol', home: 'cafe', name: 'Maggi Point', with: ['partner'], scenery: 'hills' } },
+  { key: 'parents', label: 'At home with my parents', about: 'Back home, everyone together', d: { place_name: 'my hometown', home: 'house', name: '', with: ['parents', 'partner'], scenery: 'town' } },
+  { key: 'abroad', label: 'Settled abroad', about: 'A new city, a new life', d: { place_name: 'Lisbon', home: 'apartment', name: '', with: ['partner'], scenery: 'city' } },
+  { key: 'custom', label: 'My own dream', about: 'Write it your way', d: { place_name: '', home: 'house', name: '', with: [], scenery: 'sea' } },
+];
+
 const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onToast: (m: string) => void; onClose: () => void }> = ({
   dream,
   onSaved,
@@ -357,34 +370,67 @@ const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onTo
 }) => {
   const [v, setV] = useState<Dream>(dream);
   const [busy, setBusy] = useState(false);
-  const pick = (label: string, key: keyof Dream, options: [string, string][]) => (
-    <Field label={label}>
-      <Select value={String(v[key])} onChange={(e) => setV({ ...v, [key]: key === 'partner' ? e.target.value === 'true' : e.target.value })}>
-        {options.map(([val, name]) => (
-          <option key={val} value={val}>
-            {name}
-          </option>
-        ))}
-      </Select>
-    </Field>
-  );
+  const toggle = (w: Dream['with'][number]) => setV({ ...v, with: v.with.includes(w) ? v.with.filter((x) => x !== w) : [...v.with, w] });
   return (
     <div className="mt-3 rounded-lg border border-slate-200 p-3">
-      <div className="text-xs font-semibold text-slate-900">Your life when you're free</div>
-      <p className="text-[12px] text-slate-500">Write it once. Every month the scene stays the same; only your age in it changes.</p>
-      <div className="mt-2 grid gap-3 sm:grid-cols-3">
-        {pick('You', 'me', [['man', 'A man'], ['woman', 'A woman']])}
-        {pick('With', 'partner', [['true', 'Your partner'], ['false', 'On your own']])}
-        {pick('Where', 'place', [['hills', 'In the hills'], ['beach', 'By the sea'], ['city', 'In the city']])}
-        {pick('Doing', 'has', [['cafe', 'Running your own café'], ['home', 'At your own home'], ['none', 'Just slow mornings']])}
-        {v.has === 'cafe' && (
-          <Field label="Your café's name">
-            <Input value={v.name} maxLength={30} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Pine Cup" />
+      <div className="text-xs font-semibold text-slate-900">Your dream life</div>
+      <p className="text-[12px] text-slate-500">Pick one and make it yours. Your real numbers build it, stage by stage, every month.</p>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {TEMPLATES.map((tp) => (
+          <button
+            key={tp.key}
+            type="button"
+            onClick={() => setV({ ...v, ...tp.d, template: tp.key } as Dream)}
+            className={`rounded-lg border p-2 text-left ${v.template === tp.key ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50'}`}
+          >
+            <DreamScene dream={{ ...v, ...tp.d, template: tp.key } as Dream} age={46} stage={4} fill={1} className="w-full rounded" />
+            <div className="mt-1 text-xs font-semibold text-slate-900">{tp.label}</div>
+            <div className="text-[11px] text-slate-500">{tp.about}</div>
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Field label="Place">
+          <Input value={v.place_name} maxLength={40} onChange={(e) => setV({ ...v, place_name: e.target.value })} placeholder="Kasol" />
+        </Field>
+        <Field label="Home">
+          <Select value={v.home} onChange={(e) => setV({ ...v, home: e.target.value as Dream['home'] })}>
+            <option value="cafe">My own café</option>
+            <option value="house">A house</option>
+            <option value="apartment">An apartment</option>
+          </Select>
+        </Field>
+        <Field label={v.home === 'cafe' ? "Your café's name" : 'Name on the gate (optional)'}>
+          <Input value={v.name} maxLength={30} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder={v.home === 'cafe' ? 'Maggi Point' : ''} />
+        </Field>
+        <Field label="You">
+          <Select value={v.me} onChange={(e) => setV({ ...v, me: e.target.value as Dream['me'] })}>
+            <option value="man">A man</option>
+            <option value="woman">A woman</option>
+          </Select>
+        </Field>
+        {v.template === 'custom' && (
+          <Field label="Around you">
+            <Select value={v.scenery} onChange={(e) => setV({ ...v, scenery: e.target.value as Dream['scenery'] })}>
+              <option value="hills">Hills</option>
+              <option value="sea">The sea</option>
+              <option value="town">A small town</option>
+              <option value="city">A city</option>
+            </Select>
           </Field>
         )}
+        <fieldset className="text-xs text-slate-700">
+          <legend className="mb-1 font-medium text-slate-900">Who lives with you</legend>
+          {(['partner', 'kids', 'parents'] as const).map((w) => (
+            <label key={w} className="mr-3 inline-flex items-center gap-1">
+              <input type="checkbox" checked={v.with.includes(w)} onChange={() => toggle(w)} />
+              {w === 'partner' ? 'Partner' : w === 'kids' ? 'Children' : 'Parents'}
+            </label>
+          ))}
+        </fieldset>
       </div>
       <Field label="In your words (goes into the story)">
-        <Input value={v.text} maxLength={400} onChange={(e) => setV({ ...v, text: e.target.value })} placeholder="Live music on Fridays, mountain treks on Mondays." />
+        <Input value={v.text} maxLength={400} onChange={(e) => setV({ ...v, text: e.target.value })} placeholder="Maggi and chai for trekkers, music on Fridays." />
       </Field>
       <div className="mt-3 flex gap-2">
         <Btn
@@ -394,7 +440,7 @@ const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onTo
             setBusy(true);
             try {
               onSaved(await sendJSON<PlanPage>('POST', '/fplan/dream', { dream: v }));
-              onToast('Your life is saved');
+              onToast('Your dream is saved');
               onClose();
             } catch (e) {
               onToast(String((e as Error).message || e));
@@ -403,7 +449,7 @@ const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onTo
             }
           }}
         >
-          Save my life
+          Save my dream
         </Btn>
         <Btn onClick={onClose}>Cancel</Btn>
       </div>
@@ -412,8 +458,25 @@ const DreamEditor: React.FC<{ dream: Dream; onSaved: (d: PlanPage) => void; onTo
 };
 
 // ------------------------------------------------------------------ the freedom game (hisabh Plus): the future you, ageing month by month
+interface Level {
+  index: number;
+  name: string;
+  shows: string;
+  fill: number;
+  next: string | null;
+  next_at: number | null;
+}
 interface Game {
   dream: Dream;
+  chosen: boolean;
+  progress: number;
+  shown_progress: number;
+  level: Level;
+  savings_rate: number | null;
+  step: { kind: string; text: string } | null;
+  facts: { dream: string } & Record<string, unknown>;
+  narration: string;
+  narrated_by: 'ai' | 'ours';
   timeline: { month: string; free_at: number; change: number }[];
   target: number;
   life: number;
@@ -445,7 +508,70 @@ const span = (months: number) => {
   const r = Math.round(m);
   return `${r} month${r === 1 ? '' : 's'}`;
 };
-const PLACE: Record<string, string> = { hills: 'in the hills', beach: 'by the sea', city: 'in the city' };
+const STAGES = ['A glimpse', 'The foundation', 'Taking shape', 'Family arrives', 'Full freedom'];
+
+const LevelLadder: React.FC<{ g: Game }> = ({ g }) => (
+  <div className="mt-4">
+    <ol className="flex gap-1" aria-label="Stages of your dream">
+      {STAGES.map((name, i) => (
+        <li key={name} className="flex-1">
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-indigo-500"
+              style={{ width: `${i < g.level.index ? 100 : i === g.level.index ? Math.round(g.level.fill * 100) : 0}%` }}
+            />
+          </div>
+          <div className={`mt-1 text-[11px] ${i === g.level.index ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>{name}</div>
+        </li>
+      ))}
+    </ol>
+    <p className="mt-2 text-xs text-slate-700">
+      <strong>{Math.round(g.progress * 100)}%</strong> of your FIRE number
+      {g.savings_rate !== null ? <>, saving <strong>{g.savings_rate}%</strong> of what came in last month</> : null}
+      {g.level.next ? `. ${g.level.next} at ${g.level.next_at}%.` : '. You made it.'}
+    </p>
+    {g.step && (
+      <p className="mt-2 rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+        <strong>Your step for next month:</strong> {g.step.text.replace(/^Next month, /, '')} The scene stepped back a little this month; this
+        brings it back.
+      </p>
+    )}
+  </div>
+);
+
+const Narration: React.FC<{ g: Game; onToast: (m: string) => void }> = ({ g, onToast }) => {
+  const [text, setText] = useState(g.narration);
+  const [by, setBy] = useState(g.narrated_by);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-3 rounded-lg bg-slate-50 p-3">
+      <p className="text-sm italic leading-relaxed text-slate-800">{text}</p>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[12px] text-slate-500">
+        <span>{by === 'ai' ? 'Written by the AI on this laptop, from your numbers.' : 'From your numbers.'}</span>
+        {by !== 'ai' && (
+          <Btn
+            busy={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const r = await sendJSON<{ text: string; by: 'ai' | 'ours'; note?: string }>('POST', '/fplan/story/narrate');
+                setText(r.text);
+                setBy(r.by);
+                if (r.note) onToast(r.note);
+              } catch (e) {
+                onToast(String((e as Error).message || e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Write it with the local AI
+          </Btn>
+        )}
+      </div>
+    </div>
+  );
+};
 
 const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => void; onSaved: (d: PlanPage) => void }> = ({
   g,
@@ -460,8 +586,6 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
   const got = g.levels.filter((l) => l.got);
   const next = g.levels.find((l) => !l.got);
   const last = g.timeline.length > 1 ? g.timeline[g.timeline.length - 2] : null;
-  const where =
-    g.dream.has === 'cafe' ? `at ${g.dream.name || 'your café'} ${PLACE[g.dream.place]}` : g.dream.has === 'home' ? `at home ${PLACE[g.dream.place]}` : PLACE[g.dream.place];
   const picked = seen !== null ? g.timeline[seen] : null;
   const age = picked ? picked.free_at : g.free_at;
   return (
@@ -479,7 +603,7 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
       <div className={`mt-3 grid gap-5 ${isMobile ? 'grid-cols-1' : 'grid-cols-[1.3fr_1fr]'}`}>
         <div>
           {age !== null ? (
-            <FutureSelf dream={g.dream} age={age} className="w-full rounded-xl" />
+            <DreamScene dream={g.dream} age={age} stage={g.level.index} fill={g.level.fill} className="w-full rounded-xl" />
           ) : (
             <div className="flex aspect-[400/260] items-center justify-center rounded-xl bg-slate-100 p-6 text-center text-sm text-slate-600">
               At this pace you won't get here before {g.life}. Every month that saves more than the plan brings it back.
@@ -487,15 +611,22 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
           )}
           <div className="mt-1 flex items-center justify-between text-[12px] text-slate-500">
             <span>
-              {picked ? `After ${monthLabel(picked.month)}` : 'Today'}: you {where}
-              {g.dream.partner ? ', with your partner' : ''}
-              {age !== null ? `, at ${ageText(age)}` : ''}.
+              {picked ? `After ${monthLabel(picked.month)}` : 'Today'}: {g.facts.dream}
+              {age !== null ? `, you at ${ageText(age)}` : ''}.
             </span>
             <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setEditDream(!editDream)}>
-              Change your life
+              {g.chosen ? 'Change your dream' : 'Pick your dream'}
             </button>
           </div>
+          {!g.chosen && !editDream && (
+            <p className="mt-2 rounded-md bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
+              This is an example dream. <button type="button" className="font-semibold underline" onClick={() => setEditDream(true)}>Pick yours</button>: at home
+              with your parents, settled abroad, a café in the hills, or your own words.
+            </p>
+          )}
           {editDream && <DreamEditor dream={g.dream} onSaved={onSaved} onToast={onToast} onClose={() => setEditDream(false)} />}
+          <LevelLadder g={g} />
+          <Narration key={g.narration} g={g} onToast={onToast} />
         </div>
         <div>
           {g.free_at !== null && (
@@ -614,7 +745,7 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
           )}
         </div>
       </div>
-      {g.story && <StoryStrip s={g.story} dream={g.dream} onToast={onToast} />}
+      {g.story && <StoryStrip s={g.story} dream={g.dream} stage={g.level.index} fill={g.level.fill} onToast={onToast} />}
     </Card>
   );
 };

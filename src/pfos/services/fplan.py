@@ -58,7 +58,7 @@ def defaults() -> dict:
         "start": None,  # {"date", "values": {class: rupees}}: where the plan began, to measure lag against
         "source": "",
         # your life when you're free, in the freedom game: the same scene every month; only your age in it changes
-        "dream": {"me": "man", "partner": True, "place": "hills", "has": "cafe", "name": "", "text": ""},
+        "dream": None,  # your dream life (fplan_dream): None until you choose; the game shows the hill-station one
     }
 
 
