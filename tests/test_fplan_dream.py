@@ -21,12 +21,19 @@ def test_templates_and_the_first_version_are_read():
     )
 
 
-def test_levels_are_fixed_rules():
-    assert D.level_of(0.0)["name"] == "A glimpse" and D.level_of(0.0)["fill"] == 0
-    lv = D.level_of(0.2)
-    assert (lv["name"], lv["fill"], lv["next"], lv["next_at"]) == ("The foundation", 0.5, "Taking shape", 30)
-    assert D.level_of(0.75)["name"] == "Family arrives"
-    assert D.level_of(1.3)["name"] == "Full freedom" and D.level_of(1.3)["next"] is None
+def test_good_months_build_and_bad_ones_take_a_point():
+    assert D.points([-1.0, 0.0, 0.05]) == 4  # sooner +2, on plan +1, a few days later still on plan +1
+    assert D.points([0.5, 0.5, -0.6]) == 2  # never below nothing: 0, 0, then +2
+    assert D.points([-0.6, -0.6, 2.0]) == 3
+
+
+def test_stages_are_fixed_rules():
+    assert D.level_of(0, 0.0)["name"] == "An empty plot" and D.level_of(0, 0.0)["fill"] == 0
+    lv = D.level_of(8, 0.03)
+    assert (lv["name"], lv["fill"], lv["next"], lv["next_in"]) == ("Walls and a roof", 0.2, "Your people are here", 4)
+    top = D.level_of(30, 0.4)  # all built: the lights wait for your FIRE number
+    assert top["name"] == "Your people are here" and top["fill"] == 0.4 and top["next_in"] is None
+    assert D.level_of(1, 1.2)["name"] == "Full freedom" and D.level_of(1, 1.2)["next"] is None
 
 
 def test_a_bad_month_gets_one_concrete_step_from_your_own_spending():
@@ -43,7 +50,7 @@ def test_a_bad_month_gets_one_concrete_step_from_your_own_spending():
 
 
 def facts():
-    g = {"dream": D.clean({"template": "hills"}), "level": D.level_of(0.2), "progress": 0.2, "savings_rate": 31,
+    g = {"dream": D.clean({"template": "hills"}), "level": D.level_of(4, 0.2), "progress": 0.2, "savings_rate": 31,
          "free_at": 46.3, "target": 50, "month_change": 1.5, "month_name": "November 2026",
          "step": {"text": "Next month, keep Food to about ₹9,000 (it was ₹21,000)."}}  # fmt: skip
     return D.facts(g)
@@ -52,7 +59,7 @@ def facts():
 def test_our_words_use_only_the_facts():
     f = facts()
     text = D.words(f)
-    assert "November 2026: The foundation." in text and "20% of the way" in text and "keep Food" in text
+    assert "November 2026: The foundation is laid." in text and "20% of the way" in text and "keep Food" in text
     assert D.safe(text, f)
 
 

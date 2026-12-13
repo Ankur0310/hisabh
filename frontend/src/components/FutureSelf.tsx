@@ -235,7 +235,7 @@ const Building: React.FC<{ home: Dream['home']; name: string; stage: number; fil
         <>
           <rect x="215" y={top} width="150" height={200 - top} fill={painted ? wall : '#d6d3d1'} />
           {home === 'cafe' && painted && [115, 130, 145, 160, 175, 190].map((y) => <path key={y} d={`M215 ${y} H365`} stroke="#7f5535" strokeWidth="1" />)}
-          {(stage > 2 || fill > 0.4) && <path d={`M205 ${top + 3} L290 ${top - 43} L375 ${top + 3} Z`} fill={painted ? roof : '#a8a29e'} />}
+          <path d={`M205 ${top + 3} L290 ${top - 43} L375 ${top + 3} Z`} fill={painted ? roof : '#a8a29e'} />
           <rect x="232" y="130" width="34" height="30" fill={lit ? '#fde68a' : '#475569'} stroke="#57534e" strokeWidth="2" />
           <rect x="315" y="140" width="28" height="60" fill={painted ? '#5b3a24' : '#78716c'} />
           {(stage >= 3 || home === 'cafe') && (stage > 2 || fill > 0.7) && (
@@ -309,6 +309,54 @@ const People: React.FC<{ dream: Dream; age: number; family: boolean }> = ({ drea
   );
 };
 
+/** The scene's layers, for a camera or a film to move around in (400 × 260 units). */
+export const DreamLayers: React.FC<{ dream: Dream; age: number; stage: number; fill: number; t?: number }> = ({
+  dream,
+  age,
+  stage,
+  fill,
+  t = 0,
+}) => (
+  <>
+    <Scenery kind={dream.scenery} />
+    <Ambient t={t} kind={dream.scenery} />
+    <Building home={dream.home} name={dream.name || dream.place_name} stage={stage} fill={fill} lit={stage >= 4} />
+    <PlaceSign text={dream.place_name} />
+    <People dream={dream} age={age} family={stage >= 3} />
+  </>
+);
+
+/** Clouds drifting and a few birds: the scene breathes in a film (t in seconds). */
+const Ambient: React.FC<{ t: number; kind: Dream['scenery'] }> = ({ t, kind }) => {
+  const cloud = (x0: number, y: number, s: number, speed: number) => {
+    const x = ((x0 + t * speed) % 520) - 60;
+    return (
+      <g key={x0} transform={`translate(${x} ${y}) scale(${s})`} opacity="0.9">
+        <ellipse cx="0" cy="0" rx="22" ry="9" fill="#ffffff" />
+        <ellipse cx="14" cy="-5" rx="14" ry="9" fill="#ffffff" />
+        <ellipse cx="-12" cy="-3" rx="11" ry="7" fill="#ffffff" />
+      </g>
+    );
+  };
+  const birds = kind === 'city' ? 0 : 3;
+  return (
+    <g>
+      {cloud(40, 30, 1, 6)}
+      {cloud(260, 52, 0.8, 4)}
+      {cloud(420, 22, 0.6, 8)}
+      {Array.from({ length: birds }, (_, i) => {
+        const x = ((t * 18 + i * 22) % 480) - 40;
+        const y = 70 + i * 7 + Math.sin(t * 2 + i) * 3;
+        const w = Math.sin(t * 8 + i) * 2.5;
+        return <path key={i} d={`M${x - 5} ${y - w} Q${x - 2} ${y - 2} ${x} ${y} Q${x + 2} ${y - 2} ${x + 5} ${y - w}`} stroke="#334155" strokeWidth="1.2" fill="none" />;
+      })}
+    </g>
+  );
+};
+
+/** Where your face is in the scene, for a camera to move in on. */
+export const meAt = (dream: Dream, stage: number) => ({ x: stage >= 3 && dream.with.includes('parents') ? 125 : 95, y: 152 });
+
 export const DreamScene: React.FC<{ dream: Dream; age: number; stage: number; fill: number; className?: string; label?: string }> = ({
   dream,
   age,
@@ -318,10 +366,7 @@ export const DreamScene: React.FC<{ dream: Dream; age: number; stage: number; fi
   label,
 }) => (
   <svg viewBox="0 0 400 260" className={className} role="img" aria-label={label ?? `Your dream at the stage ${stage + 1} of 5, you at ${Math.floor(age)}`}>
-    <Scenery kind={dream.scenery} />
-    <Building home={dream.home} name={dream.name || dream.place_name} stage={stage} fill={fill} lit={stage >= 4} />
-    <PlaceSign text={dream.place_name} />
-    <People dream={dream} age={age} family={stage >= 3} />
+    <DreamLayers dream={dream} age={age} stage={stage} fill={fill} />
   </svg>
 );
 

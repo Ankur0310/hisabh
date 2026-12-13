@@ -59,31 +59,43 @@ def build(game: dict, today: date) -> dict | None:
     life = fplan_dream.describe(dream)
     with_ = ""
 
-    def sc(title, narration, visual, age, seconds):
-        return {"title": title, "narration": narration, "visual": visual, "age": round(age, 2), "seconds": seconds}
+    def sc(title, narration, visual, age, seconds, kind="life", **more):
+        return {"title": title, "narration": narration, "visual": visual, "age": round(age, 2), "seconds": seconds,
+                "kind": kind, **more}  # fmt: skip
 
     scenes = [
         sc("The life you wrote", f"It's {free_year}. You're {_age(free)}. A weekday morning at {life}.{with_}",
            f"{look}. {own}".strip(), free, 6),
     ]  # fmt: skip
     if level:
-        scenes.append(
-            sc(level["name"], f"Your dream is at the stage: {level['name']}. {level['shows']}", look, free, 4)
+        nxt = (
+            f" {level['next_in']} more build points to {level['next'].lower()}."
+            if level.get("next_in")
+            else f" Next: {level['next'].lower()}, when you reach your FIRE number."
+            if level.get("next")
+            else ""
         )
+        said = f"Today, your good months have built this: {level['name'].lower()}.{nxt}"
+        scenes.append(sc(level["name"], said, look, free, 5, "stage"))
     if month and abs(change) >= 0.1:
         if change > 0:
-            scenes.append(sc("This month", f"Last month you'd have been here at {_age(before)}. This month aged you "
-                             f"{_span(change)}: now you get here at {_age(free)}.",
-                             f"The same scene. The person ages from {_age(before)} to {_age(free)}: greyer hair, "
-                             "slower movements. Nothing else changes.", free, 6))  # fmt: skip
+            said = f"This month aged you {_span(change)} in this picture."
+            if _age(before) != _age(free):
+                said += f" You get here at {_age(free)} now, not {_age(before)}."
+            scenes.append(sc("This month", said, f"The same scene. The person ages from {_age(before)} to {_age(free)}: "
+                             "greyer hair, slower movements. Nothing else changes.", free, 6, "month",
+                             before=round(before, 2)))  # fmt: skip
         else:
-            scenes.append(sc("This month", f"Last month you'd have been here at {_age(before)}. This month made you "
-                             f"{_span(change)} younger in it: now you get here at {_age(free)}.",
-                             f"The same scene. The person gets younger, from {_age(before)} to {_age(free)}: darker "
-                             "hair, more energy. Nothing else changes.", free, 6))  # fmt: skip
+            said = f"This month made you {_span(change)} younger in this picture."
+            if _age(before) != _age(free):
+                said += f" You get here at {_age(free)} now, not {_age(before)}."
+            scenes.append(sc("This month", said, f"The same scene. The person gets younger, from {_age(before)} to "
+                             f"{_age(free)}: darker hair, more energy. Nothing else changes.", free, 6, "month",
+                             before=round(before, 2)))  # fmt: skip
     else:
         scenes.append(sc("This month", "This month went to plan. You'll still get here at the same age.",
-                         "The same scene, still. A calendar page turns in the wind.", free, 4))  # fmt: skip
+                         "The same scene, still. A calendar page turns in the wind.", free, 4, "month",
+                         before=round(free, 2)))  # fmt: skip
     step = game.get("step")
     if step:  # one concrete step, without the amounts (the script can go to a video tool)
         said = (
@@ -91,7 +103,9 @@ def build(game: dict, today: date) -> dict | None:
             if step.get("kind") == "category"
             else "Next month, save a little more than the plan. That wins it back."
         )
-        scenes.append(sc("Next month", said, "The scene brightens again as a hand turns a calendar page.", free, 4))
+        scenes.append(
+            sc("Next month", said, "The scene brightens again as a hand turns a calendar page.", free, 4, "step")
+        )
     ahead = target - free
     scenes.append(
         sc(
@@ -101,15 +115,17 @@ def build(game: dict, today: date) -> dict | None:
             "A road toward the scene; a milestone stone shows the age.",
             free,
             4,
+            "target",
+            target=target,
         )  # fmt: skip
     )
     for g in (game.get("life_at") or [])[:2]:
         scenes.append(sc(g["name"], f"On the way, at {g['age']}: {g['name']}.",
-                         f"A short moment of that goal coming true: {g['name']}.", float(g["age"]), 3))  # fmt: skip
+                         f"A short moment of that goal coming true: {g['name']}.", float(g["age"]), 3, "goal"))  # fmt: skip
     days = game.get("days_per")
     if days:
         scenes.append(sc("Your move", f"Every ten thousand rupees you don't spend gets you here {round(days)} days sooner.",
-                         f"{look}. The camera pulls back slowly.", free, 4))  # fmt: skip
+                         f"{look}. The camera pulls back slowly.", free, 5, "move", days=round(days)))  # fmt: skip
     return {
         "month": month["month"] if month else f"{today:%Y-%m}",
         "before": round(before, 2),

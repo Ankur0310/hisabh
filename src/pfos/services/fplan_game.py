@@ -202,15 +202,14 @@ def _dream(p: dict, by_class: dict, months: list[dict], report: list[dict], head
     month, rep = rows[-1] if rows else (None, None)
     change = rep["months"] if rep else None
     shortfall = (rep["planned"] - rep["saved"]) if rep else 0.0
-    shown = progress - (max(0.0, shortfall) / fire_today if change and change > 0 and fire_today > 0 else 0.0)
+    pts = fplan_dream.points([r["months"] for r in report if r["months"] is not None])
     rate = round(rep["saved"] / month["income"] * 100) if rep and month and month["income"] else None
     earlier = [m for m, _ in rows[-4:-1]]
     step = fplan_dream.recovery(month, earlier, change, shortfall)
     g = {
         "dream": dream,
         "progress": round(progress, 4),
-        "shown_progress": round(max(0.0, shown), 4),
-        "level": fplan_dream.level_of(max(0.0, shown)),
+        "level": fplan_dream.level_of(pts, progress),
         "savings_rate": rate,
         "month_change": change,
         "month_name": _month_name(month["month"]) if month else "",
@@ -221,7 +220,6 @@ def _dream(p: dict, by_class: dict, months: list[dict], report: list[dict], head
     facts = fplan_dream.facts(g)
     return {
         "progress": g["progress"],
-        "shown_progress": g["shown_progress"],
         "level": g["level"],
         "savings_rate": rate,
         "step": step,

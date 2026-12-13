@@ -5,11 +5,11 @@ Each month your real numbers move an illustrated story toward your FIRE goal. Ev
 ## What it shows
 - **Your dream.** Templates: a hill station (a Maggi café in Kasol), at home with your parents, settled abroad, or
   your own. You set the place, the kind of home (café, house, apartment), its name and who lives with you.
-- **Levels, from code.** FIRE progress = what you have ÷ your FIRE number in today's money.
-  0–10%: a glimpse · 10–30%: the foundation · 30–60%: taking shape · 60–100%: family arrives · 100%+: full freedom.
-- **A bad month** steps the scene back by exactly the money it fell short of the plan, and always comes with one
-  concrete step for next month (the spending that rose most against your own recent months, else the gap to the
-  plan). Never shaming.
+- **Stages, from code.** FIRE progress (what you have ÷ your FIRE number in today's money) is shown as it is.
+  Build points from good months (sooner +2, on plan +1, a month that costs time −1): 0 an empty plot, 3 the
+  foundation, 7 walls and a roof, 12 your people are here. Full freedom (lights on) only at 100% of FIRE.
+- **A bad month** takes a build point (the plot stays as it is) and always comes with one concrete step for next
+  month (the spending that rose most against your own recent months, else the gap to the plan). Never shaming.
 - **You in the scene** at the age you'd be free at, so a good month makes you younger and a bad one older.
 
 ## Who decides what

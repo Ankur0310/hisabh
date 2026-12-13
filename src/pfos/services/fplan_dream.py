@@ -2,10 +2,12 @@
 
 - Templates: at home with your parents, settled abroad, a hill station (a Maggi café in Kasol), or your own words.
   You personalise the place, the kind of home and who lives with you.
-- Levels come from code, never from a model: FIRE progress (what you have / your FIRE number in today's money) is
-  mapped to fixed stages: a glimpse, the foundation, taking shape, family arrives, full freedom.
-- A bad month steps the scene back by exactly what it cost, and always comes with one concrete step for next month
-  (taken from your own spending). Never shaming.
+- Stages come from code, never from a model. Good months build your dream: a month that gets you free sooner earns
+  2 build points, one on plan 1, one that costs time takes 1 away. Points build an empty plot into a foundation,
+  walls and a roof, then your people arrive; full freedom (lights on) only when you have your FIRE number. FIRE
+  progress (what you have / your FIRE number in today's money) is shown beside it, as it is.
+- A bad month takes a build point and always comes with one concrete step for next month (from your own spending).
+  Never shaming.
 - The narration can be written by the local AI (Ollama on this laptop only). It gets the summary numbers, never a
   transaction; any number it writes that isn't in those facts makes us use our own words instead.
 
@@ -32,12 +34,12 @@ TEMPLATES: dict[str, dict] = {
 HOMES = ("cafe", "house", "apartment")
 WITH = ("partner", "kids", "parents")
 SCENERY = ("hills", "town", "city", "sea")
-LEVELS = (  # (from % of FIRE, name, what the scene shows)
-    (0, "A glimpse", "The place you'll live. A signboard on an empty plot: it's coming."),
-    (10, "The foundation", "The foundation is laid. Your dream has a footprint."),
-    (30, "Taking shape", "Walls and a roof. You can walk through it now."),
-    (60, "Family arrives", "The people you want around you are here."),
-    (100, "Full freedom", "Lights on, doors open. Work is a choice."),
+LEVELS = (  # (build points from good months, name, what the scene shows); the last one needs real FIRE
+    (0, "An empty plot", "An empty plot and a signboard. Good months build it."),
+    (3, "The foundation", "The foundation is laid. Your dream has a footprint."),
+    (7, "Walls and a roof", "Walls and a roof. You can walk through it now."),
+    (12, "Your people are here", "Painted, named, and the people you want around you have arrived."),
+    (None, "Full freedom", "Lights on, doors open. Work is a choice."),
 )
 NARRATIONS = "fplan_narrations"  # {facts hash: text the local AI wrote}
 
@@ -76,19 +78,34 @@ def clean(d: dict | None) -> dict:
     }
 
 
-def level_of(progress: float) -> dict:
-    """The stage for this much of your FIRE number (0–1+), and how far into it you are (0–1)."""
-    pct = max(0.0, progress * 100)
-    i = max(k for k, (lo, _, _) in enumerate(LEVELS) if pct >= lo)
-    lo = LEVELS[i][0]
-    hi = LEVELS[i + 1][0] if i + 1 < len(LEVELS) else lo
+def points(changes: list[float]) -> int:
+    """Build points from your months, oldest first: a month that got you there sooner +2, one on plan +1, one that
+    cost time -1 (never below nothing). Good months build the house; bad ones leave the plot as it is."""
+    p = 0
+    for c in changes:
+        p = max(0, p + (2 if c <= -0.5 else 1 if c < 0.1 else -1))
+    return p
+
+
+def level_of(pts: int, progress: float) -> dict:
+    """The stage for these build points; the last one, full freedom, only when you have your FIRE number."""
+    if progress >= 1:
+        i = len(LEVELS) - 1
+        return {"index": i, "name": LEVELS[i][1], "shows": LEVELS[i][2], "fill": 1.0, "points": pts, "next": None,
+                "next_in": None}  # fmt: skip
+    built = [k for k, (lo, _, _) in enumerate(LEVELS) if lo is not None and pts >= lo]
+    i = built[-1]
+    lo = LEVELS[i][0] or 0
+    hi = LEVELS[i + 1][0]
+    fill = min(1.0, progress) if hi is None else (pts - lo) / (hi - lo)
     return {
         "index": i,
         "name": LEVELS[i][1],
         "shows": LEVELS[i][2],
-        "fill": 1.0 if hi == lo else round((pct - lo) / (hi - lo), 3),
-        "next": LEVELS[i + 1][1] if i + 1 < len(LEVELS) else None,
-        "next_at": hi if i + 1 < len(LEVELS) else None,
+        "fill": round(fill, 3),
+        "points": pts,
+        "next": LEVELS[i + 1][1],
+        "next_in": None if hi is None else hi - pts,  # build points still to earn (None: needs your FIRE number)
     }
 
 
@@ -153,7 +170,7 @@ def facts(g: dict) -> dict:
         "scene": lv["shows"],
         "fire_progress_percent": round(g["progress"] * 100),
         "next_level": lv["next"] or "",
-        "next_level_at_percent": lv["next_at"] or "",
+        "build_points_to_next_level": lv["next_in"] if lv["next_in"] is not None else "",
         "savings_rate_percent": g["savings_rate"] if g["savings_rate"] is not None else "",
         "projected_free_age": int(g["free_at"]) if g.get("free_at") else "",
         "target_age": int(g["target"]),
@@ -165,7 +182,7 @@ def facts(g: dict) -> dict:
 
 def words(f: dict) -> str:
     """Our own narration from the facts: always there, and the fallback for the local AI."""
-    first = f"{f['month']}: {f['level']}. {f['scene']}" if f["month"] else f"{f['level']}. {f['scene']}"
+    first = f"{f['month']}: {f['scene']}" if f["month"] else f["scene"]
     parts = [first, f"You're {f['fire_progress_percent']}% of the way to {f['dream']}."]
     ch = f["this_month_moved_freedom_by_months"]
     if ch != "" and ch >= 0.1:
@@ -176,8 +193,10 @@ def words(f: dict) -> str:
         parts.append(f"At this pace you're there at {f['projected_free_age']}; your target is {f['target_age']}.")
     if f["step_for_next_month"]:
         parts.append(f["step_for_next_month"])
+    elif f["next_level"] and f["build_points_to_next_level"] != "":
+        parts.append(f"Next: {f['next_level']}, {f['build_points_to_next_level']} more build points away.")
     elif f["next_level"]:
-        parts.append(f"Next: {f['next_level']}, at {f['next_level_at_percent']}%.")
+        parts.append(f"Next: {f['next_level']}, when you reach your FIRE number.")
     return " ".join(parts)
 
 

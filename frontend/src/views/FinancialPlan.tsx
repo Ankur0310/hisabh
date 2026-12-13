@@ -18,6 +18,7 @@ import {
 } from '../components/ui';
 import { formatINR, formatINRCompact } from '../utils/format';
 import { Dream, DreamScene, FutureFace } from '../components/FutureSelf';
+import { FilmScene, StoryFilm } from '../components/StoryFilm';
 
 // ------------------------------------------------------------------ what the page gets (rupees)
 type ClassKey = 'equity_mf' | 'direct_equity' | 'intl_equity' | 'gold' | 'crypto' | 'debt' | 'cash';
@@ -240,7 +241,7 @@ interface Story {
   free_at: number;
   seconds: number;
   script: string;
-  scenes: { title: string; narration: string; visual: string; age: number; seconds: number }[];
+  scenes: (FilmScene & { visual: string })[];
 }
 
 const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number; onToast: (m: string) => void }> = ({
@@ -250,32 +251,6 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number
   fill,
   onToast,
 }) => {
-  const [at, setAt] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const timer = useRef<number | null>(null);
-  const stop = () => {
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = null;
-    setPlaying(false);
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {
-      /* no voice here */
-    }
-  };
-  const show = (i: number) => {
-    setAt(i);
-    const sc = s.scenes[i];
-    try {
-      const u = new SpeechSynthesisUtterance(sc.narration);
-      u.lang = 'en-IN';
-      window.speechSynthesis?.speak(u);
-    } catch {
-      /* reading aloud is a nicety */
-    }
-    timer.current = window.setTimeout(() => (i + 1 < s.scenes.length ? show(i + 1) : setPlaying(false)), sc.seconds * 1000 + 600);
-  };
-  const sc = s.scenes[at];
   const download = () => {
     const blob = new Blob([JSON.stringify({ ...s, dream }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -288,23 +263,10 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number
     <div className="mt-5 border-t border-slate-100 pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-slate-900">Your story for {monthLabel(s.month)}</div>
-          <div className="text-[12px] text-slate-500">
-            {s.scenes.length} scenes, {s.seconds} seconds
-          </div>
+          <div className="text-xs font-semibold text-slate-900">Your film for {monthLabel(s.month)}</div>
+          <div className="text-[12px] text-slate-500">Tap it to play. The words are read aloud on this device.</div>
         </div>
         <div className="flex gap-2">
-          <Btn
-            primary
-            onClick={() => {
-              if (playing) return stop();
-              stop();
-              setPlaying(true);
-              show(0);
-            }}
-          >
-            {playing ? 'Stop' : 'Play'}
-          </Btn>
           <Btn
             onClick={() =>
               navigator.clipboard?.writeText(s.script).then(
@@ -318,37 +280,22 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number
           <Btn onClick={download}>Download for video</Btn>
         </div>
       </div>
-      <div className="mt-3 grid gap-4 sm:grid-cols-[15rem_1fr]">
-        <div className="flex aspect-[9/16] w-full max-w-[15rem] flex-col overflow-hidden rounded-xl bg-slate-900 text-white" aria-live="polite">
-          <DreamScene dream={dream} age={sc.age} stage={stage} fill={fill} className="mt-10 w-full" />
-          <div className="flex flex-1 flex-col justify-end p-4">
-            <div className="text-[11px] opacity-70">
-              {at + 1} / {s.scenes.length} · {sc.title}
-            </div>
-            <div className="mt-1 text-[15px] font-semibold leading-snug">{sc.narration}</div>
-          </div>
-        </div>
-        <ol className="space-y-1.5">
+      <div className="mt-3 grid gap-4 sm:grid-cols-[16rem_1fr]">
+        <StoryFilm
+          film={{ month: s.month, dream, level: { index: stage, fill, name: '' }, scenes: s.scenes }}
+          className="w-full max-w-[16rem]"
+        />
+        <ol className="space-y-1.5 text-xs text-slate-700">
           {s.scenes.map((x, i) => (
-            <li key={i}>
-              <button
-                type="button"
-                onClick={() => {
-                  stop();
-                  setAt(i);
-                }}
-                className={`w-full rounded-md px-2 py-1.5 text-left text-xs ${i === at ? 'bg-indigo-50 text-indigo-950' : 'text-slate-700 hover:bg-slate-50'}`}
-              >
-                <strong>{x.title}</strong> ({x.seconds}s): {x.narration}
-                <span className="mt-0.5 block text-[12px] text-slate-500">On screen: {x.visual}</span>
-              </button>
+            <li key={i} className="rounded-md px-2 py-1.5">
+              <strong>{x.title}</strong>: {x.narration}
             </li>
           ))}
         </ol>
       </div>
       <p className="pt-2 text-[12px] text-slate-500">
-        The script has no amounts from your statements, no names and no accounts: only ages, time and the life you wrote, so it
-        can go to a video tool.
+        The script has no amounts from your statements and no accounts: only ages, time and the life you wrote, so it can go to a
+        video tool.
       </p>
     </div>
   );
