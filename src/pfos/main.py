@@ -77,13 +77,16 @@ _checked: dict[str, int] = {}  # data generation at which the ledger was last fo
 def _ledger_fresh() -> None:
     """Before a page is shown, bring the ledger up to date with the statement rows (see ledger_sync).
     Not while the local AI is sorting: it changes rows every few seconds, and a rebuild for each change
-    would keep the database busy under it. The page that opens when it finishes rebuilds once."""
+    would keep the database busy under it. The page that opens when it finishes rebuilds once. The first build is
+    never held back: right after a first import the job is running, and Today would stay empty until it ends."""
     from pfos.db.session import session_scope
     from pfos.services import ledger_sync
     from pfos.tagging import engine
 
     if engine.STATUS.get("state") == "running":
-        return
+        with session_scope() as s:
+            if ledger_sync.has_ledger(s):
+                return
     from pfos import config
     from pfos.db.session import generation
 

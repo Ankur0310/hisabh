@@ -2,6 +2,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _no_local_ai(monkeypatch):
+    """Tests never reach an Ollama running on this computer: its answers and timing made results differ by machine."""
+    from pfos.tagging import ai
+
+    monkeypatch.setattr(ai, "HOST", "http://127.0.0.1:9")  # nothing listens there
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     from pfos import config
