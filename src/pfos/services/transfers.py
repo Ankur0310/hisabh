@@ -19,7 +19,10 @@ from pfos.db.models import Account, ImportFile, Transaction
 from pfos.tagging.builtin_rules import owner_aliases
 
 PAIR_TYPES = {"transfer", "unclassified"}
-CARD_MARKERS = ("BILL PAYMENT", "PAYMENT RECEIVED", "SBM BANK", "SBMBANK", "SBI CARD", "CRED")
+# CRED the app, as a word: a bare "CRED" also matched CREDIT and CREDITED (a card refund linked to any payment)
+CARD_MARKERS = re.compile(r"BILL PAYMENT|PAYMENT RECEIVED|SBM ?BANK|SBI CARD|\bCRED\b")
+CAME_BACK = re.compile(r"REFUND|REVERS|RVSL|CASHBACK")  # money back on a card is never a bill payment by itself
+UNLINKED = "unlinked"  # tag_source of a row the owner unlinked: never linked or mirrored again without them
 OK_KINDS = {"bank", "cash", "credit_card"}
 
 
@@ -30,7 +33,7 @@ def _signal(a: Transaction, b: Transaction, kinds, aliases) -> bool:
     if any(al in text for al in aliases):
         return True
     card_side = a if kinds[a.account_id] == "credit_card" else b if kinds[b.account_id] == "credit_card" else None
-    if card_side is not None and any(m in text for m in CARD_MARKERS):
+    if card_side is not None and CARD_MARKERS.search(text) and not CAME_BACK.search(card_side.raw_narration.upper()):
         return True
     return False
 
@@ -56,7 +59,7 @@ def find_pairs(s, max_days: int = 2):
         for i in ins.get(o.amount_paise, []):
             if i.account_id == o.account_id or abs((i.date - o.date).days) > max_days:
                 continue
-            sure = _signal(o, i, kinds, aliases)
+            sure = UNLINKED not in (o.tag_source, i.tag_source) and _signal(o, i, kinds, aliases)
             cands.append((0 if sure else 1, abs((i.date - o.date).days), o, i, sure))
     cands.sort(key=lambda c: (c[0], c[1], c[2].date))
     used, sure_pairs, maybe = set(), [], []
@@ -75,7 +78,7 @@ def link(o: Transaction, i: Transaction) -> str:
         t.ai_suggestion = ""
         if t.review_status == "needs_review":
             t.review_status = "auto_ok"
-        if t.tag_source in (None, "none", "builtin_rule", "ai"):
+        if t.tag_source in (None, "none", "builtin_rule", "ai", UNLINKED):
             t.tag_source = "transfer_match"
     return gid
 
@@ -148,7 +151,7 @@ def sync_card_payments(s) -> int:
         Transaction.txn_type.in_(("transfer", "unclassified")),
     )
     for t in s.scalars(q):
-        if not CARD_BILL.search(t.raw_narration or "") or t.splits:
+        if not CARD_BILL.search(t.raw_narration or "") or t.splits or t.tag_source == UNLINKED:
             continue
         fam = _family(t.raw_narration)
         options = [c for c in cards if _card_family(c) == fam and c.id in last and t.date > last[c.id].period_to]
@@ -221,15 +224,20 @@ def unlink(s, gid: str) -> int:
             if t.tag_source == MIRROR:
                 s.delete(t)
             else:
-                t.transfer_group_id = None
-                t.review_status = "needs_review"
+                _undone(t)
         return len(rows)
     if any(t.import_id is None for t in rows):
         return 0  # manual two-sided entries: delete/edit them instead
     for t in rows:
-        t.transfer_group_id = None
-        t.review_status = "needs_review"
+        _undone(t)
     return len(rows)
+
+
+def _undone(t: Transaction) -> None:
+    """The owner said this is not that transfer: it goes back to the Inbox as theirs to answer, and stays unlinked
+    (left as a transfer, it counted nowhere and the next import linked it again)."""
+    t.transfer_group_id, t.txn_type, t.category_id = None, "unclassified", None
+    t.review_status, t.tag_source = "needs_review", UNLINKED
 
 
 def fix_card_bill_repayments(s) -> dict:
