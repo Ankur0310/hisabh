@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install hisabh on macOS or Linux with one command:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Ankur0310/hisabh/beta/install.sh | sh
 #
 # It puts the app in ~/.hisabh, adds a `hisabh` command (and a hisabh app on a Mac), then opens it in
 # your browser. Your money data lives in ~/hisabh-data and never leaves this computer.
@@ -9,7 +9,7 @@
 set -eu
 
 REPO="${HISABH_REPO:-Ankur0310/hisabh}"
-REF="${HISABH_REF:-main}"
+REF="${HISABH_REF:-beta}"  # testers follow beta, moved on purpose for a release; main has work in progress
 HISABH_HOME="${HISABH_HOME:-$HOME/.hisabh}"
 BIN="${HISABH_BIN:-$HOME/.local/bin}"
 APP="$HISABH_HOME/app"

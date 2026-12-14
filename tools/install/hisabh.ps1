@@ -37,7 +37,7 @@ switch ($Command) {
     { $_ -in 'start', 'open' } { Start-Hisabh }
     'stop' { Stop-Hisabh }
     'status' { if (Running) { "hisabh is running at $Open" } else { 'hisabh is not running.' } }
-    'update' { Invoke-RestMethod "https://raw.githubusercontent.com/$Repo/main/install.ps1" | Invoke-Expression }
+    'update' { $r = if ($env:HISABH_REF) { $env:HISABH_REF } else { 'beta' }; Invoke-RestMethod "https://raw.githubusercontent.com/$Repo/$r/install.ps1" | Invoke-Expression }
     'samples' {
         $dest = Join-Path ([Environment]::GetFolderPath('Desktop')) 'hisabh-samples'
         Push-Location $App; uv run --frozen --no-dev --with reportlab --quiet python tools\demo\make_statements.py $dest; Pop-Location

@@ -14,13 +14,13 @@ opens the app in your browser.
 **macOS or Linux** (Terminal):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Ankur0310/hisabh/beta/install.sh | sh
 ```
 
 **Windows** (PowerShell, preview):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Ankur0310/hisabh/beta/install.ps1 | iex"
 ```
 
 Then:

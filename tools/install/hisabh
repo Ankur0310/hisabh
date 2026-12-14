@@ -127,7 +127,7 @@ case "${1:-start}" in
 start | open) start ;;
 stop) stop ;;
 status) if running; then echo "hisabh is running at $OPEN"; else echo "hisabh is not running."; fi ;;
-update) curl -fsSL "https://raw.githubusercontent.com/$REPO/main/install.sh" | sh ;;
+update) curl -fsSL "https://raw.githubusercontent.com/$REPO/${HISABH_REF:-beta}/install.sh" | sh ;;
 ai) ai ;;
 samples) samples ;;
 uninstall) uninstall ;;

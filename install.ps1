@@ -1,6 +1,6 @@
 # Install hisabh on Windows with one command in PowerShell:
 #
-#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Ankur0310/hisabh/main/install.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Ankur0310/hisabh/beta/install.ps1 | iex"
 #
 # It puts the app in %USERPROFILE%\.hisabh, adds a `hisabh` command and a Start menu entry, then opens it in
 # your browser. Your money data lives in %USERPROFILE%\hisabh-data and never leaves this computer.
@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $Repo = if ($env:HISABH_REPO) { $env:HISABH_REPO } else { 'Ankur0310/hisabh' }
-$Ref = if ($env:HISABH_REF) { $env:HISABH_REF } else { 'main' }
+$Ref = if ($env:HISABH_REF) { $env:HISABH_REF } else { 'beta' }  # moved on purpose for a release, not main
 $HisabhHome = Join-Path $env:USERPROFILE '.hisabh'
 $App = Join-Path $HisabhHome 'app'
 $Bin = Join-Path $env:USERPROFILE '.local\bin'
