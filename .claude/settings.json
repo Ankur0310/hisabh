@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/hisabh-data/**)",
+      "Read(~/pfos-data/**)",
+      "Read(./private/pfos-data/**)",
+      "Read(./private/sample-statements/**)",
+      "Read(./private/datasets/**)",
+      "Read(./private/legacy-docs/**)",
+      "Read(./private/denylist.txt)",
+      "Read(**/*.db)",
+      "Read(**/*.sqlite)",
+      "Edit(~/hisabh-data/**)",
+      "Edit(~/pfos-data/**)",
+      "Edit(**/*.db)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git merge:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git branch -D:*)"
+    ]
+  }
+}
