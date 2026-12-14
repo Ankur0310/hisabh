@@ -437,7 +437,8 @@ def feedback_compose(body: dict) -> dict:
     )
     issue = f"https://github.com/{config.REPO}/issues/new?" + urlencode({"title": title, "body": text})
     mail = f"mailto:{config.FEEDBACK_EMAIL}?subject={quote(title)}&body={quote(text)}" if config.FEEDBACK_EMAIL else ""
-    return {"title": title, "body": text, "issue": issue, "mail": mail}
+    whatsapp = "https://wa.me/?text=" + quote(f"{title}\n\n{text}")  # you pick the chat; needs no GitHub account
+    return {"title": title, "body": text, "issue": issue, "mail": mail, "whatsapp": whatsapp}
 
 
 @router.get("/imports")

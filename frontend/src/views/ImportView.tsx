@@ -375,6 +375,11 @@ const BatchScreen: React.FC<{
                                 >
                                   <Lock size={12} /> Unlock
                                 </Btn>
+                                <p className="w-full text-[11px] text-slate-500">
+                                  Banks lock statements with a password, often made from your name, PAN or date of birth. It is used only to
+                                  open this file on this computer. Remember keeps it encrypted with your PIN, here only, so next month&apos;s
+                                  statement opens by itself.
+                                </p>
                               </div>
                             )}
                           </div>

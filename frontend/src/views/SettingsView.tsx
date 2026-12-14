@@ -791,16 +791,19 @@ const FeedbackTab: React.FC<Props> = ({ onToast }) => {
   const [kind, setKind] = useState('broke');
   const [msg, setMsg] = useState('');
   const [sys, setSys] = useState(true);
-  const [out, setOut] = useState<{ title: string; body: string; issue: string; mail: string } | null>(null);
+  const [out, setOut] = useState<{ title: string; body: string; issue: string; mail: string; whatsapp: string } | null>(null);
   if (!d) return <Spinner />;
   return (
     <Card className="max-w-2xl">
-      <CardHead title="Send feedback" sub="Nothing is sent from here: you get a note to post on GitHub or email, and you see every word first." />
+      <CardHead title="Send feedback" sub="Nothing is sent from here: you get a note to send on WhatsApp, GitHub or email, and you see every word first." />
       {out ? (
         <div className="mt-4 space-y-3">
           <Textarea readOnly rows={8} value={`${out.title}\n\n${out.body}`} className="font-mono !text-[12px]" />
           <div className="flex flex-wrap gap-2">
-            <a href={out.issue} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+            <a href={out.whatsapp} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+              Send on WhatsApp <ExternalLink size={12} />
+            </a>
+            <a href={out.issue} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               Open a GitHub issue <ExternalLink size={12} />
             </a>
             {out.mail && (

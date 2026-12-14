@@ -86,7 +86,8 @@ totals show in rupees at the rate you set in Settings.
 
 ## Feedback
 
-Use **Feedback** in the app's menu, or [open an issue](https://github.com/Ankur0310/hisabh/issues/new).
+Use **Feedback** in the app's menu: it writes the note, shows it to you, and sends it on WhatsApp, as a GitHub issue
+or by email, as you choose. Or [open an issue](https://github.com/Ankur0310/hisabh/issues/new).
 Please leave out account numbers and statements.
 
 ## For developers

@@ -23,6 +23,8 @@ def test_feedback_shows_the_text_then_hands_it_to_github(logged_in):
     q = parse_qs(url.query)
     assert q["title"] == ["Something broke: Card import failed"]
     assert "It said no rows" in q["body"][0] and "hisabh" in q["body"][0]
+    wa = urlparse(d["whatsapp"])  # the same note, for a tester with no GitHub account
+    assert wa.netloc == "wa.me" and parse_qs(wa.query)["text"][0] == f"{d['title']}\n\n{d['body']}"
 
 
 def test_feedback_without_system_details_and_with_email(logged_in, monkeypatch):
