@@ -45,3 +45,6 @@ src/pfos/_merchants/
 # ---- Screens (frontend/) ----
 # src/pfos/web/spa/ is the built screens and IS committed: installs download the source and have no Node.
 frontend/node_modules/
+
+# Claude Code agent notes (may quote private data)
+.claude/agent-memory/
