@@ -244,13 +244,7 @@ interface Story {
   scenes: (FilmScene & { visual: string })[];
 }
 
-const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number; onToast: (m: string) => void }> = ({
-  s,
-  dream,
-  stage,
-  fill,
-  onToast,
-}) => {
+const StoryStrip: React.FC<{ s: Story; dream: Dream; onToast: (m: string) => void }> = ({ s, dream, onToast }) => {
   const download = () => {
     const blob = new Blob([JSON.stringify({ ...s, dream }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -282,7 +276,7 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number
       </div>
       <div className="mt-3 grid gap-4 sm:grid-cols-[16rem_1fr]">
         <StoryFilm
-          film={{ month: s.month, dream, level: { index: stage, fill, name: '' }, scenes: s.scenes }}
+          film={{ month: s.month, dream, scenes: s.scenes }}
           className="w-full max-w-[16rem]"
         />
         <ol className="space-y-1.5 text-xs text-slate-700">
@@ -294,8 +288,8 @@ const StoryStrip: React.FC<{ s: Story; dream: Dream; stage: number; fill: number
         </ol>
       </div>
       <p className="pt-2 text-[12px] text-slate-500">
-        The script has no amounts from your statements and no accounts: only ages, time and the life you wrote, so it can go to a
-        video tool.
+        The script has no amounts from your statements and no accounts: only the life you wrote and how this month moved it, so it
+        can go to a video tool.
       </p>
     </div>
   );
@@ -692,7 +686,7 @@ const GameCard: React.FC<{ g: Game; isMobile: boolean; onToast: (m: string) => v
           )}
         </div>
       </div>
-      {g.story && <StoryStrip s={g.story} dream={g.dream} stage={g.level.index} fill={g.level.fill} onToast={onToast} />}
+      {g.story && <StoryStrip s={g.story} dream={g.dream} onToast={onToast} />}
     </Card>
   );
 };

@@ -1,11 +1,12 @@
-"""This month's story (D92, hisabh Plus): the future you, living the life you wrote, told as a short video script.
+"""This month's story (D92, hisabh Plus): one short film, one arc, from your plot today to the life you wrote.
 
-You write your life for when you're free once (for example a café in the hills with your wife). That scene stays the
-same every month. What changes is how old you are in it: the age you'd be free at. A good month and the person in
-the scene is younger; a bad one and they've aged; four careless months and they're grey.
+It opens on the plot as it stands, shows what this month did to it (a good month: it rises; a month that cost time:
+the light dims and the work pauses, nothing is torn down), gives one step after a bad month, then time-lapses to the
+life you wrote, where you are at the age you'd be free at. At most one number is said: that age.
 
-The script has no rupee amounts from your statements, no names and no accounts: only ages, time and your words for
-your life, so it can be handed to a video tool. Each scene says what is heard and what is seen (and at what age).
+The script has no rupee amounts from your statements, no names and no accounts, so it can be handed to a video tool.
+Each scene says what is heard and what is seen, and carries what the film animates: build (stage + fill, from/to),
+light (1 bright, from/to) and the person's age (before -> age).
 """
 
 from __future__ import annotations
@@ -13,19 +14,6 @@ from __future__ import annotations
 from datetime import date
 
 from pfos.services import fplan_dream
-
-
-def _span(months: float) -> str:
-    m = abs(months)
-    if m < 0.25:
-        return "a few days"
-    if m < 1:
-        w = round(m * 4.35)
-        return f"{w} week{'s' if w != 1 else ''}"
-    if m >= 12:
-        return f"{round(m / 12, 1):g} years"
-    r = round(m)
-    return f"{r} month{'s' if r != 1 else ''}"
 
 
 def _age(a: float) -> str:
@@ -47,88 +35,64 @@ def build(game: dict, today: date) -> dict | None:
     if free is None or game.get("needs"):
         return None
     dream = fplan_dream.clean(game.get("dream"))
-    level = game.get("level")
-    target = float(game["target"])
+    progress = float(game.get("progress") or 0)
+    level = game.get("level") or fplan_dream.level_of(0, progress)
     known = [m for m in game.get("months") or [] if m.get("months") is not None]
     month = known[-1] if known else None
     change = float(month["months"]) if month else 0.0  # > 0: this month cost time
-    before = free - change / 12
-    look = scene_text(dream, level)
-    free_year = today.year + round(free - float(game["age"]))
-    own = dream.get("text") or ""
-    life = fplan_dream.describe(dream)
-    with_ = ""
+    mood = "good" if change <= -0.5 else "steady" if change < 0.1 else "bad"  # as fplan_dream.points counts them
+    now = level["index"] + level["fill"]
+    was_level = fplan_dream.level_of(fplan_dream.points([m["months"] for m in known[:-1]]), progress)
+    # a month that cost time pauses the work; the house is never shown coming down
+    was = now if mood == "bad" or not month else min(now, was_level["index"] + was_level["fill"])
+    shown = level if was == now else was_level
+    age = float(game.get("age") or free)
+    home = {"cafe": "café", "house": "home", "apartment": "home"}[dream["home"]]
+    place = dream["place_name"] or "your place"
+    look = scene_text(dream)
 
-    def sc(title, narration, visual, age, seconds, kind="life", **more):
-        return {"title": title, "narration": narration, "visual": visual, "age": round(age, 2), "seconds": seconds,
-                "kind": kind, **more}  # fmt: skip
+    def sc(title, narration, visual, kind, seconds, build, light=(1.0, 1.0), at=age, before=None, **more):
+        return {"title": title, "narration": narration, "visual": visual, "kind": kind, "seconds": seconds,
+                "age": round(at, 2), "before": round(at if before is None else before, 2),
+                "build": [round(build[0], 3), round(build[1], 3)], "light": list(light), **more}  # fmt: skip
 
     scenes = [
-        sc("The life you wrote", f"It's {free_year}. You're {_age(free)}. A weekday morning at {life}.{with_}",
-           f"{look}. {own}".strip(), free, 6),
+        sc("Your plot", f"Your {home} in {place}. {shown['name']}, so far.",
+           f"Dawn. The camera comes down from the sky onto the plot: {shown['shows'].lower()} "
+           "You stand in front of it, as you are today.", "today", 5, (was, was)),
     ]  # fmt: skip
-    if level:
-        nxt = (
-            f" {level['next_in']} more build points to {level['next'].lower()}."
-            if level.get("next_in")
-            else f" Next: {level['next'].lower()}, when you reach your FIRE number."
-            if level.get("next")
-            else ""
-        )
-        said = f"Today, your good months have built this: {level['name'].lower()}.{nxt}"
-        scenes.append(sc(level["name"], said, look, free, 5, "stage"))
-    if month and abs(change) >= 0.1:
-        if change > 0:
-            said = f"This month aged you {_span(change)} in this picture."
-            if _age(before) != _age(free):
-                said += f" You get here at {_age(free)} now, not {_age(before)}."
-            scenes.append(sc("This month", said, f"The same scene. The person ages from {_age(before)} to {_age(free)}: "
-                             "greyer hair, slower movements. Nothing else changes.", free, 6, "month",
-                             before=round(before, 2)))  # fmt: skip
+    if month:
+        name = date.fromisoformat(f"{month['month']}-01").strftime("%B")
+        if mood == "bad":
+            scenes.append(sc("This month", f"{name} cost a little time. The work paused for a while.",
+                             "A cloud covers the sun and the scene dims. The builder puts the tools down and sits "
+                             "with a cup of chai. Nothing is torn down.", "month", 5, (now, now), (1.0, 0.55),
+                             mood=mood))  # fmt: skip
         else:
-            said = f"This month made you {_span(change)} younger in this picture."
-            if _age(before) != _age(free):
-                said += f" You get here at {_age(free)} now, not {_age(before)}."
-            scenes.append(sc("This month", said, f"The same scene. The person gets younger, from {_age(before)} to "
-                             f"{_age(free)}: darker hair, more energy. Nothing else changes.", free, 6, "month",
-                             before=round(before, 2)))  # fmt: skip
-    else:
-        scenes.append(sc("This month", "This month went to plan. You'll still get here at the same age.",
-                         "The same scene, still. A calendar page turns in the wind.", free, 4, "month",
-                         before=round(free, 2)))  # fmt: skip
+            said = f"{name} was a good month. It rose a little more." if mood == "good" else (
+                f"{name} went to plan. One more row of bricks.")  # fmt: skip
+            scenes.append(sc("This month", said, "Warm light. The builder works, and the house visibly rises.",
+                             "month", 5, (was, now), mood=mood))  # fmt: skip
     step = game.get("step")
-    if step:  # one concrete step, without the amounts (the script can go to a video tool)
+    if step and mood == "bad":  # one concrete step, without the amounts (the script can go to a video tool)
         said = (
-            f"Next month, keep {step['category']} closer to your usual months. That wins it back."
+            f"Next month, go easier on {step['category']}, and the work starts again."
             if step.get("kind") == "category"
-            else "Next month, save a little more than the plan. That wins it back."
+            else "Next month, put a little more aside, and the work starts again."
         )
-        scenes.append(
-            sc("Next month", said, "The scene brightens again as a hand turns a calendar page.", free, 4, "step")
-        )
-    ahead = target - free
-    scenes.append(
-        sc(
-            "Your target",
-            f"Your target was {int(target)}. You're on course to be here {_span(abs(ahead) * 12)} "
-            + ("sooner." if ahead >= 0 else "later."),
-            "A road toward the scene; a milestone stone shows the age.",
-            free,
-            4,
-            "target",
-            target=target,
-        )  # fmt: skip
-    )
-    for g in (game.get("life_at") or [])[:2]:
-        scenes.append(sc(g["name"], f"On the way, at {g['age']}: {g['name']}.",
-                         f"A short moment of that goal coming true: {g['name']}.", float(g["age"]), 3, "goal"))  # fmt: skip
-    days = game.get("days_per")
-    if days:
-        scenes.append(sc("Your move", f"Every ten thousand rupees you don't spend gets you here {round(days)} days sooner.",
-                         f"{look}. The camera pulls back slowly.", free, 5, "move", days=round(days)))  # fmt: skip
+        scenes.append(sc("Next month", said, "The cloud moves off. The builder stands and picks up the tools.",
+                         "step", 4, (now, now), (0.55, 0.9)))  # fmt: skip
+    light = scenes[-1]["light"][1]
+    scenes.append(sc("Month after month", "Month after month, it keeps rising.",
+                     "A time-lapse: clouds race, seasons turn, the house is finished and painted, your people "
+                     "arrive. You grow older as it rises.", "journey", 6, (now, 4.0), (light, 1.0), free, age))  # fmt: skip
+    own = dream.get("text") or ""
+    scenes.append(sc("The life you wrote", f"One morning, it's all here. You're {int(free)}. {own}".strip(), f"Morning light, lights on. {look}. {own}".strip(),
+                     "life", 7, (4.0, 4.0), at=free))  # fmt: skip
     return {
         "month": month["month"] if month else f"{today:%Y-%m}",
-        "before": round(before, 2),
+        "mood": mood if month else "steady",
+        "before": round(age, 2),
         "free_at": free,
         "scenes": scenes,
         "seconds": sum(s["seconds"] for s in scenes),

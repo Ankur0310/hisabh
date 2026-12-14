@@ -224,6 +224,7 @@ const Building: React.FC<{ home: Dream['home']; name: string; stage: number; fil
       {home === 'apartment' ? (
         <>
           <rect x="230" y={top} width="120" height={200 - top} fill={painted ? wall : '#d6d3d1'} />
+          {stage === 2 && <rect x="230" y={200 - (200 - top) * fill} width="120" height={(200 - top) * fill} fill={wall} />}
           {[0, 1, 2, 3, 4].map((r) =>
             [0, 1, 2].map((c) => (
               <rect key={`${r}-${c}`} x={242 + c * 36} y={top + 12 + r * 30} width="22" height="18" fill={lit && r === 3 ? '#fde68a' : '#93c5fd'} opacity={stage >= 2 ? 1 : 0.4} />
@@ -234,6 +235,7 @@ const Building: React.FC<{ home: Dream['home']; name: string; stage: number; fil
       ) : (
         <>
           <rect x="215" y={top} width="150" height={200 - top} fill={painted ? wall : '#d6d3d1'} />
+          {stage === 2 && <rect x="215" y={200 - (200 - top) * fill} width="150" height={(200 - top) * fill} fill={wall} />}
           {home === 'cafe' && painted && [115, 130, 145, 160, 175, 190].map((y) => <path key={y} d={`M215 ${y} H365`} stroke="#7f5535" strokeWidth="1" />)}
           <path d={`M205 ${top + 3} L290 ${top - 43} L375 ${top + 3} Z`} fill={painted ? roof : '#a8a29e'} />
           <rect x="232" y="130" width="34" height="30" fill={lit ? '#fde68a' : '#475569'} stroke="#57534e" strokeWidth="2" />
