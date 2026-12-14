@@ -17,6 +17,7 @@ RULE_KEYS: dict[str, str] = {
     # own money moving
     "SBM card bill payment": "transfer.card_bill",
     "SBI Card bill payment": "transfer.card_bill",
+    "Card bill payment (any bank)": "transfer.card_bill",
     "Card bill payment received": "transfer.card_bill",
     "Own account (your name in narration)": "transfer.own_account",
     "Own account (your name, shortened)": "transfer.own_account",

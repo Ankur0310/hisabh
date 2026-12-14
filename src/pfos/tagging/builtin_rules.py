@@ -37,6 +37,15 @@ RULES = [
     Rule(
         "SBI Card bill payment", r"SBI\s*CARD|SBICARD|CARDS\s*PAYMENT|CRED\s*CLUB|CREDCLUB", "transfer", direction="out"
     ),
+    # any other issuer's bill, paid by UPI, NEFT, BBPS or net banking: without this a UPI-paid bill was spending, and
+    # the card's purchases counted a second time
+    Rule(
+        "Card bill payment (any bank)",
+        r"CREDIT\s*CARD|(?<!DEBIT\s)\bCARD\s*(BILL|DUES?|PAY(MENT)?|PMT|PYMT)\b|\bCC\s*(BILL|PAY(MENT)?|PMT|PYMT)\b|"
+        r"\b(HDFC|ICICI|AXIS|KOTAK|IDFC|AMEX|HSBC|SCB|RBL|YES|INDUSIND|BOB|AU|ONECARD)\s*(CC|CARD)\b",
+        "transfer",
+        direction="out",
+    ),
     # income
     Rule(
         "Savings interest",
